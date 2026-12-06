@@ -28,6 +28,7 @@
 #ifndef LegacyInstallFolder
   #define LegacyInstallFolder "Window Sentinel"
 #endif
+#define RuntimeSourceDir AddBackslash(SourcePath) + "..\dist\" + DistFolder + "\_internal\"
 [Setup]
 AppId={#AppId}
 AppName={#AppName}
@@ -121,6 +122,14 @@ begin
     Exit;
 
   RepairUsageLoopRegistration;
+
+  { Remove obsolete SSL libraries from an older bundle after this one is installed. }
+#if !FileExists(RuntimeSourceDir + "libcrypto-3.dll")
+  DeleteFile(ExpandConstant('{app}\_internal\libcrypto-3.dll'));
+#endif
+#if !FileExists(RuntimeSourceDir + "libssl-3.dll")
+  DeleteFile(ExpandConstant('{app}\_internal\libssl-3.dll'));
+#endif
 
   { Preserve the user's existing startup choice while repairing its executable. }
   if RegQueryStringValue(
