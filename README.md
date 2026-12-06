@@ -1,8 +1,8 @@
 # UsageLoop: Codex usage monitor and window scheduler
 
-I built UsageLoop so I could choose when my next Codex window starts. It's a
-free Windows and Linux app that shows your last-checked 5-hour and weekly
-allowance and can start the next window before you sit down to work.
+I built UsageLoop to make it easier to see what I have left in Codex and
+choose when my next five-hour window starts. It's a free Windows and Linux app.
+You can check usage and leave scheduling off.
 
 **[Download for Windows](https://github.com/benthompsondev/usageloop/releases/latest/download/UsageLoop-Setup.exe)** ·
 **[Download for Linux x86_64](https://github.com/benthompsondev/usageloop/releases/download/v1.4.1/UsageLoop-1.4.1-linux-x86_64.tar.gz)** ·
@@ -102,19 +102,28 @@ percentages stay visible beside them. The countdown runs locally; quota readings
 update on a usage check. After a saved reset passes, choose **Sync usage** for a
 current reading. An unknown reading is shown as unchecked, never as full quota.
 
-### Usage snapshot (development preview)
+### What's coming in 1.5.0
 
-In the current source build, open **Usage snapshot** from the Dashboard or tray.
-It makes one read for five-hour and weekly allowance, reported reset times, and
-the number of banked resets if Codex reports it. You can refresh by hand or every
-five minutes while the view is open. The app shows when it last checked and marks
-a reset time that's already passed.
+Open **Usage snapshot** from the dashboard or tray to check the five-hour and
+weekly allowance. If Codex reports a monthly window, it appears too. Switch
+to **Token activity** for the last 14 reporting dates. Tokens and subscription
+allowance are separate, and a day with no data stays blank.
 
-This view sends no model request and does not change your schedule. Use
-**Sync usage** when you want UsageLoop to verify the reset clock. The downloads
-above still install v1.4.1, which does not include this view yet.
+UsageLoop shows when each reported banked reset expires, how long is left,
+and whether a normal allowance refresh is due first. It can suggest checking
+a reset when a covered allowance is low and the deadline comes first. Use
+**Codex Settings → Usage & billing → Usage limit resets** to confirm the
+terms and redeem it yourself.
 
-![The development Usage Snapshot panel on Windows showing remaining allowance, banked resets, and the latest check, with sample data](docs/screenshots/usage-snapshot-preview.png)
+Go to **Settings → Usage monitoring** if you want background refresh,
+low-allowance alerts, or reminders within seven days or one day of expiry.
+Alerts need a supported system tray. Monitoring sends no model request and
+doesn't change your schedule. **Sync usage** still verifies the reset clock.
+
+The downloads above install v1.4.1. The 1.5.0 features are in the local release
+candidate. [Read the v1.5.0 notes](docs/1.5.0-release-notes.md).
+
+![UsageLoop 1.5.0 showing quota, two banked resets, and advice about when the normal refresh is due, with sample data](docs/screenshots/usage-snapshot-preview.png)
 
 ## Interface language
 
@@ -360,7 +369,10 @@ installed `codex app-server` locally, but it does not:
 Safe local history contains only timestamps, window duration, usage, reset
 times, classifier evidence, attempt states, and sanitized error categories.
 Automation and start at sign-in are both off on a new install. While automation
-is off, UsageLoop performs no provider-triggering work.
+is off, UsageLoop sends no window-start request. The 1.5.0 monitor keeps
+readings in memory. If you turn on alerts, UsageLoop saves only local
+deduplication hashes and expiry timestamps in the app's state directory.
+It does not save raw reset IDs or token activity.
 
 The source is public, releases include SHA-256 checksums, and the Windows and
 Linux test and packaging workflow is visible in [GitHub Actions](https://github.com/benthompsondev/usageloop/actions/workflows/verify.yml).

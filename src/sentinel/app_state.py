@@ -13,6 +13,7 @@ import shutil
 import tempfile
 from typing import Any
 
+from .monitoring import MonitoringSettings
 from .host import is_windows, xdg_data_home, xdg_state_home
 from .product import PRODUCT
 from .schedule import (
@@ -39,6 +40,7 @@ class AppSettings:
     daily_start_minute: int = 0
     weekly_start_times: tuple[tuple[int, int], ...] | None = None
     automation_paused_until: float | None = None
+    monitoring: MonitoringSettings = MonitoringSettings()
 
     def pause_active(self, now: float) -> bool:
         return (
@@ -382,6 +384,7 @@ class AppStateStore:
             daily_start_minute=daily_minute,
             weekly_start_times=weekly_times,
             automation_paused_until=paused_until,
+            monitoring=MonitoringSettings.from_data(settings.get("monitoring")),
         )
 
     def load_provider_cache(self) -> dict[str, ProviderViewState]:

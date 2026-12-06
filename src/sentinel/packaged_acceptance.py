@@ -20,7 +20,7 @@ from .app_state import AppSettings, AppStateStore, ProviderViewState
 from .desktop import MainWindow
 from .history import SafeHistory
 from .product import PRODUCT
-from .quota import QuotaSnapshot, QuotaWindow
+from .monitoring import normalize_activity, MonitoringSnapshot, normalize_monitoring
 from .updates import HostArtifact, ReleaseAsset, ReleaseInfo, UpdateCheckResult
 
 
@@ -49,11 +49,22 @@ class SyntheticProvider:
     def detect(self):
         return self.state
 
-    def read_usage_snapshot(self, _runtime_identity: str) -> QuotaSnapshot:
-        return QuotaSnapshot(time.time(), (
-            QuotaWindow("codex", "primary", 18, 300, self.state.reset_at, None),
-            QuotaWindow("codex", "secondary", 34, 10080, self.state.weekly_reset_at, None),
-        ), reset_credit_count=2)
+    def read_usage_snapshot(self, _runtime_identity: str) -> MonitoringSnapshot:
+        now = int(time.time())
+        return normalize_monitoring({
+            "rateLimits": {
+                "limitId": "codex", "planType": "plus",
+                "primary": {"usedPercent": 18, "windowDurationMins": 300, "resetsAt": now + 3600},
+                "secondary": {"usedPercent": 90, "windowDurationMins": 10080, "resetsAt": now + 86400},
+            },
+            "rateLimitResetCredits": {"availableCount": 2, "credits": [
+                {"id": "fixture", "status": "available", "resetType": "codexRateLimits",
+                 "grantedAt": now - 86400, "expiresAt": now + 18000},
+            ]},
+        }, now)
+
+    def read_token_activity(self, _runtime_identity: str):
+        return normalize_activity({"summary": {"lifetimeTokens": 500}, "dailyUsageBuckets": []}, time.time())
 
     def __getattr__(self, name):
         raise RuntimeError(f"Acceptance must not perform provider operation: {name}")
@@ -150,9 +161,16 @@ def run_ui_acceptance(app: QApplication, output: Path) -> int:
                     require(snapshot.reset_credits.text() == "2", "Banked resets missing from snapshot")
                     require(i18n.tr("{0:g}% remaining").format(82) in snapshot.five_hour.text(),
                             "Five-hour allowance missing from snapshot")
-                    require(not snapshot.refresh_timer.isActive(), "Snapshot refresh was not opt-in")
+                    require(snapshot.reset_details.text(), "Reset expiry details missing")
+                    require(controller.settings.monitoring.interval_minutes == 0, "Background refresh was not opt-in")
                     require(asdict(store.load()) == before, "Snapshot changed usage or automation settings")
                     require(snapshot.grab().save(str(target / "usage-snapshot.png")), "Snapshot capture failed")
+                    snapshot.tabs.setCurrentIndex(1)
+                    snapshot.activity_button.click()
+                    require(window.thread_pool.waitForDone(5_000), "Token activity did not finish")
+                    app.processEvents()
+                    require(snapshot.activity_grid.count() == 42, "Token activity buckets did not render")
+                    require(snapshot.grab().save(str(target / "token-activity.png")), "Token activity capture failed")
                     snapshot.close()
                     window.nav_buttons[2].click()
                     require(updater.checks == 0, "Updater checked without a click")

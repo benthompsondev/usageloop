@@ -18,6 +18,7 @@ from .app_state import (
     preserve_verified_boundary,
 )
 from .locales import CATALOGUES
+from .monitoring import MonitoringSettings
 from .providers import CompatibilityResult
 from .schedule import SCHEDULE_MODES, WEEKLY, normalize_weekly_times
 from .schedule import recovery_opportunity_at, schedule_summary
@@ -240,6 +241,9 @@ class ApplicationController:
     def resume_automation(self) -> bool:
         # Removing a pause never turns the main automation switch on.
         return self._save_settings(replace(self.settings, automation_paused_until=None))
+
+    def set_monitoring(self, settings: MonitoringSettings) -> bool:
+        return self._save_settings(replace(self.settings, monitoring=settings))
 
     def set_start_with_windows(self, enabled: bool) -> bool:
         return self._save_settings(

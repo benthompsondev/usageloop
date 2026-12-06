@@ -91,10 +91,23 @@ work off the UI thread. PyInstaller builds a windowed onedir app and Inno Setup
 builds a per-user installer. GitHub Release update checks are manual and
 checksum-gated. Version and package names come from `sentinel.product`.
 
+## Read-only monitoring
+
+Usage Snapshot uses a separate one-read monitor path for quota and an on-demand
+read of Codex's aggregate token activity. The scheduler continues to make
+its own multi-observation checks. Monitor reads do not add scheduler evidence,
+confirm starts, or consume resets. Background refresh and alerts default off.
+
+The monitor shows banked reset details only when reported, labels elapsed
+reset estimates and older readings, and replaces account data on each success.
+It does not persist quota snapshots, token history or raw reset IDs. For
+desktop alerts, a bounded local file holds deduplication hashes with expiry
+timestamps. If that file cannot be saved, the app skips the alert.
+
 ## Out of scope
 
 Other providers, UI scraping, private APIs, credential reads, keepalives,
-reset credits, telemetry, Windows services, Windows Task Scheduler jobs, silent
+redemption of banked resets, paid resets, telemetry, Windows services, Windows Task Scheduler jobs, silent
 updates, admin requirements, and global PATH changes.
 
 ## Current proof boundary

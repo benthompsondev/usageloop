@@ -140,6 +140,10 @@ class AppServerClient:
             raise AppServerProtocolError("protocol_unsupported", "Codex returned an unsupported rate-limit response.")
         return result
 
+    def read_token_activity(self) -> dict[str, Any]:
+        """Read aggregate token activity for the signed-in account."""
+        return self._call("account/usage/read", None)
+
     def list_models(self) -> list[dict[str, Any]]:
         """Read the installed runtime's model catalog. Sends no model request."""
         models: list[dict[str, Any]] = []

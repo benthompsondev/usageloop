@@ -10,7 +10,8 @@ from typing import Callable
 from .app_state import ProviderViewState, preserve_verified_boundary
 from .classifier import classify
 from .history import SafeHistory
-from .quota import QuotaSnapshot, select_five_hour, select_weekly
+from .monitoring import MonitoringSnapshot, TokenActivity
+from .quota import select_five_hour, select_weekly
 from .transport import (
     CodexNotFoundError, CodexOverrideError, CodexRuntimeChangedError, discover_codex_runtime,
 )
@@ -212,8 +213,11 @@ class CodexProvider:
             state=_with_runtime_details(result_state, state),
         )
 
-    def read_usage_snapshot(self, runtime_identity: str) -> QuotaSnapshot:
+    def read_usage_snapshot(self, runtime_identity: str) -> MonitoringSnapshot:
         return self._operation_runner().read_usage_snapshot(runtime_identity)
+
+    def read_token_activity(self, runtime_identity: str) -> TokenActivity:
+        return self._operation_runner().read_token_activity(runtime_identity)
 
     def sync_usage(self, *, current_state: ProviderViewState | None = None):
         detected = current_state if current_state is not None else self.detect()

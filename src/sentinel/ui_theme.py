@@ -201,6 +201,12 @@ def desktop_stylesheet(tokens: ThemeTokens = TOKENS) -> str:
         border: 1px solid {tokens.border_strong}; border-radius: {tokens.radius_small}px;
         padding: 9px 14px; font-weight: 650;
     }}
+    QTabWidget::pane {{ border: 1px solid {tokens.border}; border-radius: 6px; padding: 8px; }}
+    QTabBar::tab {{ background: {tokens.surface_sunken}; color: {tokens.text_soft}; padding: 8px 14px; }}
+    QTabBar::tab:selected {{ background: {tokens.surface_raised}; color: {tokens.accent}; }}
+    QProgressBar#activityBar {{ border: 0; border-radius: 3px; background: {tokens.surface_raised}; }}
+    QProgressBar#activityBar::chunk {{ background: {tokens.accent}; border-radius: 3px; }}
+    QTabBar::tab:focus {{ border: 1px solid {tokens.accent}; }}
     QPushButton:hover {{ background: {tokens.surface_hover}; color: {tokens.text}; }}
     QPushButton:focus {{ border: 1px solid {tokens.accent}; }}
     QPushButton:disabled {{ color: {tokens.text_faint}; background: {tokens.surface_sunken}; }}

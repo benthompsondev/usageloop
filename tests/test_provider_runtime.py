@@ -93,9 +93,9 @@ class CodexOperationRunnerTests(unittest.TestCase):
 
             snapshot = runner.read_usage_snapshot("runtime:1")
 
-            self.assertEqual(500, snapshot.observed_at)
-            self.assertEqual(22, snapshot.windows[0].used_percent)
-            self.assertEqual(2, snapshot.reset_credit_count)
+            self.assertEqual(500, snapshot.quota.observed_at)
+            self.assertEqual(22, snapshot.quota.windows[0].used_percent)
+            self.assertEqual(2, snapshot.quota.reset_credit_count)
             self.assertEqual((1, 0, 0, 0), (client.read_calls, client.model_calls,
                                           client.thread_calls, client.turn_calls))
             self.assertTrue(session.closed)

@@ -5,7 +5,7 @@ from __future__ import annotations
 import argparse
 from dataclasses import replace
 import os
-from datetime import datetime
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 import tempfile
 from unittest.mock import patch
@@ -20,7 +20,7 @@ from sentinel.history import SafeHistory
 from sentinel.i18n import configure_language, tr
 from sentinel.product import PRODUCT
 from sentinel.providers import CompatibilityResult
-from sentinel.quota import normalize_rate_limits
+from sentinel.monitoring import normalize_activity, normalize_monitoring
 from sentinel.updates import ReleaseAsset, ReleaseInfo, UpdateCheckResult
 
 
@@ -35,9 +35,10 @@ class PreviewProvider:
 
     def read_usage_snapshot(self, _runtime_identity):
         state = self.state
-        return normalize_rate_limits({
+        return normalize_monitoring({
             "rateLimits": {
                 "limitId": "codex",
+                "planType": "plus",
                 "primary": {
                     "usedPercent": state.used_percent,
                     "windowDurationMins": 300,
@@ -49,8 +50,26 @@ class PreviewProvider:
                     "resetsAt": state.weekly_reset_at,
                 },
             },
-            "rateLimitResetCredits": {"availableCount": 2},
+            "rateLimitResetCredits": {"availableCount": 2, "credits": [
+                {"id": "preview-a", "status": "available", "resetType": "codexRateLimits",
+                 "grantedAt": int(state.usage_checked_at) - 6 * 86400,
+                 "expiresAt": int(state.usage_checked_at) + 13 * 3600},
+                {"id": "preview-b", "status": "available", "resetType": "codexRateLimits",
+                 "expiresAt": int(state.usage_checked_at) + 8 * 86400},
+            ]},
         }, state.usage_checked_at)
+
+    def read_token_activity(self, _runtime_identity):
+        observed = self.state.usage_checked_at
+        today = datetime.fromtimestamp(observed, timezone.utc).date()
+        tokens = (185_400, 742_915, 234_600, None, 441_000, 197_800, 81_500,
+                  None, 465_000, 38_950, 0, 670_600, 491_000, 375_000)
+        buckets = [
+            {"startDate": (today - timedelta(days=offset)).isoformat(), "tokens": value}
+            for offset, value in enumerate(tokens) if value is not None
+        ]
+        return normalize_activity({"summary": {"lifetimeTokens": 12_340_120},
+                                   "dailyUsageBuckets": buckets}, observed)
 
     def probe(self) -> CompatibilityResult:
         return CompatibilityResult(True, "Waiting", "Compatibility confirmed.", self.state.runtime_identity)
@@ -134,6 +153,8 @@ def main() -> int:
         "codex-runtime", "0.96.0", int(now + 3 * 3600 + 42 * 60), now - 60,
         "Anchor verified", 18, now - 60, 34, int(now + 4 * 24 * 3600),
     )
+    if args.usage_snapshot:
+        codex = replace(codex, weekly_used_percent=92)
     if args.guarded_clock or args.language_review:
         codex = replace(codex, last_action="ANCHOR_NOT_VERIFIED", outcome_category="GUARDED",
                         quota_state="ANCHORED")
@@ -245,6 +266,14 @@ def main() -> int:
                 raise RuntimeError("The synthetic usage snapshot was not shown.")
             dialog.present(now=now)
             save(dialog, args.output / "usage-snapshot.png", app)
+            dialog.tabs.setCurrentIndex(1)
+            dialog.activity_button.click()
+            if not window.thread_pool.waitForDone(5_000):
+                raise RuntimeError("The synthetic token activity read did not finish.")
+            app.processEvents()
+            if dialog.activity_grid.count() != 42:
+                raise RuntimeError("The synthetic token activity was not shown.")
+            save(dialog, args.output / "token-activity.png", app)
             dialog.close()
             window.close()
             return 0

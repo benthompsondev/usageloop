@@ -12,6 +12,7 @@ from .classifier import classify
 from .history import SafeHistory
 from .history import HistoryStateError
 from .models import select_trigger_model
+from .monitoring import MonitoringSnapshot, TokenActivity, normalize_activity, normalize_monitoring
 from .providers import CompatibilityResult
 from .protocol import AppServerProtocolError
 from .quota import QuotaSnapshot, normalize_rate_limits, select_five_hour, select_weekly
@@ -172,12 +173,20 @@ class CodexOperationRunner:
             if session is not None:
                 session.close()
 
-    def read_usage_snapshot(self, runtime_identity: str) -> QuotaSnapshot:
+    def read_usage_snapshot(self, runtime_identity: str) -> MonitoringSnapshot:
         """One read for display only. Keep it out of scheduling evidence and history."""
         session = self._connect(runtime_identity)
         try:
             limits = session.client.read_rate_limits()
-            return normalize_rate_limits(limits, self._clock())
+            return normalize_monitoring(limits, self._clock())
+        finally:
+            session.close()
+
+    def read_token_activity(self, runtime_identity: str) -> TokenActivity:
+        session = self._connect(runtime_identity)
+        try:
+            usage = session.client.read_token_activity()
+            return normalize_activity(usage, self._clock())
         finally:
             session.close()
 

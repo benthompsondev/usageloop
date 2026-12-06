@@ -45,7 +45,7 @@ from PySide6.QtWidgets import (
 from .i18n import LANGUAGES, format_datetime, language_preference, save_language, tr
 
 from .app_controller import ApplicationController, detect_provider
-from .activity import RecentStartsDialog
+from .activity import RecentStartsDialog, activity_time
 from .app_state import (
     AppSettings,
     ProviderViewState,
@@ -55,6 +55,7 @@ from .app_state import (
 from .chain import WEEKLY_PROTECTION_PERCENT
 from .branding import make_app_icon, render_mark
 from .host import platform_label
+from .monitoring import MonitoringNoticeLog, MonitoringSettings, MonitoringSnapshot, monitor_notices
 from .product import PRODUCT
 from .presentation import operational_presentation
 from .provider_runtime import ProviderOperationResult
@@ -80,7 +81,9 @@ from .ui_components import (
 from .ui_theme import desktop_stylesheet
 from .update_ui import UpdatePanel
 from .updates import GitHubReleaseUpdater
-from .usage_snapshot import UsageSnapshotDialog
+from .usage_snapshot import (
+    MonitoringOptions, UsageSnapshotDialog, advice_text, tray_allowance, window_label,
+)
 
 
 class WorkerSignals(QObject):
@@ -175,6 +178,11 @@ class MainWindow(QMainWindow):
         self.force_close = False
         self.current_tray_tooltip = PRODUCT.display_name
         self.usage_snapshot: UsageSnapshotDialog | None = None
+        self.monitor_snapshot: MonitoringSnapshot | None = None
+        self.monitor_identity: str | None = None
+        self.monitor_next_read = 0.0
+        self.monitor_notifications_available = False
+        self.monitor_notices = MonitoringNoticeLog(controller.store.path.with_name("monitor-notices.json"))
         self._last_history_signature = None
 
         self.setWindowTitle(PRODUCT.display_name)
@@ -617,6 +625,15 @@ class MainWindow(QMainWindow):
         self.language_choice.currentIndexChanged.connect(self._language_changed)
         language_layout.addWidget(self.language_choice)
         root.addWidget(language_card)
+
+        monitoring_card, monitoring_layout = make_surface_card(
+            tr("Usage monitoring"),
+            tr("Background refresh keeps alerts working when the panel is closed. Alerts need a supported system tray."),
+        )
+        self.monitoring_options = MonitoringOptions(self.controller.settings.monitoring)
+        self.monitoring_options.changed.connect(self._monitoring_changed)
+        monitoring_layout.addWidget(self.monitoring_options)
+        root.addWidget(monitoring_card)
 
         automation_card, automation_layout = make_surface_card(
             tr("Automation"),
@@ -1192,55 +1209,134 @@ class MainWindow(QMainWindow):
             self._refresh_last_automatic_start(now=current)
             self.schedule_card.fit_wrapped_text()
         self._update_diagnostics(now=current)
+        identity = codex.runtime_identity if codex is not None and codex.installed else None
+        if self.monitor_identity is not None and self.monitor_identity != identity:
+            self._clear_monitor_readings()
         if self.usage_snapshot is not None and self.usage_snapshot.isVisible():
-            identity = codex.runtime_identity if codex is not None and codex.installed else None
-            if self.usage_snapshot.snapshot is not None and self.usage_snapshot.runtime_identity != identity:
-                self.usage_snapshot.set_snapshot(None, None)
+            self.usage_snapshot.interval_minutes = self.controller.settings.monitoring.interval_minutes
             self.usage_snapshot.present(now=current)
         tooltip = operational_presentation(
             self.controller.settings, codex, now=current,
             checking=self.active_operations.get("codex") == "probe",
             persistence_error=self.controller.persistence_error,
         ).tray_text
+        allowance = self.monitor_tray_text(now=current)
+        if allowance:
+            tooltip = allowance + "\n" + tooltip
         if tooltip != self.current_tray_tooltip:
             self.current_tray_tooltip = tooltip
             self.tray_tooltip_changed.emit(tooltip)
         self.presentation_changed.emit()
 
+    def monitor_tray_text(self, *, now: float) -> str:
+        return tray_allowance(self.monitor_snapshot, now=now,
+                              interval=self.controller.settings.monitoring.interval_minutes)
+
     def show_usage_snapshot(self) -> None:
         if self.usage_snapshot is None:
             self.usage_snapshot = UsageSnapshotDialog(self)
-            self.usage_snapshot.read_requested.connect(self._read_usage_snapshot)
+            self.usage_snapshot.read_requested.connect(lambda: self._start_monitor_read("snapshot"))
+            self.usage_snapshot.activity_requested.connect(lambda: self._start_monitor_read("activity"))
         was_visible = self.usage_snapshot.isVisible()
         self.usage_snapshot.show()
         self.usage_snapshot.raise_()
         self.usage_snapshot.activateWindow()
-        if not was_visible:
-            self._read_usage_snapshot()
+        if was_visible:
+            return
+        self.refresh_clock()
+        self.usage_snapshot.set_snapshot(self.monitor_snapshot)
+        self._start_monitor_read("snapshot")
 
-    def _read_usage_snapshot(self) -> None:
+    def _start_monitor_read(self, action: str, *, background: bool = False) -> None:
         dialog = self.usage_snapshot
-        if dialog is None or not dialog.isVisible() or self.active_operations.get("codex") == "snapshot":
+        visible = dialog is not None and dialog.isVisible()
+        if self._detecting or self.active_operations:
+            if not background and visible and "codex" not in self.active_operations:
+                dialog.set_status(tr("Wait for the current operation to finish."))
             return
         state = self.controller.states.get("codex")
         provider = self.providers.get("codex")
         if state is None or not state.installed or state.runtime_identity is None or provider is None:
-            dialog.set_snapshot(None, None)
-            dialog.set_status(tr("Codex not available"))
-            return
-        identity = state.runtime_identity
-        if dialog.snapshot is not None and dialog.runtime_identity != identity:
-            dialog.set_snapshot(None, None)
-        if self._detecting or self.active_operations:
-            dialog.set_status(tr("Wait for the current operation to finish."))
+            if visible:
+                dialog.set_status(tr("Codex not available"))
             return
 
-        self.active_operations["codex"] = "snapshot"
-        dialog.set_reading(True)
-        worker = OperationWorker("codex", lambda: (identity, provider.read_usage_snapshot(identity)))
+        identity = state.runtime_identity
+        if self.monitor_identity is not None and self.monitor_identity != identity:
+            self._clear_monitor_readings()
+        self.active_operations["codex"] = action
+        if action == "activity":
+            self.monitor_identity = identity
+            operation = provider.read_token_activity
+        else:
+            interval = self.controller.settings.monitoring.interval_minutes
+            self.monitor_next_read = time.monotonic() + interval * 60
+            operation = provider.read_usage_snapshot
+        if visible:
+            dialog.set_reading(True)
+        worker = OperationWorker("codex", lambda: (identity, operation(identity)))
         worker.signals.completed.connect(self._operation_completed)
         worker.signals.failed.connect(self._operation_failed)
         self.thread_pool.start(worker)
+        self.refresh_clock()
+
+    def _maybe_refresh_usage(self) -> None:
+        if self.controller.settings.monitoring.interval_minutes and time.monotonic() >= self.monitor_next_read:
+            self._start_monitor_read("snapshot", background=True)
+
+    def _clear_monitor_readings(self) -> None:
+        self.monitor_snapshot = None
+        self.monitor_identity = None
+        self.monitor_next_read = 0.0
+        if self.usage_snapshot is not None:
+            self.usage_snapshot.set_snapshot(None)
+            self.usage_snapshot.set_activity(None)
+
+    def _finish_monitor_read(self, provider_id: str, action: str, result: tuple) -> None:
+        identity, data = result
+        state = self.controller.states.get(provider_id)
+        dialog = self.usage_snapshot
+        if state is None or not state.installed or state.runtime_identity != identity:
+            self._clear_monitor_readings()
+            if dialog is not None:
+                dialog.set_status(tr("Codex changed. Refresh usage to check again."))
+            return
+        self.monitor_identity = identity
+        if action == "activity":
+            if dialog is not None:
+                dialog.set_activity(data)
+            return
+        self.monitor_snapshot = data
+        if dialog is not None:
+            dialog.set_activity(None)
+            dialog.set_snapshot(data)
+        self._notify_monitor_read(data, now=time.time())
+
+    def _notify_monitor_read(self, snapshot: MonitoringSnapshot, *, now: float) -> None:
+        if not self.monitor_notifications_available:
+            return
+        settings = self.controller.settings.monitoring
+        pending = monitor_notices(snapshot, settings, now=now)
+        for notice in self.monitor_notices.claim(pending, now=now):
+            if notice.reset is not None:
+                self.notification_requested.emit(
+                    tr("Banked reset expiring"),
+                    tr("Expires: {0}").format(activity_time(notice.reset.expires_at)) + "\n" +
+                    advice_text(snapshot, notice.reset, now=now, interval=settings.interval_minutes),
+                )
+            else:
+                self.notification_requested.emit(
+                    tr("Codex allowance is low"),
+                    tr("{0}: {1:g}% remaining").format(window_label(notice.window), notice.remaining),
+                )
+
+    def _monitoring_changed(self, settings: MonitoringSettings) -> None:
+        interval_changed = settings.interval_minutes != self.controller.settings.monitoring.interval_minutes
+        if not self.controller.set_monitoring(settings):
+            self.monitoring_options.set_preferences(self.controller.settings.monitoring)
+            self._show_persistence_warning()
+        elif interval_changed:
+            self.monitor_next_read = 0.0
         self.refresh_clock()
 
     def show_recent_starts(self) -> None:
@@ -1315,6 +1411,7 @@ class MainWindow(QMainWindow):
                 self._start_operation("codex", "probe")
         else:
             self._evaluate_verified_automation(now=current)
+            self._maybe_refresh_usage()
         self.refresh_clock(now=current)
 
     def _detection_failed(self, _provider_id: str, _category: str) -> None:
@@ -1446,14 +1543,8 @@ class MainWindow(QMainWindow):
 
     def _operation_completed(self, provider_id: str, result: object) -> None:
         action = self.active_operations.pop(provider_id, None)
-        if action == "snapshot":
-            identity, snapshot = result
-            current = self.controller.states.get(provider_id)
-            if current is not None and current.installed and current.runtime_identity == identity:
-                self.usage_snapshot.set_snapshot(snapshot, identity)
-            else:
-                self.usage_snapshot.set_snapshot(None, None)
-                self.usage_snapshot.set_status(tr("Codex changed. Refresh usage to check again."))
+        if action in {"snapshot", "activity"}:
+            self._finish_monitor_read(provider_id, action, result)
         elif isinstance(result, _CheckedCompatibility):
             context = self._probe_context.pop(provider_id, None)
             if action != "probe" or context is None:
@@ -1517,8 +1608,17 @@ class MainWindow(QMainWindow):
 
     def _operation_failed(self, provider_id: str, category: str) -> None:
         action = self.active_operations.pop(provider_id, None)
-        if action == "snapshot":
-            self.usage_snapshot.set_status(tr("Couldn’t refresh usage."))
+        if action in {"snapshot", "activity"}:
+            if category in {"auth_unavailable", "authentication_unavailable", "codex_runtime_changed"}:
+                self._clear_monitor_readings()
+                # Sign-in failures will be checked again on the normal cadence.
+                self.monitor_next_read = time.monotonic() + self.controller.settings.monitoring.interval_minutes * 60
+            if self.usage_snapshot is not None:
+                if action == "activity":
+                    self.usage_snapshot.set_activity(None)
+                    self.usage_snapshot.set_status(tr("Token activity is unavailable."))
+                else:
+                    self.usage_snapshot.set_status(tr("Couldn’t refresh usage."))
             self.refresh_clock()
             return
         if action == "probe":
@@ -1851,6 +1951,8 @@ class DesktopShell:
         menu = QMenu()
         self.status_action = menu.addAction(window.current_tray_tooltip)
         self.status_action.setEnabled(False)
+        self.usage_status_action = menu.addAction("")
+        self.usage_status_action.setEnabled(False)
         self.pause_action = menu.addAction(tr("Pause until tomorrow's first start"))
         self.pause_action.triggered.connect(window.toggle_temporary_pause)
         menu.addSeparator()
@@ -1873,6 +1975,7 @@ class DesktopShell:
         # starts, and Quit unreachable, so the window becomes the only surface
         # and closing it exits instead of hiding into nothing.
         self.tray_available = QSystemTrayIcon.isSystemTrayAvailable()
+        self.window.monitor_notifications_available = self.tray_available and QSystemTrayIcon.supportsMessages()
         self.window.hide_on_close = self.tray_available
         application = QApplication.instance()
         if application is not None:
@@ -1888,6 +1991,9 @@ class DesktopShell:
             settings, self.window.controller.states.get("codex"), now=current,
             persistence_error=self.window.controller.persistence_error,
         )))
+        allowance = self.window.monitor_tray_text(now=current)
+        self.usage_status_action.setText(allowance)
+        self.usage_status_action.setVisible(bool(allowance))
         target = settings.tomorrow_first_start(current)
         self.pause_action.setVisible(paused or target is not None)
         self.pause_action.setText(
