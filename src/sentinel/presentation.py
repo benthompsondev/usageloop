@@ -50,13 +50,6 @@ def operational_presentation(
                     tr("Resumes ") + _absolute_time(settings.automation_paused_until),
                     tray=tr("Paused until ") + _absolute_time(settings.automation_paused_until))
     if state is None:
-        if not settings.automation_enabled and not settings.first_run_complete:
-            return make("first_run", tr("Set up your routine"),
-                        tr("Choose when your day starts in Settings, then turn on Automation. Nothing is sent to Codex until you do."),
-                        "info", tr("GET STARTED"), tr("No clock running yet"),
-                        tr("Choose a start time, then turn on Automation."),
-                        tr("Choose your start time in Settings, then turn on Automation"),
-                        tray=tr("Set up your routine"))
         return make("first_run", tr("Waiting for Codex status"),
                     tr("UsageLoop has not checked Codex yet."), "info", tr("NOT CHECKED"),
                     tr("No reset clock verified yet"), tr("Sync usage to read the current window."),
@@ -78,12 +71,11 @@ def operational_presentation(
             and state.usage_checked_at is None and state.last_verified_at is None
             and state.reset_at is None
             and state.status != "Needs attention"):
-        return make("first_run", tr("Set up your routine"),
-                    tr("Choose when your day starts in Settings, then turn on Automation. Nothing is sent to Codex until you do."),
-                    "info", tr("GET STARTED"), tr("No clock running yet"),
-                    tr("Choose a start time, then turn on Automation."),
-                    tr("Choose your start time in Settings, then turn on Automation"),
-                    tray=tr("Set up your routine"))
+        return make("first_run", tr("Check your Codex usage"),
+                    tr("See your allowance and banked reset deadlines. Scheduling is optional."),
+                    "info", tr("NOT CHECKED"), tr("No reset clock verified yet"),
+                    tr("Sync usage to check the reset clock."),
+                    tr("Automatic starts are off."), tray=tr("Automation off"))
     if (state.compatibility_next_retry_at is None and
             (state.status == "Needs attention" or not state.automation_supported
              or (settings.checked_runtime_identities.get(state.provider_id) == state.runtime_identity

@@ -124,7 +124,7 @@ class LocalizationTests(unittest.TestCase):
         window, provider = self.make_window(state)
         self.assertEqual(["概览", "设置", "关于"], [button.text() for button in window.nav_buttons])
         self.assertEqual("自动衔接五小时窗口", window.automation_title_label.text())
-        self.assertEqual("设置启动计划", window.overall_title.text())
+        self.assertEqual("查看 Codex 用量", window.overall_title.text())
         before = window.controller.store.load()
         window.language_choice.setCurrentIndex(window.language_choice.findData("en"))
         self.assertEqual("en", i18n.language_preference())

@@ -1,6 +1,11 @@
 """Simplified Chinese display catalogue; English source text is the key."""
 
 ZH_CN = {
+    "Check your Codex usage": "查看 Codex 用量",
+    "See your allowance and banked reset deadlines. Scheduling is optional.": "查看剩余额度和已存重置的到期时间。可按需启用计划。",
+    "Sync usage to check the reset clock.": "同步用量以检查重置计时。",
+    "Automatic starts are off.": "自动启动已关闭。",
+    "UsageLoop checks alerts when usage refreshes. Turn on background refresh for alerts between manual checks.": "UsageLoop 在刷新用量时检查提醒。若要在手动检查之间收到提醒，请开启后台刷新。",
     "Check if UsageLoop can reach Codex and read your allowance.": "检查 UsageLoop 能否连接 Codex 并读取额度。",
     "Check connection": "检查连接",
     "Connected": "已连接",

@@ -1,6 +1,11 @@
 """Generated translations; native review is pending. English source keys are stable."""
 
 MESSAGES = {
+    "Check your Codex usage": "Consultez votre utilisation de Codex",
+    "See your allowance and banked reset deadlines. Scheduling is optional.": "Consultez votre quota et les dates d’expiration des réinitialisations mises de côté. La planification est facultative.",
+    "Sync usage to check the reset clock.": "Synchronisez l’utilisation pour vérifier le compte à rebours.",
+    "Automatic starts are off.": "Les démarrages automatiques sont désactivés.",
+    "UsageLoop checks alerts when usage refreshes. Turn on background refresh for alerts between manual checks.": "UsageLoop vérifie les alertes à chaque actualisation de l’utilisation. Activez l’actualisation en arrière-plan pour recevoir des alertes entre deux vérifications manuelles.",
     "Check if UsageLoop can reach Codex and read your allowance.": "Vérifiez si UsageLoop peut joindre Codex et lire votre quota.",
     "Check connection": "Vérifier la connexion",
     "Connected": "Connecté",

@@ -100,6 +100,7 @@ class MonitoringOptions(QWidget):
 class UsageSnapshotDialog(QDialog):
     read_requested = Signal()
     activity_requested = Signal()
+    connection_requested = Signal()
 
     def __init__(self, parent=None):
         super().__init__(parent)
@@ -160,7 +161,14 @@ class UsageSnapshotDialog(QDialog):
 
         self.read_status = _wrap(muted=True)
         self.read_status.hide()
-        root.addWidget(self.read_status)
+        status_row = QHBoxLayout()
+        status_row.addWidget(self.read_status, 1)
+        self.connection_button = QPushButton(tr("Check connection"))
+        self.connection_button.setObjectName("secondaryButton")
+        self.connection_button.clicked.connect(self.connection_requested)
+        self.connection_button.hide()
+        status_row.addWidget(self.connection_button)
+        root.addLayout(status_row)
         controls = QHBoxLayout()
         self.refresh_button = QPushButton(tr("Refresh usage"))
         self.refresh_button.setObjectName("secondaryButton")
@@ -198,11 +206,13 @@ class UsageSnapshotDialog(QDialog):
             button.setEnabled(not reading)
         self.read_status.setText(tr("Reading Codex usage…") if reading else "")
         self.read_status.setVisible(reading)
+        self.connection_button.hide()
 
-    def set_status(self, message: str) -> None:
+    def set_status(self, message: str, *, troubleshoot: bool = False) -> None:
         self.set_reading(False)
         self.read_status.setText(message)
         self.read_status.show()
+        self.connection_button.setVisible(troubleshoot)
 
     def set_snapshot(self, snapshot: MonitoringSnapshot | None) -> None:
         self.snapshot = snapshot

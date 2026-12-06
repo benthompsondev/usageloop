@@ -464,11 +464,9 @@ class MainWindow(QMainWindow):
         )
         self.dashboard_clarifier.setProperty("muted", True)
         self.dashboard_clarifier.setWordWrap(True)
-        root.addWidget(self.dashboard_clarifier)
         self.usage_snapshot_button = QPushButton(tr("Usage snapshot"))
-        self.usage_snapshot_button.setObjectName("secondaryButton")
+        self.usage_snapshot_button.setObjectName("primaryButton")
         self.usage_snapshot_button.clicked.connect(self.show_usage_snapshot)
-        root.addWidget(self.usage_snapshot_button, 0, Qt.AlignmentFlag.AlignLeft)
         overall = QFrame()
         overall.setObjectName("overallStatusCard")
         overall_layout = QHBoxLayout(overall)
@@ -490,6 +488,16 @@ class MainWindow(QMainWindow):
         self.overall_detail.setWordWrap(True)
         overall_copy.addWidget(self.overall_title)
         overall_copy.addWidget(self.overall_detail)
+        self.dashboard_usage_summary = QLabel()
+        self.dashboard_usage_summary.setWordWrap(True)
+        self.dashboard_usage_summary.hide()
+        overall_copy.addWidget(self.dashboard_usage_summary)
+        overall_copy.addWidget(self.usage_snapshot_button, 0, Qt.AlignmentFlag.AlignLeft)
+        self.connection_dashboard_button = QPushButton(tr("Check connection"))
+        self.connection_dashboard_button.setObjectName("secondaryButton")
+        self.connection_dashboard_button.clicked.connect(self._open_connection_check)
+        self.connection_dashboard_button.hide()
+        overall_copy.addWidget(self.connection_dashboard_button, 0, Qt.AlignmentFlag.AlignLeft)
         self.recheck_dashboard_button = QPushButton(tr("Recheck Codex compatibility"))
         self.recheck_dashboard_button.setObjectName("secondaryButton")
         self.recheck_dashboard_button.clicked.connect(self.recheck_compatibility)
@@ -523,6 +531,7 @@ class MainWindow(QMainWindow):
         self.schedule_card.history_button.clicked.connect(self.show_recent_starts)
         provider_row.addWidget(self.schedule_card, 1)
         root.addLayout(provider_row)
+        root.addWidget(self.dashboard_clarifier)
 
         weekly = QFrame()
         weekly.setObjectName("weeklySafetyCard")
@@ -629,7 +638,7 @@ class MainWindow(QMainWindow):
 
         monitoring_card, monitoring_layout = make_surface_card(
             tr("Usage monitoring"),
-            tr("Background refresh keeps alerts working when the panel is closed. Alerts need a supported system tray."),
+            tr("UsageLoop checks alerts when usage refreshes. Turn on background refresh for alerts between manual checks."),
         )
         self.monitoring_options = MonitoringOptions(self.controller.settings.monitoring)
         self.monitoring_options.changed.connect(self._monitoring_changed)
@@ -1238,6 +1247,8 @@ class MainWindow(QMainWindow):
             self._refresh_last_automatic_start(now=current)
             self.schedule_card.fit_wrapped_text()
         identity = codex.runtime_identity if codex is not None and codex.installed else None
+        self.connection_dashboard_button.setVisible(codex is None or not codex.installed)
+        self.connection_dashboard_button.setEnabled(not self._detecting and not self.active_operations)
         self._present_connection_check(identity)
         self._update_diagnostics(now=current)
         if self.monitor_identity is not None and self.monitor_identity != identity:
@@ -1251,6 +1262,8 @@ class MainWindow(QMainWindow):
             persistence_error=self.controller.persistence_error,
         ).tray_text
         allowance = self.monitor_tray_text(now=current)
+        self.dashboard_usage_summary.setText(allowance)
+        self.dashboard_usage_summary.setVisible(bool(allowance))
         if allowance:
             tooltip = allowance + "\n" + tooltip
         if tooltip != self.current_tray_tooltip:
@@ -1267,6 +1280,7 @@ class MainWindow(QMainWindow):
             self.usage_snapshot = UsageSnapshotDialog(self)
             self.usage_snapshot.read_requested.connect(lambda: self._start_monitor_read("snapshot"))
             self.usage_snapshot.activity_requested.connect(lambda: self._start_monitor_read("activity"))
+            self.usage_snapshot.connection_requested.connect(self._open_connection_check)
         was_visible = self.usage_snapshot.isVisible()
         self.usage_snapshot.show()
         self.usage_snapshot.raise_()
@@ -1288,7 +1302,7 @@ class MainWindow(QMainWindow):
         provider = self.providers.get("codex")
         if state is None or not state.installed or state.runtime_identity is None or provider is None:
             if visible:
-                dialog.set_status(tr("Codex not available"))
+                dialog.set_status(tr("Codex not available"), troubleshoot=True)
             return
 
         identity = state.runtime_identity
@@ -1395,6 +1409,17 @@ class MainWindow(QMainWindow):
         worker.signals.failed.connect(self._operation_failed)
         self.thread_pool.start(worker)
         self.refresh_clock()
+
+    def _open_connection_check(self) -> None:
+        if self.usage_snapshot is not None:
+            self.usage_snapshot.close()
+        self.showNormal()
+        self.raise_()
+        self.activateWindow()
+        self.show_page(1)
+        self.pages.widget(1).ensureWidgetVisible(self.settings_connection_card, 12, 12)
+        self.connection_button.setFocus(Qt.FocusReason.OtherFocusReason)
+        self.check_codex_connection()
 
     def _present_connection_check(self, identity: str | None) -> None:
         self.connection_button.setEnabled(not self._detecting and not self.active_operations)
@@ -1709,7 +1734,7 @@ class MainWindow(QMainWindow):
                     self.usage_snapshot.set_activity(None)
                     self.usage_snapshot.set_status(tr("Token activity is unavailable."))
                 else:
-                    self.usage_snapshot.set_status(tr("Couldn’t refresh usage."))
+                    self.usage_snapshot.set_status(tr("Couldn’t refresh usage."), troubleshoot=True)
             self.refresh_clock()
             return
         if action == "probe":

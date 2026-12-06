@@ -1,6 +1,11 @@
 """Generated translations; native review is pending. English source keys are stable."""
 
 MESSAGES = {
+    "Check your Codex usage": "Codex の利用状況を確認",
+    "See your allowance and banked reset deadlines. Scheduling is optional.": "利用枠と保存済みリセットの期限を確認できます。スケジュールは任意です。",
+    "Sync usage to check the reset clock.": "利用状況を同期してリセット時刻を確認してください。",
+    "Automatic starts are off.": "自動開始はオフです。",
+    "UsageLoop checks alerts when usage refreshes. Turn on background refresh for alerts between manual checks.": "UsageLoop は利用状況を更新するときに通知を確認します。手動確認の間にも通知を受け取るには、バックグラウンド更新をオンにしてください。",
     "Check if UsageLoop can reach Codex and read your allowance.": "UsageLoop が Codex に接続して利用枠を読み取れるか確認します。",
     "Check connection": "接続を確認",
     "Connected": "接続済み",

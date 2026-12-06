@@ -354,11 +354,11 @@ class DesktopTests(unittest.TestCase):
         # A freshly detected provider has never been checked, so it must not
         # borrow the language of a window that is actually counting down.
         self.assertEqual(
-            "GET STARTED", window.provider_cards["codex"].status_label.text()
+            "NOT CHECKED", window.provider_cards["codex"].status_label.text()
         )
-        self.assertEqual("Set up your routine", window.overall_title.text())
-        self.assertIn("choose when your day starts", window.overall_detail.text().lower())
-        self.assertNotIn("saved routine", window.overall_detail.text().lower())
+        self.assertEqual("Check your Codex usage", window.overall_title.text())
+        self.assertIn("Scheduling is optional", window.overall_detail.text())
+        self.assertEqual("primaryButton", window.usage_snapshot_button.objectName())
         self.assertTrue(window.recheck_dashboard_button.isHidden())
         self.assertLessEqual(window.minimumSizeHint().width(), 1366)
         self.assertLessEqual(window.minimumSizeHint().height(), 768)
@@ -406,12 +406,36 @@ class DesktopTests(unittest.TestCase):
         window.refresh_clock(now=600)
         self.assertIn("78% remaining", dialog.five_hour.text())
         self.assertIn("85% remaining", dialog.weekly.text())
+        self.assertIn("5h 78% left", window.dashboard_usage_summary.text())
+        window.refresh_clock(now=1000)
+        self.assertEqual("Usage reading is old", window.dashboard_usage_summary.text())
         self.assertEqual("2", dialog.reset_credits.text())
         self.assertTrue(dialog.last_checked.text().startswith("Last checked:"))
         self.assertEqual(["runtime:1"], provider.snapshot_reads)
         self.assertEqual((0, 0, 0), (provider.action_calls, provider.sync_calls, provider.probe_calls))
         self.assertEqual(before, window.controller.store.path.read_bytes())
         self.assertEqual(state, window.controller.states["codex"])
+
+    def test_failed_usage_read_opens_connection_check_without_starting_automation(self):
+        state = ProviderViewState.waiting("codex", "Codex", installed=True, runtime_identity="runtime:1")
+        window, provider = self.make_window(state)
+        window.thread_pool = FakeThreadPool()
+        provider.connection_result = ConnectionStatus.SIGN_IN_REQUIRED
+        before = window.controller.store.path.read_bytes()
+        with patch.object(provider, "read_usage_snapshot", side_effect=AuthenticationUnavailableError()):
+            window.show_usage_snapshot()
+            window.thread_pool.run_next()
+        self.assertTrue(window.usage_snapshot.connection_button.isVisible())
+        window.usage_snapshot.connection_button.click()
+        self.assertFalse(window.usage_snapshot.isVisible())
+        self.assertEqual(1, window.pages.currentIndex())
+        self.assertEqual(1, len(window.thread_pool.workers))
+        window.thread_pool.run_next()
+        self.assertEqual("Codex sign-in needed", window.connection_status.text())
+        self.assertEqual(["runtime:1"], provider.connection_reads)
+        self.assertEqual(0, provider.probe_calls)
+        self.assertEqual(0, provider.action_calls)
+        self.assertEqual(before, window.controller.store.path.read_bytes())
 
     def test_connection_check_recovers_from_sign_in_without_scheduler_changes(self):
         from dataclasses import replace

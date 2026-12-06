@@ -104,10 +104,13 @@ current reading. An unknown reading is shown as unchecked, never as full quota.
 
 ### What's coming in 1.5.0
 
-Open **Usage snapshot** from the dashboard or tray to check the five-hour and
+Open **Usage snapshot** from the Dashboard or tray to check the five-hour and
 weekly allowance. If Codex reports a monthly window, it appears too. Switch
 to **Token activity** for the last 14 reporting dates. Tokens and subscription
 allowance are separate, and a day with no data stays blank.
+
+On first launch, **Usage snapshot** is the main action. After a check, the
+Dashboard and tray show the last reading. You can leave scheduling off.
 
 UsageLoop shows when each reported banked reset expires, how long is left,
 and whether a normal allowance refresh is due first. It can suggest checking
@@ -122,6 +125,7 @@ Monitoring sends no model request and doesn't change your schedule.
 **Sync usage** still verifies the reset clock.
 
 If usage won't load, try **Settings → Codex connection → Check connection**.
+You can also open it directly from a failed usage read in the snapshot.
 It checks whether UsageLoop can open the local Codex runtime and read
 allowance. It also tells you when to check sign-in, update Codex, or try again.
 
