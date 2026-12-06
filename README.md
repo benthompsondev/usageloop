@@ -107,13 +107,12 @@ reading is marked as unchecked.
 
 Choose **Refresh usage** on the Dashboard to check your five-hour and weekly
 allowance. A monthly allowance appears when Codex reports one. The Dashboard
-shows a live countdown to the reported five-hour reset. The verified scheduler
-clock is available under **Verified window clock**. You can leave scheduling off.
+shows a live countdown and tells you whether the reset time came from your
+usage reading or a schedule check. You can leave scheduling off.
 
-The **Even-use guide** compares the share you've used with the share of the
-window that had elapsed at the last check. A reading of 60% used with 40% elapsed
-means you're using allowance faster than an even spread. The guide uses Codex's
-reported allowance and reset time, and does not predict what you'll use next.
+**Usage pace** tells you whether you’re going through allowance faster or
+slower than time is passing. Hover over it for the numbers behind the label,
+based on your last check.
 
 The **Banked resets** card shows the total available, next reported expiry
 and time left. **See reset details** opens individual deadlines. If a covered

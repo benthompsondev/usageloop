@@ -100,7 +100,9 @@ def desktop_stylesheet(tokens: ThemeTokens = TOKENS) -> str:
         border-radius: {tokens.radius}px;
     }}
     QFrame#overallStatusCard {{
-        background: {tokens.surface_raised}; border: 1px solid {tokens.border_strong};
+        background: qlineargradient(x1:0, y1:0, x2:1, y2:0,
+            stop:0 #132734, stop:1 {tokens.surface_raised});
+        border: 1px solid {tokens.border_strong};
     }}
     QLabel#overallIcon {{
         background: transparent; border: 0;
@@ -117,7 +119,25 @@ def desktop_stylesheet(tokens: ThemeTokens = TOKENS) -> str:
     QLabel#sectionTitle {{ font-size: 17px; font-weight: 720; color: {tokens.text}; }}
     QLabel#providerName {{ font-size: 18px; font-weight: 740; color: {tokens.text}; }}
     QLabel#countdown {{ font-size: 29px; font-weight: 780; color: {tokens.text}; }}
-    QLabel#reportedCountdown {{ font-size: 24px; font-weight: 780; color: {tokens.text}; }}
+    QFrame#windowHero {{
+        background: qlineargradient(x1:0, y1:0, x2:1, y2:1, stop:0 #103139, stop:0.62 #10242F, stop:1 {tokens.surface});
+        border: 1px solid #27766F; border-radius: {tokens.radius}px;
+    }}
+    QFrame#allowanceCard {{
+        background: {tokens.surface}; border: 1px solid {tokens.border}; border-radius: {tokens.radius}px;
+    }}
+    QFrame#snapshotHeader {{
+        background: qlineargradient(x1:0, y1:0, x2:1, y2:0, stop:0 #103139, stop:1 {tokens.surface});
+        border: 1px solid {tokens.border_strong}; border-radius: {tokens.radius}px;
+    }}
+    QLabel#windowRemaining {{ font-size: 32px; font-weight: 800; color: {tokens.text}; }}
+    QLabel#windowCountdown {{ font-size: 23px; font-weight: 750; color: {tokens.text}; }}
+    QLabel#windowResetSource[confirmed="true"] {{ color: {tokens.accent}; }}
+    QLabel#windowPace, QLabel#resetGuidance {{
+        color: {tokens.text_soft}; background: #142F35; border: 1px solid #245552;
+        border-radius: 7px; padding: 7px 9px;
+    }}
+    QLabel#snapshotAmount {{ font-size: 19px; font-weight: 770; color: {tokens.text}; }}
     QLabel#weeklyValue {{ font-size: 23px; font-weight: 780; color: {tokens.text}; }}
     QFrame#usageMetric {{ background: {tokens.surface_raised}; border: 1px solid {tokens.border}; border-radius: 9px; }}
     QLabel#scheduleMode {{ font-size: 26px; font-weight: 770; color: {tokens.text}; }}
@@ -203,11 +223,17 @@ def desktop_stylesheet(tokens: ThemeTokens = TOKENS) -> str:
         border: 1px solid {tokens.border_strong}; border-radius: {tokens.radius_small}px;
         padding: 9px 14px; font-weight: 650;
     }}
-    QTabWidget::pane {{ border: 1px solid {tokens.border}; border-radius: 6px; padding: 8px; }}
-    QTabBar::tab {{ background: {tokens.surface_sunken}; color: {tokens.text_soft}; padding: 8px 14px; }}
-    QTabBar::tab:selected {{ background: {tokens.surface_raised}; color: {tokens.accent}; }}
-    QProgressBar#activityBar {{ border: 0; border-radius: 3px; background: {tokens.surface_raised}; }}
-    QProgressBar#activityBar::chunk {{ background: {tokens.accent}; border-radius: 3px; }}
+    QTabWidget::pane {{ border: 0; }}
+    QTabBar::tab {{
+        background: {tokens.surface}; color: {tokens.text_soft}; border: 1px solid {tokens.border};
+        border-radius: 8px; padding: 8px 14px; margin-right: 4px;
+    }}
+    QTabBar::tab:selected {{
+        background: #153538; border-color: #278C80; color: {tokens.accent}; font-weight: 700;
+    }}
+    QTabBar::tab:hover:!selected {{ background: {tokens.surface_raised}; }}
+    QProgressBar#activityBar {{ border: 0; border-radius: 4px; background: {tokens.surface_raised}; }}
+    QProgressBar#activityBar::chunk {{ background: {tokens.accent}; border-radius: 4px; }}
     QTabBar::tab:focus {{ border: 1px solid {tokens.accent}; }}
     QPushButton:hover {{ background: {tokens.surface_hover}; color: {tokens.text}; }}
     QPushButton:focus {{ border: 1px solid {tokens.accent}; }}
@@ -310,7 +336,7 @@ def desktop_stylesheet(tokens: ThemeTokens = TOKENS) -> str:
     }}
     QProgressBar#usageBar::chunk {{ background: {tokens.accent}; border-radius: 3px; }}
     QProgressBar#weeklyBar::chunk {{ background: {tokens.accent}; border-radius: 3px; }}
-    QFrame#usageMetric QProgressBar#weeklyBar[low="true"]::chunk {{ background: {tokens.warning}; }}
+    QProgressBar#weeklyBar[low="true"]::chunk {{ background: {tokens.warning}; }}
     QLabel#trustChip {{
         color: {tokens.accent}; background: {tokens.surface_sunken};
         border: 1px solid {tokens.accent_deep}; border-radius: {tokens.radius_small}px;

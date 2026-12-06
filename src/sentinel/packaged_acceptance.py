@@ -182,13 +182,13 @@ def run_ui_acceptance(app: QApplication, output: Path) -> int:
                     require(window.usage_cards.metrics["five_hour"][2].value() == 82,
                             "Five-hour allowance missing from dashboard")
                     require(window.usage_cards.countdown.text() and window.usage_cards.pace.text(),
-                            "Reported countdown or even-use comparison missing")
+                            "Reported countdown or usage pace missing")
                     require(window.grab().save(str(target / "dashboard-usage.png")), "Usage dashboard capture failed")
                     window.usage_cards.reset_details_button.click()
                     snapshot = window.usage_snapshot
                     require(snapshot is not None and snapshot.isVisible(), "Usage snapshot did not open")
                     require(snapshot.reset_credits.text() == "2", "Banked resets missing from snapshot")
-                    require(i18n.tr("{0:g}% remaining").format(82) in snapshot.five_hour.text(),
+                    require(i18n.tr("{0:g}% remaining").format(82) in snapshot.allowance_rows["five_hour"][1].text(),
                             "Five-hour allowance missing from snapshot")
                     require(snapshot.tabs.currentIndex() == snapshot.RESETS_TAB and snapshot.reset_rows,
                             "Reset details did not open the expiry rows")
@@ -202,8 +202,10 @@ def run_ui_acceptance(app: QApplication, output: Path) -> int:
                     snapshot.activity_button.click()
                     require(window.thread_pool.waitForDone(5_000), "Token activity did not finish")
                     app.processEvents()
-                    require(snapshot.activity_grid.count() == 42, "Token activity buckets did not render")
+                    require(snapshot.activity_grid.count() == 21, "Seven-day activity did not render")
                     require(snapshot.grab().save(str(target / "token-activity.png")), "Token activity capture failed")
+                    snapshot.activity_range.setCurrentIndex(snapshot.activity_range.findData(14))
+                    require(snapshot.activity_grid.count() == 42, "Fourteen-day activity did not render")
                     snapshot.close()
                     window.show_mini_usage()
                     mini = window.mini_usage_window

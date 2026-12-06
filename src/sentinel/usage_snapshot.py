@@ -1,9 +1,10 @@
 """Usage monitor surfaces. These display server readings, not scheduler evidence."""
 
+from datetime import date
 from math import ceil
 import time
 
-from PySide6.QtCore import QSignalBlocker, Qt, QUrl, Signal
+from PySide6.QtCore import QDate, QLocale, QSignalBlocker, Qt, QUrl, Signal
 from PySide6.QtGui import QDesktopServices
 from PySide6.QtWidgets import (
     QCheckBox, QComboBox, QDialog, QFormLayout, QFrame, QGridLayout, QHBoxLayout,
@@ -49,8 +50,8 @@ def _scroll_page() -> tuple[QScrollArea, QVBoxLayout]:
     scroll.setFrameShape(QFrame.Shape.NoFrame)
     surface = QWidget()
     layout = QVBoxLayout(surface)
-    layout.setContentsMargins(0, 10, 8, 0)
-    layout.setSpacing(10)
+    layout.setContentsMargins(1, 10, 8, 2)
+    layout.setSpacing(12)
     scroll.setWidget(surface)
     return scroll, layout
 
@@ -59,39 +60,56 @@ class UsageCards:
     """Dashboard cards share the quick view's latest read-only snapshot."""
 
     def __init__(self):
-        self.allowance, allowance = make_surface_card(tr("Allowance overview"))
+        self.allowance = QWidget()
+        allowance = QVBoxLayout(self.allowance)
+        allowance.setContentsMargins(0, 0, 0, 0)
+        allowance.setSpacing(12)
         self.metrics = {}
         self.countdown = _wrap()
-        self.countdown.setObjectName("reportedCountdown")
+        self.countdown.setObjectName("windowCountdown")
+        self.countdown.setAlignment(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
         self.countdown.hide()
-        self.pace = _wrap(muted=True)
-        self.pace.setToolTip(tr("An even-use guide compares allowance used with time elapsed at the last check. It cannot predict future usage."))
+        self.reset_source = _wrap(muted=True)
+        self.reset_source.setObjectName("windowResetSource")
+        self.reset_source.setAlignment(Qt.AlignmentFlag.AlignRight)
+        self.pace = _wrap()
+        self.pace.setObjectName("windowPace")
         for name in ("five_hour", "weekly", "monthly"):
+            is_primary = name == "five_hour"
             metric = QFrame()
-            metric.setObjectName("usageMetric")
+            metric.setObjectName("windowHero" if is_primary else "allowanceCard")
             layout = QVBoxLayout(metric)
-            layout.setContentsMargins(13, 11, 13, 11)
-            layout.setSpacing(5)
+            layout.setContentsMargins(20, 16, 20, 16)
+            layout.setSpacing(9 if is_primary else 6)
             row = QHBoxLayout()
+            row.setSpacing(16)
             label = _wrap(window_label(name))
-            label.setObjectName("secondaryMetric")
-            value = QLabel()
-            value.setObjectName("weeklyValue")
-            row.addWidget(label, 1)
-            row.addWidget(value)
+            label.setObjectName("providerName" if is_primary else "sectionTitle")
+            value = _wrap()
+            value.setObjectName("windowRemaining" if is_primary else "weeklyValue")
+            if is_primary:
+                layout.addWidget(label)
+                row.addWidget(value, 1)
+                row.addWidget(self.countdown, 1)
+            else:
+                row.addWidget(label, 1)
+                row.addWidget(value)
             layout.addLayout(row)
-            if name == "five_hour":
-                layout.addWidget(self.countdown)
             bar = QProgressBar()
             bar.setObjectName("weeklyBar")
             bar.setRange(0, 100)
-            bar.setFixedHeight(6)
+            bar.setFixedHeight(9 if is_primary else 6)
             bar.setTextVisible(False)
             layout.addWidget(bar)
             reset = _wrap(muted=True)
-            layout.addWidget(reset)
-            if name == "five_hour":
+            if is_primary:
+                timing = QHBoxLayout()
+                timing.addWidget(reset, 1)
+                timing.addWidget(self.reset_source, 1)
+                layout.addLayout(timing)
                 layout.addWidget(self.pace)
+            else:
+                layout.addWidget(reset)
             allowance.addWidget(metric)
             self.metrics[name] = (metric, value, bar, reset)
 
@@ -106,6 +124,7 @@ class UsageCards:
         self.expiry = _wrap(muted=True)
         banked.addWidget(self.expiry)
         self.guidance = _wrap()
+        self.guidance.setObjectName("resetGuidance")
         banked.addWidget(self.guidance)
         self.reset_details_button = QPushButton(tr("See reset details"))
         self.reset_details_button.setObjectName("secondaryButton")
@@ -114,15 +133,41 @@ class UsageCards:
     def present(self, snapshot: MonitoringSnapshot | None, *, now: float, interval: int,
                 verified_reset_at: int | None = None) -> None:
         latest = snapshot is not None and snapshot.is_fresh(now, interval)
-        self.countdown.setText(window_countdown(snapshot, now=now, interval=interval,
-                                                 verified_reset_at=verified_reset_at))
-        self.countdown.setVisible(bool(self.countdown.text()))
+        reported = snapshot.window("five_hour") if snapshot else None
+        boundary = reported.resets_at if reported else None
+        if boundary is not None and boundary > now:
+            if not latest:
+                source = "From an earlier usage check"
+            elif boundary == verified_reset_at:
+                source = "Matches schedule check"
+            else:
+                source = "From usage check"
+        elif verified_reset_at is not None and verified_reset_at > now:
+            boundary, source = verified_reset_at, "From schedule check"
+        else:
+            boundary, source = None, ""
+        self.countdown.setText(tr("Reset in {0}").format(_time_left(boundary - now)) if boundary else "")
+        self.countdown.setVisible(boundary is not None)
+        self.reset_source.setText(tr(source) if source else "")
+        self.reset_source.setVisible(bool(source))
+        confirmed = source == "Matches schedule check"
+        if self.reset_source.property("confirmed") != confirmed:
+            self.reset_source.setProperty("confirmed", confirmed)
+            self.reset_source.style().unpolish(self.reset_source)
+            self.reset_source.style().polish(self.reset_source)
         pace = snapshot.five_hour_pace(now=now, interval_minutes=interval) if snapshot else None
-        self.pace.setText(tr("Even-use guide · {0}% used · {1}% of window elapsed").format(*pace) if pace else "")
+        if pace is not None:
+            used, elapsed = pace
+            self.pace.setText(usage_pace_copy(used, elapsed))
+            self.pace.setToolTip(tr("At the last check, you had used {0}% of your allowance and {1}% of the window had passed. This is a guide for the current window.").format(used, elapsed))
         self.pace.setVisible(pace is not None)
         for name, (metric, value, bar, reset) in self.metrics.items():
             window = snapshot.window(name) if snapshot else None
             metric.setVisible(name != "monthly" or window is not None)
+            if (name == "five_hour" and source == "From schedule check" and window is not None
+                    and window.resets_at is not None and window.resets_at <= now):
+                # The remaining allowance belonged to the earlier reported window.
+                window = None
             if window is not None:
                 remaining = 100 - window.used_percent
                 value.setText(tr("{0:g}% remaining").format(remaining))
@@ -132,6 +177,8 @@ class UsageCards:
                 value.setText("—")
                 bar.setValue(0)
                 reset.setText(tr("Not reported" if snapshot else "Not checked"))
+            if name == "five_hour" and boundary is not None:
+                reset.setText(tr("Reset: {0}").format(activity_time(boundary)))
             bar.setEnabled(window is not None)
             bar.setAccessibleName(f"{window_label(name)} · {value.text()}")
             low = bool(latest and window is not None and window.used_percent >= 90
@@ -167,6 +214,17 @@ class UsageCards:
             self.urgency.show()
             self.guidance.setText(advice_text(snapshot, next_reset, now=now, interval=interval))
             self.guidance.show()
+
+
+def usage_pace_copy(used: int, elapsed: int) -> str:
+    ahead = used - elapsed
+    if ahead >= 8:
+        status = "Running low for the time left" if used >= 90 else "Using allowance faster than time is passing"
+    elif ahead <= -8:
+        status = "Using allowance slower than time is passing"
+    else:
+        status = "Usage is on pace"
+    return tr("Usage pace · {0}").format(tr(status))
 
 
 class MonitoringOptions(QWidget):
@@ -225,34 +283,57 @@ class UsageSnapshotDialog(QDialog):
     def __init__(self, parent=None):
         super().__init__(parent)
         self.snapshot: MonitoringSnapshot | None = None
+        self.activity: TokenActivity | None = None
         self.interval_minutes = 0
         self.reset_rows: list[tuple[BankedReset, QLabel, StatusPill, QLabel]] = []
         self.setWindowTitle(tr("Usage snapshot"))
         self.setObjectName("appRoot")
-        self.resize(650, 650)
+        self.resize(760, 640)
         self.setMinimumSize(460, 380)
         root = QVBoxLayout(self)
         root.setContentsMargins(24, 20, 24, 20)
         root.setSpacing(12)
+        header = QFrame()
+        header.setObjectName("snapshotHeader")
+        heading = QVBoxLayout(header)
+        heading.setContentsMargins(16, 10, 16, 10)
+        heading.setSpacing(3)
         title = QLabel(tr("Usage snapshot"))
         title.setObjectName("pageTitle")
-        root.addWidget(title)
+        heading.addWidget(title)
+        self.last_checked = _wrap(muted=True)
+        heading.addWidget(self.last_checked)
+        root.addWidget(header)
 
         self.tabs = QTabWidget()
+        self.tabs.setObjectName("snapshotTabs")
         overview, overview_layout = _scroll_page()
-        grid = QGridLayout()
-        grid.setHorizontalSpacing(18)
-        grid.setVerticalSpacing(10)
-        grid.setColumnStretch(0, 1)
-        grid.setColumnStretch(1, 1)
-        self.five_hour = self._add_row(grid, 0, window_label("five_hour"))
-        self.weekly = self._add_row(grid, 1, window_label("weekly"))
-        self.monthly = self._add_row(grid, 2, window_label("monthly"))
-        self.monthly_title = grid.itemAtPosition(2, 0).widget()
-        overview_layout.addLayout(grid)
+        self.allowance_rows = {}
+        for name in ("five_hour", "weekly", "monthly"):
+            card = QFrame()
+            card.setObjectName("allowanceCard")
+            layout = QVBoxLayout(card)
+            layout.setContentsMargins(16, 12, 16, 12)
+            layout.setSpacing(6)
+            header = QHBoxLayout()
+            heading = _wrap(window_label(name))
+            heading.setObjectName("sectionTitle")
+            value = _wrap()
+            value.setObjectName("snapshotAmount")
+            header.addWidget(heading, 1)
+            header.addWidget(value)
+            layout.addLayout(header)
+            bar = QProgressBar()
+            bar.setObjectName("weeklyBar")
+            bar.setRange(0, 100)
+            bar.setFixedHeight(6)
+            bar.setTextVisible(False)
+            layout.addWidget(bar)
+            reset = _wrap(muted=True)
+            layout.addWidget(reset)
+            self.allowance_rows[name] = (card, value, bar, reset)
+            overview_layout.addWidget(card)
 
-        self.last_checked = _wrap(muted=True)
-        root.addWidget(self.last_checked)
         overview_layout.addWidget(_wrap(tr("Reported reset times can change. A snapshot does not confirm a window start."), muted=True))
         self.reset_quick_button = QPushButton(tr("See reset details"))
         self.reset_quick_button.setObjectName("secondaryButton")
@@ -265,41 +346,39 @@ class UsageSnapshotDialog(QDialog):
         self.reset_credits = _wrap()
         self.reset_credits.setObjectName("weeklyValue")
         self.reset_summary = _wrap(muted=True)
-        count_row = QHBoxLayout()
+        reset_header = QFrame()
+        reset_header.setObjectName("snapshotHeader")
+        count_row = QHBoxLayout(reset_header)
+        count_row.setContentsMargins(16, 10, 16, 10)
         count_row.setSpacing(8)
         count_row.addWidget(self.reset_credits)
         count_row.addWidget(self.reset_summary, 1)
-        resets_layout.addLayout(count_row)
+        resets_layout.addWidget(reset_header)
         self.reset_rows_layout = QVBoxLayout()
         self.reset_rows_layout.setSpacing(8)
         resets_layout.addLayout(self.reset_rows_layout)
         self.reset_details = _wrap(muted=True)
         resets_layout.addWidget(self.reset_details)
-        resets_layout.addWidget(_wrap(tr("To use a reset, open Codex Settings → Usage & billing → Usage limit resets."), muted=True))
+        redeem_card = QFrame()
+        redeem_card.setObjectName("allowanceCard")
+        redeem_layout = QVBoxLayout(redeem_card)
+        redeem_layout.setContentsMargins(16, 10, 16, 10)
+        redeem_row = QHBoxLayout()
+        redeem_title = _wrap(tr("Use a banked reset"))
+        redeem_title.setObjectName("sectionTitle")
+        redeem_row.addWidget(redeem_title, 1)
         reset_help = QPushButton(tr("How banked resets work"))
         reset_help.setObjectName("secondaryButton")
         reset_help.clicked.connect(lambda: QDesktopServices.openUrl(
             QUrl("https://help.openai.com/en/articles/20001498-how-resets-work-in-codex")))
-        resets_layout.addWidget(reset_help, 0, Qt.AlignmentFlag.AlignLeft)
+        redeem_row.addWidget(reset_help)
+        redeem_layout.addLayout(redeem_row)
+        redeem_layout.addWidget(_wrap(tr("Open Codex Settings → Usage & billing → Usage limit resets."), muted=True))
+        resets_layout.addWidget(redeem_card)
         resets_layout.addStretch()
         self.tabs.addTab(resets, tr("Banked resets"))
 
-        activity, activity_layout = _scroll_page()
-        activity_layout.addWidget(_wrap(tr("Tokens measure how much text Codex processed. Allowance is shown separately. Dates are UTC."), muted=True))
-        self.activity_status = _wrap(tr("Not checked"), muted=True)
-        activity_layout.addWidget(self.activity_status)
-        self.activity_recent = _wrap()
-        self.activity_recent.setObjectName("secondaryMetric")
-        self.activity_recent.hide()
-        activity_layout.addWidget(self.activity_recent)
-        self.activity_grid = QGridLayout()
-        self.activity_grid.setColumnStretch(1, 1)
-        self.activity_grid.setVerticalSpacing(2)
-        activity_layout.addLayout(self.activity_grid)
-        self.activity_total = _wrap(muted=True)
-        activity_layout.addWidget(self.activity_total)
-        activity_layout.addStretch()
-        self.tabs.addTab(activity, tr("Codex activity"))
+        self.tabs.addTab(self._build_activity(), tr("Codex activity"))
         root.addWidget(self.tabs, 1)
 
         self.read_status = _wrap(muted=True)
@@ -314,10 +393,10 @@ class UsageSnapshotDialog(QDialog):
         root.addLayout(status_row)
         controls = QHBoxLayout()
         self.refresh_button = QPushButton(tr("Refresh usage"))
-        self.refresh_button.setObjectName("secondaryButton")
+        self.refresh_button.setObjectName("primaryButton")
         self.refresh_button.clicked.connect(self.read_requested)
         self.activity_button = QPushButton(tr("Load activity"))
-        self.activity_button.setObjectName("secondaryButton")
+        self.activity_button.setObjectName("primaryButton")
         self.activity_button.clicked.connect(self.activity_requested)
         controls.addWidget(self.refresh_button)
         controls.addWidget(self.activity_button)
@@ -332,16 +411,8 @@ class UsageSnapshotDialog(QDialog):
         self.finished.connect(lambda: self.set_activity(None))
         self.present(now=time.time())
 
-    @staticmethod
-    def _add_row(grid: QGridLayout, row: int, title: str) -> QLabel:
-        name = _wrap(title)
-        name.setObjectName("secondaryMetric")
-        value = _wrap()
-        grid.addWidget(name, row, 0)
-        grid.addWidget(value, row, 1)
-        return value
-
     def _show_actions(self, index: int) -> None:
+        self.last_checked.setVisible(index != self.ACTIVITY_TAB)
         self.refresh_button.setVisible(index != self.ACTIVITY_TAB)
         self.activity_button.setVisible(index == self.ACTIVITY_TAB)
 
@@ -389,57 +460,140 @@ class UsageSnapshotDialog(QDialog):
             self.reset_rows.append((reset, expiry, urgency, detail))
             self.reset_rows_layout.addWidget(card)
 
+    def _build_activity(self) -> QScrollArea:
+        page, layout = _scroll_page()
+        layout.addWidget(_wrap(tr("Compare how much text Codex processed each day. Your allowance is shown separately."), muted=True))
+        controls = QHBoxLayout()
+        self.activity_status = _wrap(tr("Not checked"), muted=True)
+        controls.addWidget(self.activity_status, 1)
+        self.activity_range = QComboBox()
+        self.activity_range.setAccessibleName(tr("Activity date range"))
+        self.activity_range.addItem(tr("Last 7 days"), 7)
+        self.activity_range.addItem(tr("Last 14 days"), 14)
+        self.activity_range.currentIndexChanged.connect(self._render_activity)
+        controls.addWidget(self.activity_range)
+        layout.addLayout(controls)
+
+        self.activity_cards = QWidget()
+        cards = QGridLayout(self.activity_cards)
+        cards.setContentsMargins(0, 0, 0, 0)
+        cards.setSpacing(8)
+        self.activity_values = []
+        for col, title in enumerate((tr("Total tokens"), tr("Days with data"), tr("Busiest day"))):
+            card, card_layout = make_surface_card(title)
+            card_layout.setContentsMargins(12, 10, 12, 10)
+            card_layout.setSpacing(3)
+            card_layout.setAlignment(Qt.AlignmentFlag.AlignTop)
+            value = _wrap()
+            value.setObjectName("snapshotAmount")
+            card_layout.addWidget(value)
+            self.activity_values.append(value)
+            if col == 2:
+                self.busiest_amount = _wrap(muted=True)
+                card_layout.addWidget(self.busiest_amount)
+            cards.setColumnStretch(col, 1)
+            cards.addWidget(card, 0, col)
+        layout.addWidget(self.activity_cards)
+
+        self.activity_chart = QFrame()
+        self.activity_chart.setObjectName("allowanceCard")
+        chart_layout = QVBoxLayout(self.activity_chart)
+        chart_layout.setContentsMargins(13, 9, 13, 10)
+        chart_layout.setSpacing(7)
+        chart_heading = QHBoxLayout()
+        chart_heading.addWidget(_wrap(tr("Date (UTC)"), muted=True), 1)
+        chart_heading.addWidget(_wrap(tr("Tokens processed"), muted=True))
+        chart_layout.addLayout(chart_heading)
+        self.activity_grid = QGridLayout()
+        self.activity_grid.setColumnStretch(1, 1)
+        self.activity_grid.setHorizontalSpacing(12)
+        self.activity_grid.setVerticalSpacing(3)
+        chart_layout.addLayout(self.activity_grid)
+        layout.addWidget(self.activity_chart)
+        self.activity_empty = _wrap(muted=True)
+        layout.addWidget(self.activity_empty)
+        self.activity_total = _wrap(muted=True)
+        layout.addWidget(self.activity_total)
+        layout.addStretch()
+        self._render_activity()
+        return page
+
     def set_activity(self, activity: TokenActivity | None) -> None:
+        self.activity = activity
         self.set_reading(False)
+        self.activity_button.setText(tr("Refresh activity" if activity else "Load activity"))
+        self._render_activity()
+
+    def _render_activity(self) -> None:
+        activity = self.activity
         self.activity_status.setText(
             tr("Last checked: {0}").format(activity_time(activity.observed_at))
             if activity else tr("Not checked")
         )
-        total = activity.lifetime_tokens if activity else None
+        self.activity_status.setVisible(activity is not None)
+        lifetime = activity.lifetime_tokens if activity else None
         self.activity_total.setText(
-            tr("Lifetime tokens: {0}").format(ui_locale().toString(total)) if total is not None else ""
+            tr("Lifetime tokens: {0}").format(_compact_tokens(lifetime)) if lifetime is not None else ""
         )
+        self.activity_total.setToolTip(_exact_tokens(lifetime) if lifetime is not None else "")
+        self.activity_total.setVisible(lifetime is not None)
         while self.activity_grid.count():
-            self.activity_grid.takeAt(0).widget().deleteLater()
-        self.activity_recent.hide()
-        if activity is None:
+            widget = self.activity_grid.takeAt(0).widget()
+            widget.hide()
+            widget.deleteLater()
+        rows = activity.days[-self.activity_range.currentData():] if activity and activity.days else ()
+        self.activity_cards.setVisible(bool(rows))
+        self.activity_chart.setVisible(bool(rows))
+        self.activity_range.setVisible(bool(rows))
+        self.activity_empty.setText(tr("Daily activity not reported") if activity
+                                    else tr("Load activity to see daily totals."))
+        self.activity_empty.setVisible(not rows)
+        if not rows:
             return
-        if activity.days is None:
-            self.activity_grid.addWidget(_wrap(tr("Daily activity not reported"), muted=True), 0, 0, 1, 3)
-            return
-        recent = [(day, tokens) for day, tokens in activity.days[-7:] if tokens is not None]
-        if recent:
-            total = sum(tokens for _, tokens in recent)
-            formatted = ui_locale().toString(total) if total <= 2**63 - 1 else str(total)
-            summary = tr("Last 7 days · {0} tokens across {1} reported days").format(formatted, len(recent))
-            if total and len(recent) > 1:
-                busiest_day, _ = max(recent, key=lambda row: row[1])
-                summary += "\n" + tr("Busiest reported day: {0}").format(busiest_day.isoformat())
-            self.activity_recent.setText(summary)
-            self.activity_recent.show()
-        peak = max((tokens for _, tokens in activity.days if tokens is not None), default=0)
-        for row, (date, tokens) in enumerate(activity.days):
-            self.activity_grid.addWidget(QLabel(date.isoformat()), row, 0)
+        reported = [(day, amount) for day, amount in rows if amount is not None]
+        total = sum(amount for _, amount in reported)
+        busiest = max(reported, key=lambda item: item[1], default=None)
+        peak = busiest[1] if busiest else 0
+        self.activity_values[0].setText(_compact_tokens(total) if reported else "—")
+        self.activity_values[0].setToolTip(_exact_tokens(total) if reported else "")
+        self.activity_values[1].setText(tr("{0} of {1}").format(
+            ui_locale().toString(len(reported)), ui_locale().toString(len(rows))))
+        self.activity_values[2].setText(_activity_day(busiest[0]) if peak else "—")
+        self.busiest_amount.setText(tr("{0} tokens").format(_compact_tokens(peak)) if peak else "")
+        self.busiest_amount.setVisible(bool(peak))
+        for row, (day, tokens) in enumerate(rows):
+            date_label = QLabel(_activity_day(day))
+            date_label.setToolTip(ui_locale().toString(QDate(day.year, day.month, day.day), QLocale.FormatType.LongFormat))
+            self.activity_grid.addWidget(date_label, row, 0)
             bar = QProgressBar()
             bar.setObjectName("activityBar")
             bar.setRange(0, 1000)
             bar.setValue(round(1000 * tokens / peak) if tokens is not None and peak else 0)
             bar.setTextVisible(False)
             bar.setEnabled(tokens is not None)
-            bar.setFixedHeight(6)
-            value = ui_locale().toString(tokens) if tokens is not None else tr("No data")
-            bar.setAccessibleName(f"{date.isoformat()} · {value}")
+            bar.setFixedHeight(8)
+            exact = _exact_tokens(tokens) if tokens is not None else tr("No data")
+            value = _compact_tokens(tokens) if tokens is not None else tr("No data")
+            bar.setAccessibleName(f"{date_label.toolTip()} · {exact}")
+            bar.setToolTip(exact)
             self.activity_grid.addWidget(bar, row, 1)
-            self.activity_grid.addWidget(QLabel(value), row, 2)
+            amount = QLabel(value)
+            amount.setProperty("muted", tokens is None)
+            amount.setAlignment(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
+            amount.setToolTip(exact)
+            self.activity_grid.addWidget(amount, row, 2)
 
     def present(self, *, now: float) -> None:
         snapshot = self.snapshot
-        for name, label in (("five_hour", self.five_hour), ("weekly", self.weekly), ("monthly", self.monthly)):
+        for name, (card, value, bar, reset) in self.allowance_rows.items():
             window = snapshot.window(name) if snapshot else None
-            label.setText(_window_text(window, now=now))
-        has_monthly = snapshot is not None and snapshot.window("monthly") is not None
-        self.monthly.setVisible(has_monthly)
-        self.monthly_title.setVisible(has_monthly)
+            card.setVisible(name != "monthly" or window is not None)
+            remaining = 100 - window.used_percent if window else None
+            value.setText(tr("{0:g}% remaining").format(remaining) if remaining is not None else "—")
+            bar.setValue(remaining if remaining is not None else 0)
+            bar.setEnabled(remaining is not None)
+            bar.setAccessibleName(f"{window_label(name)} · {value.text()}")
+            reset.setText(_reset_time(window, now=now) if window else tr("Not reported" if snapshot else "Not checked"))
         fresh = snapshot is not None and snapshot.is_fresh(now, self.interval_minutes)
         count = snapshot.quota.reset_credit_count if snapshot else None
         self.reset_credits.setText(str(count) if count is not None else tr("Not reported"))
@@ -566,11 +720,21 @@ class MiniUsageWindow(QDialog):
         self.refresh_button.setEnabled(can_refresh)
 
 
-def _window_text(window: QuotaWindow | None, *, now: float) -> str:
-    if window is None:
-        return tr("Not reported")
-    remaining = tr("{0:g}% remaining").format(100 - window.used_percent)
-    return remaining + "\n" + _reset_time(window, now=now)
+def _activity_day(day: date) -> str:
+    return ui_locale().toString(QDate(day.year, day.month, day.day), "MMM d")
+
+
+def _exact_tokens(amount: int) -> str:
+    return ui_locale().toString(amount) if amount <= 2**63 - 1 else str(amount)
+
+
+def _compact_tokens(amount: int) -> str:
+    for divisor, suffix in ((10**12, "T"), (10**9, "B"), (10**6, "M"), (1000, "K")):
+        if amount >= divisor:
+            scaled = amount / divisor
+            digits = 1 if scaled < 100 and not round(scaled, 1).is_integer() else 0
+            return ui_locale().toString(scaled, 'f', digits) + suffix
+    return _exact_tokens(amount)
 
 
 def _reset_time(window: QuotaWindow, *, now: float) -> str:

@@ -364,7 +364,8 @@ class MainWindow(QMainWindow):
             picker.setMinimumWidth(max(picker.minimumWidth(), text_width + picker.width() - contents.width() + 2))
         direction = (QBoxLayout.Direction.TopToBottom if self.width() < 1000
                      else QBoxLayout.Direction.LeftToRight)
-        for name in ("dashboard_columns", "settings_columns", "weekly_group_columns", "about_columns", "about_support_columns"):
+        for name in ("dashboard_columns", "dashboard_status_header", "settings_columns",
+                     "weekly_group_columns", "about_columns", "about_support_columns"):
             layout = getattr(self, name, None)
             if layout is not None:
                 layout.setDirection(direction)
@@ -482,19 +483,22 @@ class MainWindow(QMainWindow):
         overall_layout.addWidget(self.overall_icon)
         overall_copy = QVBoxLayout()
         overall_copy.setSpacing(3)
+        self.dashboard_status_header = QHBoxLayout()
+        self.dashboard_status_header.setSpacing(12)
         self.overall_title = QLabel()
         self.overall_title.setObjectName("overallTitle")
         self.overall_title.setWordWrap(True)
         self.overall_detail = QLabel()
         self.overall_detail.setProperty("muted", True)
         self.overall_detail.setWordWrap(True)
-        overall_copy.addWidget(self.overall_title)
-        overall_copy.addWidget(self.overall_detail)
+        self.dashboard_status_header.addWidget(self.overall_title)
         self.dashboard_usage_summary = QLabel()
         self.dashboard_usage_summary.setWordWrap(True)
         self.dashboard_usage_summary.hide()
         self.dashboard_usage_summary.setProperty("muted", True)
-        overall_copy.addWidget(self.dashboard_usage_summary)
+        self.dashboard_status_header.addWidget(self.dashboard_usage_summary, 1)
+        overall_copy.addLayout(self.dashboard_status_header)
+        overall_copy.addWidget(self.overall_detail)
         self.connection_dashboard_button = QPushButton(tr("Check connection"))
         self.connection_dashboard_button.setObjectName("secondaryButton")
         self.connection_dashboard_button.clicked.connect(self._open_connection_check)
@@ -529,7 +533,10 @@ class MainWindow(QMainWindow):
         self.last_action_label = self.schedule_card.last_action_label
         self.schedule_card.history_button.clicked.connect(self.show_recent_starts)
         scheduling_column.addWidget(self.schedule_card)
-        clock_details = Disclosure(tr("Verified window clock"))
+        self.schedule_details = QWidget()
+        clock_details = QVBoxLayout(self.schedule_details)
+        clock_details.setContentsMargins(0, 4, 0, 0)
+        clock_details.setSpacing(10)
         for provider_id, state in self.controller.states.items():
             card = ProviderCard(state, schedule=self.schedule_card)
             card.action_button.clicked.connect(
@@ -542,7 +549,7 @@ class MainWindow(QMainWindow):
                 lambda checked=False: self._check_updates_for_model_support()
             )
             self.provider_cards[provider_id] = card
-            clock_details.add_widget(card)
+            clock_details.addWidget(card)
 
         weekly = QFrame()
         weekly.setObjectName("weeklySafetyCard")
@@ -573,8 +580,8 @@ class MainWindow(QMainWindow):
         self.weekly_bar.setTextVisible(False)
         self.weekly_bar.setFixedHeight(6)
         weekly_layout.addWidget(self.weekly_bar)
-        clock_details.add_widget(weekly)
-        clock_details.add_widget(self.dashboard_clarifier)
+        clock_details.addWidget(weekly)
+        clock_details.addWidget(self.dashboard_clarifier)
 
         activity, activity_layout = make_surface_card(
             tr("Codex activity"), tr("See which days you used Codex most."),
@@ -585,7 +592,6 @@ class MainWindow(QMainWindow):
             lambda: self.show_usage_snapshot(tab=UsageSnapshotDialog.ACTIVITY_TAB, refresh=False))
         activity_layout.addWidget(self.activity_dashboard_button, 0, Qt.AlignmentFlag.AlignLeft)
         scheduling_column.addWidget(activity)
-        scheduling_column.addWidget(clock_details)
         scheduling_column.addStretch()
         columns.addLayout(scheduling_column, 9)
         root.addLayout(columns)
@@ -924,6 +930,7 @@ class MainWindow(QMainWindow):
         self.copy_summary_button = QPushButton(tr("Copy this summary"))
         self.copy_summary_button.clicked.connect(self._copy_diagnostics)
         technical.add_widget(self.copy_summary_button)
+        technical.add_widget(self.schedule_details)
         technical_layout.addWidget(technical)
 
         technical_card.setSizePolicy(

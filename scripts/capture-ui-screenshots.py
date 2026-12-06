@@ -301,7 +301,7 @@ def main() -> int:
             if not window.thread_pool.waitForDone(5_000):
                 raise RuntimeError("The synthetic token activity read did not finish.")
             app.processEvents()
-            if dialog.activity_grid.count() != 42:
+            if dialog.activity_grid.count() != 21:
                 raise RuntimeError("The synthetic token activity was not shown.")
             save(dialog, args.output / "token-activity.png", app)
             dialog.close()
