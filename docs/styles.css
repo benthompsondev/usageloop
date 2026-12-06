@@ -145,8 +145,7 @@ footer {
   padding: 5rem 0 6.5rem;
 }
 
-.eyebrow,
-.section-number {
+.eyebrow {
   margin: 0 0 1rem;
   color: var(--accent);
   font-size: 0.77rem;
@@ -177,16 +176,6 @@ h2 {
   margin: 1.7rem 0 0;
   color: var(--text-soft);
   font-size: clamp(1.08rem, 2vw, 1.28rem);
-}
-
-.boundary {
-  max-width: 650px;
-  margin: 1.25rem 0 0;
-  color: var(--text-soft);
-}
-
-.boundary strong {
-  color: var(--text);
 }
 
 .hero-actions,
@@ -231,24 +220,6 @@ h2 {
   color: var(--text);
 }
 
-.trust-list {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.45rem 1.2rem;
-  margin: 1.4rem 0 0;
-  padding: 0;
-  color: var(--text-muted);
-  font-size: 0.86rem;
-  list-style: none;
-}
-
-.trust-list li::before {
-  content: "✓";
-  margin-right: 0.4rem;
-  color: var(--accent);
-  font-weight: 800;
-}
-
 .hero-shot {
   display: block;
   border: 1px solid var(--border-strong);
@@ -279,7 +250,7 @@ h2 {
 
 .prose p,
 .download > div > p,
-.section-heading > p:not(.section-number) {
+.section-heading > p {
   max-width: 760px;
   color: var(--text-soft);
 }
@@ -415,10 +386,6 @@ h2 {
 
 .update-preview {
   margin: 0;
-}
-
-.language-note strong {
-  color: var(--accent);
 }
 
 .update-preview figcaption {
@@ -744,11 +711,6 @@ footer p {
 
   .hero-actions .button {
     width: 100%;
-  }
-
-  .trust-list {
-    display: grid;
-    grid-template-columns: repeat(2, 1fr);
   }
 
   .boundary-grid {

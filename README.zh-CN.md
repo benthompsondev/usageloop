@@ -10,6 +10,10 @@ UsageLoop 可以按计划发送一次极小的 Codex 请求，启动正常的下
 
 UsageLoop **不会增加额度、绕过限制、购买积分、提前重置正在运行的窗口或重置每周额度**。没有五小时窗口的账号不适用此计划功能。
 
+**[下载 Windows 安装程序](https://github.com/benthompsondev/usageloop/releases/latest/download/UsageLoop-Setup.exe)** ·
+**[Linux x86_64 下载与安装](README.md#linux)** ·
+[安装与校验](#安装与运行条件)
+
 ## 简体中文界面
 
 在“设置 → 语言”中选择语言，退出应用后重新打开即可生效。关闭主窗口可能只会最小化到托盘；需要通过托盘菜单退出。1.4.0 支持 English、简体中文、Español、Português (Brasil)、Français 和日本語，以及跟随系统。无法匹配的系统语言回退到英文。

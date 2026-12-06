@@ -198,7 +198,7 @@ class ProductMetadataTests(unittest.TestCase):
             2, workflow.count("'recent-chain' { @('1.1.2', '1.1.3', '1.1.4') }")
         )
 
-    def test_readme_opens_with_the_payoff_and_one_dashboard_screenshot(self) -> None:
+    def test_readme_opens_with_the_payoff_and_download_links(self) -> None:
         root = Path(__file__).resolve().parents[1]
         readme = (root / "README.md").read_text(encoding="utf-8")
         example = (
@@ -208,9 +208,15 @@ class ProductMetadataTests(unittest.TestCase):
             "instead of noon."
         )
 
-        self.assertIn("**Plan when your Codex day starts.**", readme)
+        intro = readme.split("## ", 1)[0]
+        screenshot = intro.index("en-settings-weekly-expanded.png")
+        for label in ("Download for Windows", "Download for Linux", "Install guide and checksums"):
+            with self.subTest(label=label):
+                self.assertLess(intro.index(label), screenshot)
+        self.assertIn("schedule", readme.splitlines()[0])
         self.assertIn(example, readme.replace("\n", " "))
-        self.assertIn("UsageLoop does not add quota or bypass limits", readme)
+        for limit in ("existing allowance", "bypass a limit", "Windows installer is unsigned"):
+            self.assertIn(limit, " ".join(intro.split()))
         self.assertEqual(1, readme.count("docs/screenshots/1.4.0/public/en-dashboard.png"))
         self.assertIn("Consider starring the repository", readme)
 
@@ -240,7 +246,8 @@ class ProductMetadataTests(unittest.TestCase):
         index = (root / "docs" / "index.html").read_text(encoding="utf-8")
 
         self.assertNotIn("quota tracker", index)
-        self.assertIn("Plan when your Codex day starts.", index)
+        self.assertIn("Schedule your next Codex 5-hour window", index)
+        self.assertLess(index.index('id="download"'), index.index('id="weekly"'))
         self.assertIn('id="weekly"', index)
         self.assertIn("screenshots/1.4.0/public/en-settings-weekly-expanded.png", index)
         self.assertIn("screenshots/1.4.0/public/en-dashboard.png", index)

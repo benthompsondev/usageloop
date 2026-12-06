@@ -1,62 +1,33 @@
 # UsageLoop: Codex 5-hour window scheduler
 
-[![Latest release](https://img.shields.io/github/v/release/benthompsondev/usageloop?sort=semver)](https://github.com/benthompsondev/usageloop/releases/latest) [![Windows and Linux verification](https://github.com/benthompsondev/usageloop/actions/workflows/verify.yml/badge.svg)](https://github.com/benthompsondev/usageloop/actions/workflows/verify.yml) [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
+I built UsageLoop so I could choose when my next Codex window starts. It's a
+free Windows and Linux app that shows your last-checked 5-hour and weekly
+allowance and can start the next window before you sit down to work.
 
-[English](README.md) | [简体中文](README.zh-CN.md)
+**[Download for Windows](https://github.com/benthompsondev/usageloop/releases/latest/download/UsageLoop-Setup.exe)** ·
+**[Download for Linux x86_64](https://github.com/benthompsondev/usageloop/releases/download/v1.4.1/UsageLoop-1.4.1-linux-x86_64.tar.gz)** ·
+[Install guide and checksums](#install) ·
+[Release notes](https://github.com/benthompsondev/usageloop/releases/latest) ·
+[简体中文](README.zh-CN.md)
 
-**Plan when your Codex day starts.**
+You'll need Codex installed and signed in, with a 5-hour usage window on your
+account. The Windows installer is unsigned. Each scheduled start uses a small
+request from your existing allowance. UsageLoop can't add quota, bypass a
+limit, or reset an active window.
 
-For Codex accounts with a five-hour usage window, the next reset clock normally
-starts with the first request after the previous window ends. Start at 7:00 AM
-and the next reset is around noon. Start at 4:00 AM and it is around 9:00 AM.
+![UsageLoop Weekly routine settings showing separate weekday and weekend start times and the next reset](docs/screenshots/1.4.0/public/en-settings-weekly-expanded.png)
 
-UsageLoop can start that next window with one small Codex request, which uses
-some of your subscription allowance. Pick one time, separate weekday and
-weekend times, or a different time for every day of the week. It keeps windows
-rolling through the day, pauses overnight, and shows you when the next one
-begins.
+*UsageLoop 1.4.0 on Windows, using sample data.*
 
-UsageLoop does not add quota or bypass limits. It starts the normal next window
-you were going to receive anyway, earlier. It is a local-first desktop app for
-Windows and Linux, built from one shared core.
+Pick a start time for weekdays and another for weekends, then adjust any day
+that needs it. If UsageLoop starts a window at 4 AM, its next reset is around
+9 AM. If your first request starts the window at 7 AM, the reset is around
+noon. The app needs to be running on an awake, signed-in computer.
 
-It does not redeem banked resets, buy credits, or reset an active window or
-your weekly allowance.
-
-**[Download for Windows](https://github.com/benthompsondev/usageloop/releases/latest/download/UsageLoop-Setup.exe)**
-· **[Download for Linux x86_64](https://github.com/benthompsondev/usageloop/releases/download/v1.4.1/UsageLoop-1.4.1-linux-x86_64.tar.gz)**
-· [Release notes](https://github.com/benthompsondev/usageloop/releases/latest)
-· [Report a problem](https://github.com/benthompsondev/usageloop/issues/new?template=bug_report.yml)
-
-See [what changes in 1.4.1](docs/1.4.1-release-notes.md) for Windows runtime
-discovery, recovery after failed quota checks, and clearer Technical details.
-See the [language previews](docs/1.4.0-multilingual-validation.md) for all six
-interface languages.
-
-No API key needed. Requires Codex already installed and signed in, through the
-ChatGPT desktop app in Codex mode or the Codex CLI. Your computer must be awake and signed in,
-with UsageLoop running, for a scheduled start. The Windows installer is unsigned;
-[check the download and SmartScreen guidance](#windows) before running it. If
-your account has no five-hour window, this scheduling feature does not apply.
-
-![UsageLoop 1.4.0 Weekly routine settings showing weekday and weekend start times and the next scheduled reset](docs/screenshots/1.4.0/public/en-settings-weekly-expanded.png)
-
-These are real 1.4.0 application captures using synthetic data. Windows captures
-use native Qt rendering; the Linux Settings capture comes from X11/Xvfb in CI.
-No installed user data or live Codex requests were used.
-
-- Native x64 Windows and Linux builds with a quiet system tray mode
-- Free and open source under the MIT license
-- No API key, telemetry, cloud account, or administrator rights
-- Never reads Codex credentials, prompts, responses, or conversations
-- Automation and start at sign-in are off by default
-
-[Website](https://benthompsondev.github.io/usageloop/) ·
-[Set your weekly routine](#set-your-weekly-routine) · [Install](#install) ·
-[Try it on your next workday](#try-it-on-your-next-workday) ·
-[See what it does](#what-usageloop-does) ·
-[Review privacy and trust](#privacy-and-trust) · [Understand how it works](#how-it-works)
-· [Get help](#get-help-and-share-feedback)
+Automation is off until you turn it on. There’s no API key or telemetry.
+[See how the schedule works](#set-your-weekly-routine) ·
+[Privacy and trust](#privacy-and-trust) ·
+[Website](https://benthompsondev.github.io/usageloop/)
 
 ## Why use this instead of a scheduled command?
 
@@ -228,11 +199,11 @@ The Linux capture shows the same language and automation controls as Windows.
 Further down Settings, the startup card names your desktop session. Updates use
 the Linux archive instead of the Windows installer.
 
-The [1.3.4 acceptance record](docs/1.3.4-validation.md) includes a real unattended
-start on Linux. Version 1.4.0 checks the packaged multilingual UI under X11/Xvfb
-and upgrades the published 1.3.9 package in CI, preserving settings, history,
-automation and language. Real Linux desktop, Wayland and tray integration were
-not tested for this release.
+The [1.4.1 verification run](https://github.com/benthompsondev/usageloop/actions/runs/45712331859)
+checks the packaged UI under X11/Xvfb and upgrades the published 1.4.0 package
+in CI. Native Linux desktop, Wayland and tray integration still need testing
+on 1.4.1. The [1.3.4 acceptance record](docs/1.3.4-validation.md) documents an
+unattended start on that older release.
 
 ARM64 is not built yet. Nothing in the app blocks it, it just has not been built
 or tested, so there is no artifact to download.
