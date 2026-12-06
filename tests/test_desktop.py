@@ -32,6 +32,7 @@ from sentinel.desktop import (
     present_provider_state,
     tray_tooltip_text,
 )
+from sentinel.diagnostics import ConnectionStatus
 from sentinel.provider_runtime import CHAIN_RESULT_OUTCOMES, ProviderOperationResult
 from sentinel.host import is_windows, platform_label
 from sentinel.product import PRODUCT
@@ -66,6 +67,8 @@ class FakeProvider:
         self.sync_calls = 0
         self.snapshot_reads = []
         self.activity_reads = []
+        self.connection_reads = []
+        self.connection_result = ConnectionStatus.CONNECTED
 
     def detect(self):
         return self.state
@@ -87,6 +90,10 @@ class FakeProvider:
     def read_token_activity(self, runtime_identity):
         self.activity_reads.append(runtime_identity)
         return normalize_activity({"summary": {"lifetimeTokens": 100}, "dailyUsageBuckets": []}, 500)
+
+    def check_connection(self, runtime_identity):
+        self.connection_reads.append(runtime_identity)
+        return self.connection_result
 
     def sync_usage(self, *, current_state=None):
         self.sync_calls += 1
@@ -405,6 +412,72 @@ class DesktopTests(unittest.TestCase):
         self.assertEqual((0, 0, 0), (provider.action_calls, provider.sync_calls, provider.probe_calls))
         self.assertEqual(before, window.controller.store.path.read_bytes())
         self.assertEqual(state, window.controller.states["codex"])
+
+    def test_connection_check_recovers_from_sign_in_without_scheduler_changes(self):
+        from dataclasses import replace
+
+        state = ProviderViewState.waiting("codex", "Codex", installed=True, runtime_identity="runtime:1")
+        window, provider = self.make_window(state)
+        window.thread_pool = FakeThreadPool()
+        window.show_page(1)
+        stored_before = window.controller.store.path.read_bytes()
+        provider.connection_result = ConnectionStatus.SIGN_IN_REQUIRED
+        window.monitor_snapshot = MonitoringSnapshot(QuotaSnapshot(500, ()))
+        window.monitor_identity = "runtime:1"
+        window.connection_button.click()
+        window.check_codex_connection()
+        window._start_monitor_read("snapshot", background=True)
+        self.assertEqual(1, len(window.thread_pool.workers))
+        self.assertFalse(window.connection_button.isEnabled())
+        window.thread_pool.run_next()
+
+        self.assertEqual("Codex sign-in needed", window.connection_status.text())
+        self.assertIn("Connection check: sign_in_required", window.diagnostic_text.text())
+        self.assertIsNone(window.monitor_snapshot)
+        self.assertTrue(window.connection_button.isEnabled())
+        provider.connection_result = ConnectionStatus.CONNECTED
+        window.connection_button.click()
+        window.thread_pool.run_next()
+        self.assertEqual("Connected", window.connection_status.text())
+        self.assertEqual(["runtime:1", "runtime:1"], provider.connection_reads)
+        self.assertEqual((0, 0, 0, []), (provider.probe_calls, provider.action_calls,
+                                        provider.sync_calls, provider.snapshot_reads))
+        self.assertEqual(state, window.controller.states["codex"])
+        self.assertEqual(stored_before, window.controller.store.path.read_bytes())
+
+        window.controller.apply_local_states({"codex": replace(state, runtime_identity="runtime:2")})
+        window.refresh_clock()
+        self.assertEqual("Codex changed", window.connection_status.text())
+        self.assertNotIn("Connection check: connected", window.diagnostic_text.text())
+
+    def test_connection_check_can_find_a_runtime_when_previous_detection_was_empty(self):
+        state = ProviderViewState.waiting("codex", "Codex", installed=False)
+        window, provider = self.make_window(state)
+        window.thread_pool = FakeThreadPool()
+        window.connection_button.click()
+        window.thread_pool.run_next()
+        self.assertEqual([None], provider.connection_reads)
+        self.assertEqual("Connected", window.connection_status.text())
+        self.assertFalse(window.controller.states["codex"].installed)
+
+    def test_test_alert_does_not_confirm_delivery_or_touch_codex(self):
+        state = ProviderViewState.waiting("codex", "Codex", installed=True, runtime_identity="runtime:1")
+        window, provider = self.make_window(state)
+        window.thread_pool = FakeThreadPool()
+        alert_events = []
+        window.notification_requested.connect(lambda title, message: alert_events.append((title, message)))
+        saved_before = window.controller.store.path.read_bytes()
+        window.test_alert_button.click()
+        self.assertEqual([], alert_events)
+        self.assertIn("system tray", window.test_alert_feedback.text())
+
+        window.monitor_notifications_available = True
+        window.test_alert_button.click()
+        self.assertEqual("UsageLoop test alert", alert_events[0][0])
+        self.assertIn("Test requested", window.test_alert_feedback.text())
+        self.assertEqual([], window.thread_pool.workers)
+        self.assertEqual([], provider.connection_reads)
+        self.assertEqual(saved_before, window.controller.store.path.read_bytes())
 
     def test_background_monitor_is_opt_in_and_keeps_working_after_panel_closes(self):
         state = ProviderViewState.waiting("codex", "Codex", installed=True, runtime_identity="runtime:1")

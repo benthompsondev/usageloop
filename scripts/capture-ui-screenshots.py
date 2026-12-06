@@ -16,6 +16,7 @@ from PySide6.QtWidgets import QApplication, QDateTimeEdit, QMessageBox, QScrollA
 from sentinel.app_controller import ApplicationController
 from sentinel.app_state import AppStateStore, ProviderViewState
 from sentinel.desktop import MainWindow
+from sentinel.diagnostics import ConnectionStatus
 from sentinel.history import SafeHistory
 from sentinel.i18n import configure_language, tr
 from sentinel.product import PRODUCT
@@ -29,9 +30,13 @@ class PreviewProvider:
 
     def __init__(self, state: ProviderViewState):
         self.state = state
+        self.connection_status = ConnectionStatus.CONNECTED
 
     def detect(self) -> ProviderViewState:
         return self.state
+
+    def check_connection(self, _runtime_identity) -> ConnectionStatus:
+        return self.connection_status
 
     def read_usage_snapshot(self, _runtime_identity):
         state = self.state
@@ -116,6 +121,7 @@ def main() -> int:
     parser.add_argument("--updates-only", action="store_true", help="Capture About updates at multiple sizes and the revised Settings page.")
     parser.add_argument("--guarded-clock", action="store_true", help="Preview a running clock alongside an unconfirmed earlier start.")
     parser.add_argument("--usage-snapshot", action="store_true", help="Capture the Dashboard and its read-only usage dialog.")
+    parser.add_argument("--connection-check", action="store_true", help="Capture the settings connection check using synthetic results.")
     parser.add_argument("--language-review", action="store_true", help="Capture translated pages, update states and confirmation dialogs.")
     parser.add_argument(
         "--platform",
@@ -211,6 +217,26 @@ def main() -> int:
             window.resize(1040, 750)
             window.show()
             return app.exec()
+        if args.connection_check:
+            window.resize(1040, 720)
+            window.show_page(1)
+            window.show()
+            app.processEvents()
+            card = window.settings_connection_card
+            window.pages.widget(1).ensureWidgetVisible(card, 12, 12)
+            for status in (ConnectionStatus.CONNECTED, ConnectionStatus.SIGN_IN_REQUIRED):
+                provider.connection_status = status
+                window.connection_button.click()
+                if not window.thread_pool.waitForDone(5_000):
+                    raise RuntimeError("The synthetic connection check did not finish.")
+                app.processEvents()
+                if window.connection_result != (codex.runtime_identity, status):
+                    raise RuntimeError("The synthetic connection result was not shown.")
+                target = args.output / f"connection-{status.value}.png"
+                if not card.grab().save(str(target), "PNG"):
+                    raise RuntimeError(f"Could not save {target}")
+            window.close()
+            return 0
         if args.language_review:
             for width, height in ((720, 560), (1366, 768)):
                 window.resize(width, height)

@@ -18,6 +18,7 @@ from . import i18n
 from .app_controller import ApplicationController
 from .app_state import AppSettings, AppStateStore, ProviderViewState
 from .desktop import MainWindow
+from .diagnostics import ConnectionStatus
 from .history import SafeHistory
 from .product import PRODUCT
 from .monitoring import normalize_activity, MonitoringSnapshot, normalize_monitoring
@@ -48,6 +49,9 @@ class SyntheticProvider:
 
     def detect(self):
         return self.state
+
+    def check_connection(self, _runtime_identity: str | None) -> ConnectionStatus:
+        return ConnectionStatus.SIGN_IN_REQUIRED
 
     def read_usage_snapshot(self, _runtime_identity: str) -> MonitoringSnapshot:
         now = int(time.time())
@@ -152,6 +156,18 @@ def run_ui_acceptance(app: QApplication, output: Path) -> int:
                                 require(window.update_panel.isVisible(), "Updates missing from About")
                                 require(window.update_panel.action_button.isVisible(), "Update action missing")
                             require(window.grab().save(str(target / f"{name}-{width}x{height}.png")), "Capture failed")
+                    window.nav_buttons[1].click()
+                    state_before_connection = store.path.read_bytes()
+                    window.connection_button.click()
+                    require(window.thread_pool.waitForDone(5_000), "Connection check did not finish")
+                    app.processEvents()
+                    require(window.connection_status.text() == i18n.tr("Codex sign-in needed"),
+                            "Connection result is missing or untranslated")
+                    require(store.path.read_bytes() == state_before_connection, "Connection check changed settings")
+                    card = window.settings_connection_card
+                    window.pages.widget(1).ensureWidgetVisible(card)
+                    app.processEvents()
+                    require(card.grab().save(str(target / "connection.png")), "Connection capture failed")
                     window.nav_buttons[0].click()
                     window.usage_snapshot_button.click()
                     require(window.thread_pool.waitForDone(5_000), "Snapshot read did not finish")
@@ -211,6 +227,7 @@ def run_ui_acceptance(app: QApplication, output: Path) -> int:
                     report["languages"].append({"language": language, "pages": 3,
                         "sizes": [[720, 560], [1366, 768]], "manual_update": True,
                         "language_saved_without_settings_changes": True, "usage_snapshot": True,
+                        "connection_check": True,
                         "japanese_glyphs": len(glyphs) if glyphs else None})
                     window.force_close = True
                     window.close()

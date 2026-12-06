@@ -9,6 +9,7 @@ from typing import Callable, Protocol
 from .app_state import ProviderViewState
 from .chain import ChainCoordinator, ChainPolicy
 from .classifier import classify
+from .diagnostics import ConnectionStatus, connection_failure
 from .history import SafeHistory
 from .history import HistoryStateError
 from .models import select_trigger_model
@@ -107,12 +108,27 @@ class CodexOperationRunner:
         self._clock = clock
         self._sleep = sleep
 
-    def _connect(self, runtime_identity: str) -> RuntimeSession:
+    def _connect(self, runtime_identity: str | None) -> RuntimeSession:
         if self._session_factory is not None:
             return self._session_factory()
         from .cli import connect
 
         return connect(expected_runtime_identity=runtime_identity)
+
+    def check_connection(self, runtime_identity: str | None) -> ConnectionStatus:
+        """Check one allowance response without writing scheduler evidence."""
+        session = None
+        try:
+            session = self._connect(runtime_identity)
+            snapshot = normalize_monitoring(session.client.read_rate_limits(), self._clock())
+            if any(snapshot.window(name) is not None for name in ("five_hour", "weekly", "monthly")):
+                return ConnectionStatus.CONNECTED
+            return ConnectionStatus.ALLOWANCE_UNAVAILABLE
+        except (SentinelRuntimeError, AppServerProtocolError) as exc:
+            return connection_failure(exc.category, server_responded=session is not None)
+        finally:
+            if session is not None:
+                session.close()
 
     def probe(self, runtime_identity: str) -> CompatibilityResult:
         session = None

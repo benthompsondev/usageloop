@@ -117,8 +117,13 @@ terms and redeem it yourself.
 
 Go to **Settings → Usage monitoring** if you want background refresh,
 low-allowance alerts, or reminders within seven days or one day of expiry.
-Alerts need a supported system tray. Monitoring sends no model request and
-doesn't change your schedule. **Sync usage** still verifies the reset clock.
+Use **Send a test alert** to see if your desktop displays UsageLoop alerts.
+Monitoring sends no model request and doesn't change your schedule.
+**Sync usage** still verifies the reset clock.
+
+If usage won't load, try **Settings → Codex connection → Check connection**.
+It checks whether UsageLoop can open the local Codex runtime and read
+allowance. It also tells you when to check sign-in, update Codex, or try again.
 
 The downloads above install v1.4.1. The 1.5.0 features are in the local release
 candidate. [Read the v1.5.0 notes](docs/1.5.0-release-notes.md).
@@ -431,10 +436,10 @@ UsageLoop retries the read-only check at increasing intervals for up to an
 hour. No turn is sent during recovery. A blocked scheduled start is recorded
 once; it is not replayed. Authentication, malformed usage evidence, missing
 models, and other capability problems still need your attention. Use
-**Settings > Codex connection > Recheck Codex compatibility** after fixing one
-of those problems. A shortcut also appears on the Dashboard. The recheck reads
-usage and supported models without sending a model request, changing your
-routine, or retrying an uncertain start.
+**Recheck Codex compatibility** after fixing one of those problems. A shortcut
+also appears on the Dashboard. In the 1.5.0 candidate, the full recheck is under
+**Settings → Codex connection → Technical details**. It reads usage and
+supported models without sending a model request or changing your routine.
 
 - [Report a problem](https://github.com/benthompsondev/usageloop/issues/new?template=bug_report.yml)
 - [Request a feature](https://github.com/benthompsondev/usageloop/issues/new?template=feature_request.yml)

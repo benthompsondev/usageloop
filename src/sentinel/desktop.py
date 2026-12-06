@@ -61,7 +61,7 @@ from .presentation import operational_presentation
 from .provider_runtime import ProviderOperationResult
 from .providers import CompatibilityResult
 from .schedule import DAILY, WEEKLY, schedule_summary
-from .diagnostics import technical_summary
+from .diagnostics import ConnectionStatus, describe_connection, technical_summary
 from .history import HistoryStateError
 from .ui_components import (
     Disclosure,
@@ -178,6 +178,7 @@ class MainWindow(QMainWindow):
         self.force_close = False
         self.current_tray_tooltip = PRODUCT.display_name
         self.usage_snapshot: UsageSnapshotDialog | None = None
+        self.connection_result: tuple[str | None, ConnectionStatus] | None = None
         self.monitor_snapshot: MonitoringSnapshot | None = None
         self.monitor_identity: str | None = None
         self.monitor_next_read = 0.0
@@ -633,6 +634,15 @@ class MainWindow(QMainWindow):
         self.monitoring_options = MonitoringOptions(self.controller.settings.monitoring)
         self.monitoring_options.changed.connect(self._monitoring_changed)
         monitoring_layout.addWidget(self.monitoring_options)
+        self.test_alert_button = QPushButton(tr("Send a test alert"))
+        self.test_alert_button.setObjectName("secondaryButton")
+        self.test_alert_button.clicked.connect(self._send_test_alert)
+        monitoring_layout.addWidget(self.test_alert_button, alignment=Qt.AlignmentFlag.AlignLeft)
+        self.test_alert_feedback = QLabel()
+        self.test_alert_feedback.setProperty("muted", True)
+        self.test_alert_feedback.setWordWrap(True)
+        self.test_alert_feedback.hide()
+        monitoring_layout.addWidget(self.test_alert_feedback)
         root.addWidget(monitoring_card)
 
         automation_card, automation_layout = make_surface_card(
@@ -869,16 +879,31 @@ class MainWindow(QMainWindow):
 
         technical_card, technical_layout = make_surface_card(
             tr("Codex connection"),
-            tr("After updating or signing back in to Codex, recheck here. This reads usage and supported models without sending a model request."),
+            tr("Check if UsageLoop can reach Codex and read your allowance."),
         )
+        connection_result = QWidget()
+        result_layout = QVBoxLayout(connection_result)
+        result_layout.setContentsMargins(0, 0, 0, 0)
+        result_layout.setSpacing(6)
+        self.connection_status = StatusPill()
+        result_layout.addWidget(self.connection_status, alignment=Qt.AlignmentFlag.AlignLeft)
+        self.connection_detail = QLabel()
+        self.connection_detail.setWordWrap(True)
+        result_layout.addWidget(self.connection_detail)
+        technical_layout.addWidget(connection_result)
+        self.connection_button = QPushButton(tr("Check connection"))
+        self.connection_button.setObjectName("secondaryButton")
+        self.connection_button.clicked.connect(self.check_codex_connection)
+        technical_layout.addWidget(self.connection_button, alignment=Qt.AlignmentFlag.AlignLeft)
+
+        technical = Disclosure(tr("Technical details"))
         self.compatibility_status = QLabel()
         self.compatibility_status.setWordWrap(True)
-        technical_layout.addWidget(self.compatibility_status)
+        technical.add_widget(self.compatibility_status)
         self.recheck_button = QPushButton(tr("Recheck Codex compatibility"))
         self.recheck_button.setObjectName("secondaryButton")
         self.recheck_button.clicked.connect(self.recheck_compatibility)
-        technical_layout.addWidget(self.recheck_button)
-        technical = Disclosure(tr("Technical details"))
+        technical.add_widget(self.recheck_button)
         self.diagnostic_text = QLabel()
         self.diagnostic_text.setObjectName("diagnosticValue")
         self.diagnostic_text.setWordWrap(True)
@@ -893,6 +918,10 @@ class MainWindow(QMainWindow):
         privacy_note.setProperty("muted", True)
         privacy_note.setWordWrap(True)
         technical.add_widget(privacy_note)
+        doctor_note = QLabel(tr("For a deeper check, run codex doctor in your terminal if your Codex CLI supports it."))
+        doctor_note.setWordWrap(True)
+        doctor_note.setProperty("muted", True)
+        technical.add_widget(doctor_note)
         self.copy_summary_button = QPushButton(tr("Copy this summary"))
         self.copy_summary_button.clicked.connect(self._copy_diagnostics)
         technical.add_widget(self.copy_summary_button)
@@ -1208,8 +1237,9 @@ class MainWindow(QMainWindow):
             self.weekly_bar.setAccessibleName(tr('Weekly allowance  {0}').format(self.weekly_value.text()))
             self._refresh_last_automatic_start(now=current)
             self.schedule_card.fit_wrapped_text()
-        self._update_diagnostics(now=current)
         identity = codex.runtime_identity if codex is not None and codex.installed else None
+        self._present_connection_check(identity)
+        self._update_diagnostics(now=current)
         if self.monitor_identity is not None and self.monitor_identity != identity:
             self._clear_monitor_readings()
         if self.usage_snapshot is not None and self.usage_snapshot.isVisible():
@@ -1338,6 +1368,52 @@ class MainWindow(QMainWindow):
         elif interval_changed:
             self.monitor_next_read = 0.0
         self.refresh_clock()
+
+    def _send_test_alert(self) -> None:
+        if self.monitor_notifications_available:
+            self.notification_requested.emit(
+                tr("UsageLoop test alert"),
+                tr("Desktop alerts are working if you can see this."),
+            )
+            self.test_alert_feedback.setText(
+                tr("Test requested. If it doesn’t appear, check your desktop notification settings.")
+            )
+        else:
+            self.test_alert_feedback.setText(tr("Desktop alerts need a system tray that supports notifications."))
+        self.test_alert_feedback.show()
+
+    def check_codex_connection(self) -> None:
+        provider = self.providers.get("codex")
+        if provider is None or self._detecting or self.active_operations:
+            return
+        state = self.controller.states.get("codex")
+        identity = state.runtime_identity if state is not None and state.installed else None
+        self.connection_result = None
+        self.active_operations["codex"] = "connection"
+        worker = OperationWorker("codex", lambda: (identity, provider.check_connection(identity)))
+        worker.signals.completed.connect(self._operation_completed)
+        worker.signals.failed.connect(self._operation_failed)
+        self.thread_pool.start(worker)
+        self.refresh_clock()
+
+    def _present_connection_check(self, identity: str | None) -> None:
+        self.connection_button.setEnabled(not self._detecting and not self.active_operations)
+        if self.active_operations.get("codex") == "connection":
+            self.connection_status.set_status("Checking Codex…", "info")
+            self.connection_detail.hide()
+            return
+        if self.connection_result is None:
+            self.connection_status.set_status("Not checked", "neutral")
+            self.connection_detail.hide()
+            return
+        checked_identity, status = self.connection_result
+        if checked_identity != identity:
+            status = ConnectionStatus.RUNTIME_CHANGED
+            self.connection_result = (identity, status)
+        title, detail = describe_connection(status)
+        self.connection_status.set_status(title, "success" if status == ConnectionStatus.CONNECTED else "warning")
+        self.connection_detail.setText(tr(detail))
+        self.connection_detail.show()
 
     def show_recent_starts(self) -> None:
         if not hasattr(self, "recent_starts_dialog"):
@@ -1545,6 +1621,15 @@ class MainWindow(QMainWindow):
         action = self.active_operations.pop(provider_id, None)
         if action in {"snapshot", "activity"}:
             self._finish_monitor_read(provider_id, action, result)
+        elif action == "connection":
+            self.connection_result = result
+            checked_identity, status = result
+            if checked_identity is not None and self.monitor_identity == checked_identity and status in {
+                ConnectionStatus.SIGN_IN_REQUIRED, ConnectionStatus.RUNTIME_CHANGED,
+            }:
+                self._clear_monitor_readings()
+                if status == ConnectionStatus.SIGN_IN_REQUIRED:
+                    self.monitor_next_read = time.monotonic() + self.controller.settings.monitoring.interval_minutes * 60
         elif isinstance(result, _CheckedCompatibility):
             context = self._probe_context.pop(provider_id, None)
             if action != "probe" or context is None:
@@ -1608,6 +1693,12 @@ class MainWindow(QMainWindow):
 
     def _operation_failed(self, provider_id: str, category: str) -> None:
         action = self.active_operations.pop(provider_id, None)
+        if action == "connection":
+            state = self.controller.states.get(provider_id)
+            identity = state.runtime_identity if state is not None and state.installed else None
+            self.connection_result = (identity, ConnectionStatus.SERVER_UNAVAILABLE)
+            self.refresh_clock()
+            return
         if action in {"snapshot", "activity"}:
             if category in {"auth_unavailable", "authentication_unavailable", "codex_runtime_changed"}:
                 self._clear_monitor_readings()
@@ -1863,15 +1954,16 @@ class MainWindow(QMainWindow):
                     events = reader(limit=10)
                 except (HistoryStateError, OSError):
                     events = ()
-        self.diagnostic_text.setText(
-            tr(technical_summary(
-                self.controller.states,
-                self.controller.settings,
-                persistence_error=self.controller.persistence_error is not None,
-                compatibility_events=events,
-                now=now,
-            ))
-        )
+        summary = tr(technical_summary(
+            self.controller.states,
+            self.controller.settings,
+            persistence_error=self.controller.persistence_error is not None,
+            compatibility_events=events,
+            now=now,
+        ))
+        if self.connection_result is not None:
+            summary += "\n" + tr("Connection check: {0}").format(self.connection_result[1].value)
+        self.diagnostic_text.setText(summary)
 
     def _copy_diagnostics(self, _checked: bool = False) -> None:
         try:

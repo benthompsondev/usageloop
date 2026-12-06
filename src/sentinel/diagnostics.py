@@ -9,6 +9,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from datetime import datetime
+from enum import Enum
 import math
 import re
 from typing import Mapping, Sequence
@@ -26,6 +27,67 @@ class HealthRow:
     status: str
     tone: str
     detail: str
+
+
+class ConnectionStatus(Enum):
+    CONNECTED = "connected"
+    NOT_FOUND = "not_found"
+    INVALID_OVERRIDE = "invalid_override"
+    RUNTIME_CHANGED = "runtime_changed"
+    SERVER_UNAVAILABLE = "server_unavailable"
+    SERVER_TIMEOUT = "server_timeout"
+    SIGN_IN_REQUIRED = "sign_in_required"
+    UNSUPPORTED = "unsupported"
+    ALLOWANCE_UNAVAILABLE = "allowance_unavailable"
+
+
+_CONNECTION_ERRORS = {
+    "codex_not_found": ConnectionStatus.NOT_FOUND,
+    "codex_override_invalid": ConnectionStatus.INVALID_OVERRIDE,
+    "codex_runtime_changed": ConnectionStatus.RUNTIME_CHANGED,
+    "app_server_timeout": ConnectionStatus.SERVER_TIMEOUT,
+    "authentication_unavailable": ConnectionStatus.SIGN_IN_REQUIRED,
+    "protocol_unsupported": ConnectionStatus.UNSUPPORTED,
+}
+
+
+def connection_failure(category: str, *, server_responded: bool) -> ConnectionStatus:
+    fallback = (ConnectionStatus.ALLOWANCE_UNAVAILABLE if server_responded
+                else ConnectionStatus.SERVER_UNAVAILABLE)
+    return _CONNECTION_ERRORS.get(category, fallback)
+
+
+def describe_connection(status: ConnectionStatus) -> tuple[str, str]:
+    """Use fixed copy so provider messages and paths never enter the UI."""
+    return {
+        ConnectionStatus.CONNECTED: (
+            "Connected", "Codex responded and returned allowance data.",
+        ),
+        ConnectionStatus.NOT_FOUND: (
+            "Codex not available", "Install or update Codex, then check again.",
+        ),
+        ConnectionStatus.INVALID_OVERRIDE: (
+            "Codex path needs attention", "Fix or clear the explicit Codex executable override, then reopen UsageLoop.",
+        ),
+        ConnectionStatus.RUNTIME_CHANGED: (
+            "Codex changed", "Wait for UsageLoop to detect the updated runtime, then check again.",
+        ),
+        ConnectionStatus.SERVER_UNAVAILABLE: (
+            "Codex didn’t respond", "Open Codex to check that it starts, then try again.",
+        ),
+        ConnectionStatus.SERVER_TIMEOUT: (
+            "Codex didn’t respond in time", "Try again. If it keeps timing out, check that Codex opens and can connect.",
+        ),
+        ConnectionStatus.SIGN_IN_REQUIRED: (
+            "Codex sign-in needed", "Sign in to the Codex installation UsageLoop is using, then check again.",
+        ),
+        ConnectionStatus.UNSUPPORTED: (
+            "Usage protocol not supported", "Update Codex and UsageLoop, then check again.",
+        ),
+        ConnectionStatus.ALLOWANCE_UNAVAILABLE: (
+            "Allowance unavailable", "Codex responded without usable allowance data. Check Usage & billing in Codex.",
+        ),
+    }[status]
 
 
 def provider_health(

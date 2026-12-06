@@ -9,6 +9,7 @@ from typing import Callable
 
 from .app_state import ProviderViewState, preserve_verified_boundary
 from .classifier import classify
+from .diagnostics import ConnectionStatus
 from .history import SafeHistory
 from .monitoring import MonitoringSnapshot, TokenActivity
 from .quota import select_five_hour, select_weekly
@@ -215,6 +216,9 @@ class CodexProvider:
 
     def read_usage_snapshot(self, runtime_identity: str) -> MonitoringSnapshot:
         return self._operation_runner().read_usage_snapshot(runtime_identity)
+
+    def check_connection(self, runtime_identity: str | None) -> ConnectionStatus:
+        return self._operation_runner().check_connection(runtime_identity)
 
     def read_token_activity(self, runtime_identity: str) -> TokenActivity:
         return self._operation_runner().read_token_activity(runtime_identity)

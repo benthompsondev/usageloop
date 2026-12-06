@@ -104,6 +104,11 @@ It does not persist quota snapshots, token history or raw reset IDs. For
 desktop alerts, a bounded local file holds deduplication hashes with expiry
 timestamps. If that file cannot be saved, the app skips the alert.
 
+The manual connection check uses the same local App Server handshake and one
+allowance read. It reports a fixed status and next action, separate from
+scheduling compatibility, without recording quota, model or session data.
+The test alert only sends through the existing desktop notification path.
+
 ## Out of scope
 
 Other providers, UI scraping, private APIs, credential reads, keepalives,

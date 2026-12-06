@@ -5,8 +5,10 @@ import unittest
 from unittest.mock import patch
 
 from sentinel.history import SafeHistory
+from sentinel.diagnostics import ConnectionStatus
+from sentinel.protocol import AppServerProtocolError, AuthenticationUnavailableError
 from sentinel.provider_runtime import CodexOperationRunner
-from sentinel.transport import TransportTimeoutError
+from sentinel.transport import CodexNotFoundError, CodexOverrideError, TransportTimeoutError
 
 
 def payload(reset_at, *, used=0):
@@ -82,6 +84,48 @@ class FakeSession:
 
 
 class CodexOperationRunnerTests(unittest.TestCase):
+    def test_connection_check_reads_allowance_once_without_scheduler_evidence(self):
+        with tempfile.TemporaryDirectory() as directory:
+            history = SafeHistory(Path(directory) / "history.jsonl")
+            for raw, expected in (
+                (payload(18_000, used=99), ConnectionStatus.CONNECTED),
+                ({"rateLimits": {"limitId": "codex"}}, ConnectionStatus.ALLOWANCE_UNAVAILABLE),
+            ):
+                with self.subTest(expected=expected):
+                    client = FakeClient([raw])
+                    session = FakeSession(client)
+                    runner = CodexOperationRunner(history, session_factory=lambda: session, clock=lambda: 500)
+                    self.assertEqual(expected, runner.check_connection("runtime:1"))
+                    self.assertTrue(session.closed)
+                    self.assertEqual((1, 0, 0, 0), (client.read_calls, client.model_calls,
+                                                  client.thread_calls, client.turn_calls))
+            self.assertFalse(history.path.exists())
+
+    def test_connection_check_classifies_failures_without_returning_provider_details(self):
+        with tempfile.TemporaryDirectory() as directory:
+            history = SafeHistory(Path(directory) / "history.jsonl")
+            for failure, expected in (
+                (CodexNotFoundError(), ConnectionStatus.NOT_FOUND),
+                (CodexOverrideError("fixture"), ConnectionStatus.INVALID_OVERRIDE),
+            ):
+                runner = CodexOperationRunner(history)
+                with patch.object(runner, "_connect", side_effect=failure):
+                    self.assertEqual(expected, runner.check_connection(None))
+            for failure, expected in (
+                (AuthenticationUnavailableError(), ConnectionStatus.SIGN_IN_REQUIRED),
+                (TransportTimeoutError(), ConnectionStatus.SERVER_TIMEOUT),
+                (AppServerProtocolError("protocol_unsupported", "private"), ConnectionStatus.UNSUPPORTED),
+                (AppServerProtocolError("rate_limits_unavailable", "private"), ConnectionStatus.ALLOWANCE_UNAVAILABLE),
+            ):
+                with self.subTest(expected=expected):
+                    client = FakeClient([])
+                    session = FakeSession(client)
+                    runner = CodexOperationRunner(history, session_factory=lambda: session)
+                    with patch.object(client, "read_rate_limits", side_effect=failure):
+                        self.assertEqual(expected, runner.check_connection("runtime:1"))
+                    self.assertTrue(session.closed)
+            self.assertFalse(history.path.exists())
+
     def test_usage_snapshot_reads_once_without_model_work_or_scheduler_history(self):
         with tempfile.TemporaryDirectory() as directory:
             history = SafeHistory(Path(directory) / "history.jsonl")
