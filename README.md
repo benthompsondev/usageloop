@@ -1,30 +1,30 @@
 # UsageLoop: Codex usage monitor and window scheduler
 
-I built UsageLoop to make it easier to see what I have left in Codex and
-choose when my next five-hour window starts. It's a free Windows and Linux app.
-You can check usage and leave scheduling off.
+I built UsageLoop to make it easier to see how much Codex I have left. It shows
+your allowance, reset times and any banked resets Codex reports. You can also
+give your next five-hour window a start time. It's free for Windows and Linux.
 
 **[Download for Windows](https://github.com/benthompsondev/usageloop/releases/latest/download/UsageLoop-Setup.exe)** ·
-**[Download for Linux x86_64](https://github.com/benthompsondev/usageloop/releases/download/v1.4.1/UsageLoop-1.4.1-linux-x86_64.tar.gz)** ·
+**[Download for Linux x86_64](https://github.com/benthompsondev/usageloop/releases/download/v1.5.0/UsageLoop-1.5.0-linux-x86_64.tar.gz)** ·
 [Install guide and checksums](#install) ·
 [Release notes](https://github.com/benthompsondev/usageloop/releases/latest) ·
 [简体中文](README.zh-CN.md)
 
-You'll need Codex installed and signed in, with a 5-hour usage window on your
-account. The Windows installer is unsigned. Each scheduled start uses a small
-request from your existing allowance. UsageLoop can't add quota, bypass a
-limit, or reset an active window.
+You'll need Codex installed and signed in. Usage checks are read-only.
+Scheduling needs a five-hour window and uses a small request from your
+existing allowance. UsageLoop can't add quota or bypass a limit. The Windows
+installer is unsigned.
 
-![UsageLoop Weekly routine settings showing separate weekday and weekend start times and the next reset](docs/screenshots/1.4.0/public/en-settings-weekly-expanded.png)
+![UsageLoop 1.5.0 Dashboard showing remaining allowance, a banked reset deadline and the next scheduled action](docs/screenshots/dashboard-1.5.0-preview.png)
 
-*UsageLoop 1.4.0 on Windows, using sample data.*
+*UsageLoop on Windows with sample data.*
 
-Pick a start time for weekdays and another for weekends, then adjust any day
-that needs it. If UsageLoop starts a window at 4 AM, its next reset is around
-9 AM. If your first request starts the window at 7 AM, the reset is around
-noon. The app needs to be running on an awake, signed-in computer.
+- **Just checking usage?** Choose **Refresh usage** on the Dashboard. Background
+  refresh and reminders are optional in **Settings → Usage monitoring**.
+- **Want to plan your next window?** Set a routine and turn on **Automation**.
+  The app needs to be running on an awake, signed-in computer.
 
-Automation is off until you turn it on. There’s no API key or telemetry.
+[Banked resets and activity](#reading-quota) ·
 [See how the schedule works](#set-your-weekly-routine) ·
 [Privacy and trust](#privacy-and-trust) ·
 [Website](https://benthompsondev.github.io/usageloop/)
@@ -44,6 +44,8 @@ check **Recent starts** to see whether a start was confirmed.
 Most people do not want the same start time seven days a week. UsageLoop lets
 you set a first-start time for weekdays and another for weekends, then override
 any individual day if you want to.
+
+![Weekly routine settings with weekday and weekend start times](docs/screenshots/1.4.0/public/en-settings-weekly-expanded.png)
 
 - **Weekdays** and **Weekends** each hold one first-start time. Set the time,
   press **Apply Mon–Fri** or **Apply Sat–Sun**, and the button confirms with
@@ -99,10 +101,9 @@ was asleep. A confirmed start does not guarantee that quota is still available.
 
 The green bars show **remaining allowance** from the last usage check. Used
 percentages stay visible beside them. The countdown runs locally; quota readings
-update on a usage check. After a saved reset passes, choose **Sync usage** for a
-current reading. An unknown reading is shown as unchecked, never as full quota.
-
-### What's coming in 1.5.0
+update when you choose **Refresh usage** or when a background check runs.
+After a reset passes, refresh usage for a current reading. An unavailable
+reading is marked as unchecked.
 
 Choose **Refresh usage** on the Dashboard to check your five-hour and weekly
 allowance. A monthly allowance appears when Codex reports one. The Dashboard
@@ -130,10 +131,9 @@ You can also open it directly from a failed usage read.
 It checks whether UsageLoop can open the local Codex runtime and read
 allowance. It also tells you when to check sign-in, update Codex, or try again.
 
-The downloads above install v1.4.1. The 1.5.0 features are in the local release
-candidate. [Read the v1.5.0 notes](docs/1.5.0-release-notes.md).
-
-![UsageLoop 1.5.0 Dashboard with remaining allowance, an upcoming banked reset expiry, and the next scheduled action, with sample data](docs/screenshots/dashboard-1.5.0-preview.png)
+[See the reset details](docs/screenshots/usage-snapshot-preview.png) ·
+[See Codex activity](docs/screenshots/token-activity-preview.png) ·
+[Read the v1.5.0 notes](docs/1.5.0-release-notes.md)
 
 ## Interface language
 
@@ -202,15 +202,15 @@ alone would report Codex as missing on a machine that clearly has it.
 
 Download the archive and matching checksum:
 
-- [UsageLoop-1.4.1-linux-x86_64.tar.gz](https://github.com/benthompsondev/usageloop/releases/download/v1.4.1/UsageLoop-1.4.1-linux-x86_64.tar.gz)
-- [UsageLoop-1.4.1-linux-x86_64.tar.gz.sha256](https://github.com/benthompsondev/usageloop/releases/download/v1.4.1/UsageLoop-1.4.1-linux-x86_64.tar.gz.sha256)
+- [UsageLoop-1.5.0-linux-x86_64.tar.gz](https://github.com/benthompsondev/usageloop/releases/download/v1.5.0/UsageLoop-1.5.0-linux-x86_64.tar.gz)
+- [UsageLoop-1.5.0-linux-x86_64.tar.gz.sha256](https://github.com/benthompsondev/usageloop/releases/download/v1.5.0/UsageLoop-1.5.0-linux-x86_64.tar.gz.sha256)
 
 From the folder containing both downloads:
 
 ```bash
-sha256sum -c UsageLoop-1.4.1-linux-x86_64.tar.gz.sha256
-tar -xzf UsageLoop-1.4.1-linux-x86_64.tar.gz
-cd UsageLoop-1.4.1-linux-x86_64
+sha256sum -c UsageLoop-1.5.0-linux-x86_64.tar.gz.sha256
+tar -xzf UsageLoop-1.5.0-linux-x86_64.tar.gz
+cd UsageLoop-1.5.0-linux-x86_64
 ./UsageLoop/UsageLoop
 ```
 
@@ -232,11 +232,9 @@ The Linux capture shows the same language and automation controls as Windows.
 Further down Settings, the startup card names your desktop session. Updates use
 the Linux archive instead of the Windows installer.
 
-The [1.4.1 verification run](https://github.com/benthompsondev/usageloop/actions/runs/45712331859)
-checks the packaged UI under X11/Xvfb and upgrades the published 1.4.0 package
-in CI. Native Linux desktop, Wayland and tray integration still need testing
-on 1.4.1. The [1.3.4 acceptance record](docs/1.3.4-validation.md) documents an
-unattended start on that older release.
+The 1.5.0 package was checked under X11 and headless Weston/Wayland. The per-user
+upgrade from 1.4.1 kept existing settings, language and history. Tray and
+desktop-alert support depends on your desktop session.
 
 ARM64 is not built yet. Nothing in the app blocks it, it just has not been built
 or tested, so there is no artifact to download.
@@ -442,7 +440,7 @@ hour. No turn is sent during recovery. A blocked scheduled start is recorded
 once; it is not replayed. Authentication, malformed usage evidence, missing
 models, and other capability problems still need your attention. Use
 **Recheck Codex compatibility** after fixing one of those problems. A shortcut
-also appears on the Dashboard. In the 1.5.0 candidate, the full recheck is under
+also appears on the Dashboard. The full recheck is under
 **Settings → Codex connection → Technical details**. It reads usage and
 supported models without sending a model request or changing your routine.
 

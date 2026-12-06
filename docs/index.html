@@ -4,14 +4,14 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>UsageLoop | Codex usage monitor and scheduler for Windows &amp; Linux</title>
-  <meta name="description" content="See your Codex 5-hour and weekly allowance and schedule the next normal window. Free, local-first Windows and Linux app with weekly routines.">
+  <meta name="description" content="See your Codex allowance, reset times and banked resets. Free, local-first Windows and Linux app with optional five-hour window scheduling.">
   <link rel="canonical" href="https://benthompsondev.github.io/usageloop/">
   <meta name="theme-color" content="#08131f">
 
   <meta property="og:type" content="website">
   <meta property="og:site_name" content="UsageLoop">
   <meta property="og:title" content="UsageLoop | Codex usage monitor and scheduler for Windows &amp; Linux">
-  <meta property="og:description" content="See your Codex allowance and schedule your next window. A free, local-first Windows and Linux app.">
+  <meta property="og:description" content="See your Codex allowance and banked resets. Schedule your next five-hour window if you want. Free for Windows and Linux.">
   <meta property="og:url" content="https://benthompsondev.github.io/usageloop/">
   <meta property="og:image" content="https://benthompsondev.github.io/usageloop/social-preview.png">
   <meta property="og:image:width" content="1280">
@@ -19,7 +19,7 @@
   <meta property="og:image:alt" content="UsageLoop for Windows and Linux. See your Codex usage and plan your next window.">
   <meta name="twitter:card" content="summary_large_image">
   <meta name="twitter:title" content="UsageLoop | Codex usage monitor and scheduler for Windows &amp; Linux">
-  <meta name="twitter:description" content="See your Codex allowance and schedule your next window. A free, local-first Windows and Linux app.">
+  <meta name="twitter:description" content="See your Codex allowance and banked resets. Schedule your next five-hour window if you want. Free for Windows and Linux.">
   <meta name="twitter:image" content="https://benthompsondev.github.io/usageloop/social-preview.png">
 
   <link rel="icon" href="favicon.ico" sizes="any">
@@ -32,16 +32,16 @@
     "@type": "SoftwareApplication",
     "name": "UsageLoop",
     "alternateName": "UsageLoop for Codex",
-    "description": "A local-first desktop app for Windows and Linux that starts your next Codex 5-hour window on a schedule you choose, including separate weekday and weekend first-start times, with rolling daytime windows and an overnight pause. It does not add quota or bypass limits.",
+    "description": "A local-first desktop app for Windows and Linux that shows Codex allowance, reported reset times and banked resets, with optional scheduling for your next five-hour window.",
     "applicationCategory": "UtilitiesApplication",
     "operatingSystem": ["Windows", "Linux"],
-    "softwareVersion": "1.4.1",
+    "softwareVersion": "1.5.0",
     "isAccessibleForFree": true,
     "license": "https://github.com/benthompsondev/usageloop/blob/main/LICENSE",
     "url": "https://benthompsondev.github.io/usageloop/",
     "downloadUrl": "https://github.com/benthompsondev/usageloop/releases/latest",
     "codeRepository": "https://github.com/benthompsondev/usageloop",
-    "image": "https://benthompsondev.github.io/usageloop/screenshots/1.4.0/public/en-dashboard.png",
+    "image": "https://benthompsondev.github.io/usageloop/screenshots/dashboard-1.5.0-preview.png",
     "author": {
       "@type": "Person",
       "name": "Ben Thompson",
@@ -59,7 +59,7 @@
       <span><strong>Usage<span>Loop</span></strong> <small>for Codex</small></span>
     </a>
     <nav aria-label="Primary navigation">
-      <a href="#weekly">Weekly routine</a>
+      <a href="#usage-snapshot">Usage</a>
       <a class="nav-primary" href="#download">Download</a>
       <a href="#privacy">Privacy</a>
       <a href="#faq">FAQ</a>
@@ -71,28 +71,17 @@
     <section class="hero" id="top" aria-labelledby="hero-title">
       <div class="hero-copy">
         <p class="eyebrow">Free and open source for Windows and Linux</p>
-        <h1 id="hero-title">Schedule your next Codex 5-hour window</h1>
-        <p class="lede">Set a time for weekdays and another for weekends. UsageLoop can start the next window before you sit down, so the reset clock is already running.</p>
+        <h1 id="hero-title">See your Codex allowance</h1>
+        <p class="lede">Check how much you have left, when it refreshes, and whether a banked reset is about to expire. If you want, schedule when your next five-hour window starts.</p>
         <div class="hero-actions">
           <a class="button primary" href="#download">Get UsageLoop</a>
           <a class="button secondary" href="https://github.com/benthompsondev/usageloop">View on GitHub</a>
         </div>
-        <p class="small">Requires signed-in Codex with a 5-hour usage window. Each start uses a small request from your existing allowance. UsageLoop does not add quota or bypass limits.</p>
+        <p class="small">Requires signed-in Codex. Usage checks are read-only. Each scheduled start uses a small request from your existing allowance.</p>
       </div>
-      <a class="hero-shot" href="screenshots/1.4.0/public/en-dashboard.png" aria-label="Open the full UsageLoop 1.4.0 dashboard screenshot with synthetic data" data-lightbox>
-        <img src="screenshots/1.4.0/public/en-dashboard.png" width="1600" height="900" alt="UsageLoop 1.4.0 dashboard with a running five-hour window, remaining allowance and weekly routine; synthetic data">
+      <a class="hero-shot" href="screenshots/dashboard-1.5.0-preview.png" aria-label="Open the full UsageLoop Dashboard screenshot with sample data" data-lightbox>
+        <img src="screenshots/dashboard-1.5.0-preview.png" width="1366" height="900" alt="UsageLoop Dashboard showing remaining Codex allowance, a banked reset deadline and the next scheduled action, using sample data">
       </a>
-    </section>
-
-    <section class="section split" aria-labelledby="why-title">
-      <div>
-        <h2 id="why-title">When does the Codex 5-hour reset clock start?</h2>
-      </div>
-      <div class="prose">
-        <p>On accounts with a 5-hour window, the next reset clock normally starts with the first request after the previous window ends. If that happens while you are away, the clock waits until you use Codex again.</p>
-        <p>Say your window ends at 1:00 AM and UsageLoop starts the next one at 4:00 AM. When you sit down at 7:00 AM that clock has already run for three hours, so your next full reset arrives around <strong>9:00 AM instead of noon</strong>.</p>
-        <p>You can work at 7:00 AM in either case if you have allowance left. Starting earlier brings the next reset forward if you use up that window. The start request uses some subscription allowance, and the weekly limit still applies.</p>
-      </div>
     </section>
 
     <section class="section download" id="download" aria-labelledby="download-title">
@@ -114,14 +103,14 @@
         <div class="download-panel">
           <p class="panel-title">Linux</p>
           <p class="panel-note">An x86_64 Linux desktop with a graphical session. Installing is per-user and needs no root.</p>
-          <a class="button primary wide" href="https://github.com/benthompsondev/usageloop/releases/download/v1.4.1/UsageLoop-1.4.1-linux-x86_64.tar.gz">Download for Linux x86_64</a>
+          <a class="button primary wide" href="https://github.com/benthompsondev/usageloop/releases/download/v1.5.0/UsageLoop-1.5.0-linux-x86_64.tar.gz">Download for Linux x86_64</a>
           <div class="download-links">
             <a href="https://github.com/benthompsondev/usageloop/releases/latest">Release notes</a>
-            <a href="https://github.com/benthompsondev/usageloop/releases/download/v1.4.1/UsageLoop-1.4.1-linux-x86_64.tar.gz.sha256">SHA-256 checksum</a>
+            <a href="https://github.com/benthompsondev/usageloop/releases/download/v1.5.0/UsageLoop-1.5.0-linux-x86_64.tar.gz.sha256">SHA-256 checksum</a>
             <a href="https://github.com/benthompsondev/usageloop#linux">Install steps</a>
           </div>
-          <p class="small">Version 1.4.1. Verify the checksum, extract the archive, then run <code>./install.sh</code> to add UsageLoop to your application menu. You can also run it directly from the extracted folder.</p>
-          <p class="small">Linux tests, packaged X11/Xvfb UI, per-user installation and upgrading from 1.4.0 pass in CI. Real Linux desktop, Wayland and tray integration were not tested for 1.4.1. There is no ARM64 build.</p>
+          <p class="small">Verify the checksum, extract the archive, then run <code>./install.sh</code> to add UsageLoop to your application menu. You can also run it directly from the extracted folder.</p>
+          <p class="small">The 1.5.0 package was checked under X11 and headless Weston/Wayland. Tray and alert support depends on your desktop session.</p>
         </div>
       </div>
     </section>
@@ -129,16 +118,27 @@
     <section class="section split" id="usage-snapshot" aria-labelledby="usage-snapshot-title">
       <div class="prose">
         <h2 id="usage-snapshot-title">See what you have left</h2>
-        <p>In the v1.5.0 candidate, <strong>Usage snapshot</strong> shows your allowance, reported reset times and banked resets. See when each reported credit expires and whether a normal quota refresh is due first.</p>
+        <p>The <strong>Dashboard</strong> shows what’s left and when it resets. Open <strong>See reset details</strong> for individual deadlines and to see whether a normal quota refresh is due first.</p>
         <p>Choose <strong>Refresh usage</strong> on the Dashboard for allowance and banked resets. <strong>Sync schedule</strong> checks the reset clock used by your saved routine. The tray shows your latest allowances and can flag an upcoming banked-reset deadline.</p>
-        <p>The downloads above still install v1.4.1. <a href="https://github.com/benthompsondev/usageloop/blob/main/docs/1.5.0-release-notes.md">See what's coming in 1.5.0</a>.</p>
+        <p>Turn on background refresh and reminders in <strong>Settings → Usage monitoring</strong>. Open <strong>Codex activity</strong> to see daily token totals. <a href="https://github.com/benthompsondev/usageloop/blob/main/docs/1.5.0-release-notes.md">What’s new in 1.5.0</a>.</p>
       </div>
       <figure class="update-preview">
-        <a href="screenshots/dashboard-1.5.0-preview.png" aria-label="Open the v1.5.0 Dashboard screenshot with sample data" data-lightbox>
-          <img class="product-shot" src="screenshots/dashboard-1.5.0-preview.png" width="1366" height="900" loading="lazy" alt="Dashboard showing available allowance, banked reset urgency and the next scheduled action">
+        <a href="screenshots/usage-snapshot-preview.png" aria-label="Open the Usage snapshot screenshot with sample data" data-lightbox>
+          <img class="product-shot" src="screenshots/usage-snapshot-preview.png" width="650" height="650" loading="lazy" alt="Usage snapshot with local-time dates for banked reset deadlines">
         </a>
-        <figcaption>UsageLoop v1.5.0 candidate on Windows, using sample data.</figcaption>
+        <figcaption>Banked reset details on Windows, using sample data.</figcaption>
       </figure>
+    </section>
+
+    <section class="section split" aria-labelledby="why-title">
+      <div>
+        <h2 id="why-title">When does the Codex 5-hour reset clock start?</h2>
+      </div>
+      <div class="prose">
+        <p>On accounts with a 5-hour window, the next reset clock normally starts with the first request after the previous window ends.</p>
+        <p>Say your window ends at 1:00 AM and UsageLoop starts the next one at 4:00 AM. When you sit down at 7:00 AM that clock has already run for three hours, so your next full reset arrives around <strong>9:00 AM instead of noon</strong>.</p>
+        <p>The start request uses a small amount of subscription allowance, and the weekly limit still applies.</p>
+      </div>
     </section>
 
     <section class="section split" aria-labelledby="does-title">
@@ -195,7 +195,7 @@
         <h2 id="not-title">What it does not do</h2>
       </div>
       <div class="boundary-grid">
-        <p><strong>No quota tricks.</strong><br>It cannot add quota, bypass a limit, or make Codex ignore one.</p>
+        <p><strong>Uses your existing allowance.</strong><br>It cannot add quota or bypass a limit.</p>
         <p><strong>No private-data access.</strong><br>It does not read credentials, prompts, responses, conversations, or account identifiers.</p>
         <p><strong>No hidden service.</strong><br>It does not need an API key, administrator rights, root, a cloud account, or a background system service.</p>
         <p><strong>No tracking.</strong><br>It does not scrape the Codex interface, upload local data, or send telemetry.</p>
@@ -235,7 +235,7 @@
         </details>
         <details>
           <summary>Who is this useful for?</summary>
-          <p>Codex users on Windows or Linux whose Codex usage shows a 5-hour window and who want its next reset earlier in their workday. If Codex reports weekly information but no five-hour window, there is no five-hour start to schedule. OpenAI controls the limits and can change their behavior.</p>
+          <p>Codex users on Windows or Linux who want an easy way to see their allowance and reset times. You can leave scheduling off. If your account has a five-hour window, you can also plan when the next one starts.</p>
         </details>
         <details>
           <summary>Does starting a window use my allowance?</summary>
@@ -247,7 +247,7 @@
         </details>
         <details>
           <summary>Is this the same as a banked Codex reset?</summary>
-          <p>No. UsageLoop does not redeem banked resets, buy credits, or reset your weekly allowance. It schedules one small request to start the next normal 5-hour window when eligible. It cannot reset an active window early. <a href="https://help.openai.com/en/articles/20001498-how-banked-codex-resets-work">OpenAI explains banked resets here</a>.</p>
+          <p>UsageLoop shows any banked resets Codex reports. To use one, open <strong>Codex Settings → Usage &amp; billing → Usage limit resets</strong>. Scheduling starts the next normal five-hour window once it’s eligible. <a href="https://help.openai.com/en/articles/20001498-how-resets-work-in-codex">OpenAI explains banked resets here</a>.</p>
         </details>
         <details>
           <summary>Why not use cron or Windows Task Scheduler?</summary>
@@ -268,7 +268,7 @@
         <details>
           <summary>What if the Codex connection needs attention?</summary>
           <p>Temporary connection failures get a few spaced, read-only retries for up to an hour. No start is replayed. For sign-in, missing models, or unsupported usage data, choose Recheck Codex compatibility after fixing the problem. The check sends no model request and leaves your routine alone.</p>
-          <p>In the 1.5.0 candidate, open <strong>Settings → Codex connection</strong> and choose <strong>Check connection</strong> if usage won't load. It makes one allowance read and gives you a next step. You can still recheck scheduling compatibility under <strong>Technical details</strong>.</p>
+          <p>Open <strong>Settings → Codex connection</strong> and choose <strong>Check connection</strong> if usage won't load. It makes one allowance read and gives you a next step. You can recheck scheduling compatibility under <strong>Technical details</strong>.</p>
         </details>
         <details>
           <summary>What happens if my computer is asleep or turned off?</summary>

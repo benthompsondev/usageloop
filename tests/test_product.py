@@ -209,11 +209,13 @@ class ProductMetadataTests(unittest.TestCase):
         )
 
         intro = readme.split("## ", 1)[0]
-        screenshot = intro.index("en-settings-weekly-expanded.png")
+        screenshot = intro.index("dashboard-1.5.0-preview.png")
         for label in ("Download for Windows", "Download for Linux", "Install guide and checksums"):
             with self.subTest(label=label):
                 self.assertLess(intro.index(label), screenshot)
         self.assertIn("schedule", readme.splitlines()[0])
+        self.assertIn("Refresh usage", intro)
+        self.assertIn("Background", intro)
         self.assertIn(example, readme.replace("\n", " "))
         for limit in ("existing allowance", "bypass a limit", "Windows installer is unsigned"):
             self.assertIn(limit, " ".join(intro.split()))
@@ -241,19 +243,22 @@ class ProductMetadataTests(unittest.TestCase):
             self.assertIn(weekly_term, flat)
 
     def test_pages_site_reflects_the_current_product(self) -> None:
-        """The public site framed UsageLoop as a quota tracker and omitted Weekly."""
+        """Keep the monitoring entry point and the full scheduling explanation."""
         root = Path(__file__).resolve().parents[1]
         index = (root / "docs" / "index.html").read_text(encoding="utf-8")
 
         self.assertNotIn("quota tracker", index)
-        self.assertIn("Schedule your next Codex 5-hour window", index)
+        hero = index[index.index('id="hero-title">'):index.index('id="download"')]
+        self.assertIn("See your Codex allowance", hero)
+        self.assertIn("screenshots/dashboard-1.5.0-preview.png", hero)
+        self.assertIn("scheduled start uses a small request", hero)
+        self.assertIn('id="usage-snapshot"', index)
         self.assertLess(index.index('id="download"'), index.index('id="weekly"'))
         self.assertIn('id="weekly"', index)
         self.assertIn("screenshots/1.4.0/public/en-settings-weekly-expanded.png", index)
-        self.assertIn("screenshots/1.4.0/public/en-dashboard.png", index)
         for weekly_term in ("Apply Mon", "Customize individual days", "Next routine"):
             self.assertIn(weekly_term, index)
-        self.assertIn("does not add quota or bypass limits", index)
+        self.assertIn("cannot add quota or bypass a limit", index)
         self.assertIn("The installer is currently unsigned.", index)
 
     def test_supporter_slots_stay_hidden_until_populated(self) -> None:
