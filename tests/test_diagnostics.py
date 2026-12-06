@@ -273,7 +273,7 @@ class TechnicalSummaryTests(unittest.TestCase):
                 text = technical_summary({"codex": provider}, AppSettings(), now=NOW)
                 self.assertIn("Last quota reading: ", text)
                 self.assertIn(expected, text)
-                self.assertIn("Next safe action: Use Sync usage", text)
+                self.assertIn("Next safe action: Use Sync schedule", text)
 
     def test_failure_summary_never_echoes_raw_stage_category_or_runtime_identity(self):
         text = technical_summary({"codex": state(

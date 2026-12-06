@@ -82,7 +82,7 @@ from .ui_theme import desktop_stylesheet
 from .update_ui import UpdatePanel
 from .updates import GitHubReleaseUpdater
 from .usage_snapshot import (
-    MonitoringOptions, UsageSnapshotDialog, advice_text, tray_allowance, window_label,
+    MonitoringOptions, UsageCards, UsageSnapshotDialog, advice_text, tray_allowance, tray_resets, window_label,
 )
 
 
@@ -180,6 +180,7 @@ class MainWindow(QMainWindow):
         self.usage_snapshot: UsageSnapshotDialog | None = None
         self.connection_result: tuple[str | None, ConnectionStatus] | None = None
         self.monitor_snapshot: MonitoringSnapshot | None = None
+        self.monitor_read_failed = False
         self.monitor_identity: str | None = None
         self.monitor_next_read = 0.0
         self.monitor_notifications_available = False
@@ -444,6 +445,7 @@ class MainWindow(QMainWindow):
         intro_label.setWordWrap(True)
         root.addWidget(title_label)
         root.addWidget(intro_label)
+        intro_label.setVisible(bool(intro))
         wrapper = QWidget()
         wrapper_layout = QHBoxLayout(wrapper)
         wrapper_layout.setContentsMargins(0, 0, 0, 0)
@@ -454,19 +456,17 @@ class MainWindow(QMainWindow):
         return scroll, root, intro_label
 
     def _build_dashboard(self) -> QWidget:
-        page, root, self.dashboard_intro = self._page(
-            tr("Codex usage and schedule"),
-            tr("Check your latest allowance or set a routine for your next five-hour window."),
-        )
+        page, root, _ = self._page(tr("Codex usage and schedule"), "")
         self.dashboard_clarifier = QLabel(
             tr("UsageLoop does not add quota or bypass limits. It uses one minimal request to start "
             "your normal next window.")
         )
         self.dashboard_clarifier.setProperty("muted", True)
         self.dashboard_clarifier.setWordWrap(True)
-        self.usage_snapshot_button = QPushButton(tr("Usage snapshot"))
-        self.usage_snapshot_button.setObjectName("primaryButton")
-        self.usage_snapshot_button.clicked.connect(self.show_usage_snapshot)
+        self.refresh_usage_button = QPushButton(tr("Refresh usage"))
+        self.refresh_usage_button.setObjectName("primaryButton")
+        self.refresh_usage_button.setToolTip(tr("Reads allowance and banked resets. Sends no model request."))
+        self.refresh_usage_button.clicked.connect(lambda: self._start_monitor_read("snapshot"))
         overall = QFrame()
         overall.setObjectName("overallStatusCard")
         overall_layout = QHBoxLayout(overall)
@@ -491,8 +491,8 @@ class MainWindow(QMainWindow):
         self.dashboard_usage_summary = QLabel()
         self.dashboard_usage_summary.setWordWrap(True)
         self.dashboard_usage_summary.hide()
+        self.dashboard_usage_summary.setProperty("muted", True)
         overall_copy.addWidget(self.dashboard_usage_summary)
-        overall_copy.addWidget(self.usage_snapshot_button, 0, Qt.AlignmentFlag.AlignLeft)
         self.connection_dashboard_button = QPushButton(tr("Check connection"))
         self.connection_dashboard_button.setObjectName("secondaryButton")
         self.connection_dashboard_button.clicked.connect(self._open_connection_check)
@@ -503,16 +503,32 @@ class MainWindow(QMainWindow):
         self.recheck_dashboard_button.clicked.connect(self.recheck_compatibility)
         overall_copy.addWidget(self.recheck_dashboard_button, 0, Qt.AlignmentFlag.AlignLeft)
         overall_layout.addLayout(overall_copy, 1)
-        self.automation_state_label = StatusPill()
-        self.automation_state_label.setFixedHeight(28)
-        overall_layout.addWidget(self.automation_state_label)
+        overall_layout.addWidget(self.refresh_usage_button, 0, Qt.AlignmentFlag.AlignVCenter)
         root.addWidget(overall)
 
-        provider_row = QHBoxLayout()
-        self.dashboard_columns = provider_row
-        provider_row.setSpacing(16)
+        columns = QHBoxLayout()
+        self.dashboard_columns = columns
+        columns.setSpacing(16)
+        self.usage_cards = UsageCards()
+        self.usage_cards.reset_details_button.clicked.connect(lambda: self.show_usage_snapshot(refresh=False))
+        allowance_column = QVBoxLayout()
+        allowance_column.setSpacing(14)
+        allowance_column.addWidget(self.usage_cards.allowance)
+        allowance_column.addWidget(self.usage_cards.banked)
+        allowance_column.addStretch()
+        columns.addLayout(allowance_column, 11)
+
+        scheduling_column = QVBoxLayout()
+        scheduling_column.setSpacing(14)
+        self.schedule_card = ScheduleCard()
+        self.dashboard_automation_toggle = self.schedule_card.automation_toggle
+        self.schedule_card.manage_button.clicked.connect(lambda: self.show_page(1))
+        self.last_action_label = self.schedule_card.last_action_label
+        self.schedule_card.history_button.clicked.connect(self.show_recent_starts)
+        scheduling_column.addWidget(self.schedule_card)
+        clock_details = Disclosure(tr("Verified window clock"))
         for provider_id, state in self.controller.states.items():
-            card = ProviderCard(state)
+            card = ProviderCard(state, schedule=self.schedule_card)
             card.action_button.clicked.connect(
                 lambda checked=False, key=provider_id: self.start_bootstrap(key)
             )
@@ -523,15 +539,7 @@ class MainWindow(QMainWindow):
                 lambda checked=False: self._check_updates_for_model_support()
             )
             self.provider_cards[provider_id] = card
-            provider_row.addWidget(card, 1)
-        self.schedule_card = ScheduleCard()
-        self.dashboard_automation_toggle = self.schedule_card.automation_toggle
-        self.schedule_card.manage_button.clicked.connect(lambda: self.show_page(1))
-        self.last_action_label = self.schedule_card.last_action_label
-        self.schedule_card.history_button.clicked.connect(self.show_recent_starts)
-        provider_row.addWidget(self.schedule_card, 1)
-        root.addLayout(provider_row)
-        root.addWidget(self.dashboard_clarifier)
+            clock_details.add_widget(card)
 
         weekly = QFrame()
         weekly.setObjectName("weeklySafetyCard")
@@ -539,7 +547,7 @@ class MainWindow(QMainWindow):
         weekly_layout.setContentsMargins(20, 14, 20, 14)
         weekly_layout.setSpacing(8)
         weekly_header = QHBoxLayout()
-        weekly_title = QLabel(tr("Weekly allowance"))
+        weekly_title = QLabel(tr("Weekly allowance at schedule sync"))
         weekly_title.setObjectName("providerName")
         weekly_header.addWidget(weekly_title)
         weekly_header.addStretch()
@@ -562,47 +570,23 @@ class MainWindow(QMainWindow):
         self.weekly_bar.setTextVisible(False)
         self.weekly_bar.setFixedHeight(6)
         weekly_layout.addWidget(self.weekly_bar)
-        root.addWidget(weekly)
+        clock_details.add_widget(weekly)
+        clock_details.add_widget(self.dashboard_clarifier)
 
-        root.addWidget(self._build_assurance_strip(), 0)
-        # A little slack above and more below reads as deliberate spacing
-        # rather than content stranded at the top of a tall window.
+        activity, activity_layout = make_surface_card(
+            tr("Codex activity"), tr("See which days you used Codex most."),
+        )
+        self.activity_dashboard_button = QPushButton(tr("View activity"))
+        self.activity_dashboard_button.setObjectName("secondaryButton")
+        self.activity_dashboard_button.clicked.connect(lambda: self.show_usage_snapshot(tab=1, refresh=False))
+        activity_layout.addWidget(self.activity_dashboard_button, 0, Qt.AlignmentFlag.AlignLeft)
+        scheduling_column.addWidget(activity)
+        scheduling_column.addWidget(clock_details)
+        scheduling_column.addStretch()
+        columns.addLayout(scheduling_column, 9)
+        root.addLayout(columns)
         root.addStretch(1)
         return page
-
-    def _build_assurance_strip(self) -> QWidget:
-        """The three promises a new user has to understand, kept to one glance."""
-        strip = QFrame()
-        strip.setObjectName("assuranceStrip")
-        layout = QHBoxLayout(strip)
-        layout.setContentsMargins(22, 15, 22, 15)
-        layout.setSpacing(26)
-        points = (
-            (tr("Safe and private"), tr("Codex keeps its own sign-in. UsageLoop never reads credentials.")),
-            (tr("Local and lightweight"), tr("Countdowns move on this PC with no Codex polling.")),
-            (tr("Quota protected"), tr("Weekly allowance is checked, and unclear requests are never retried.")),
-        )
-        for title, body in points:
-            column = QVBoxLayout()
-            column.setSpacing(4)
-            heading = QLabel(tr(title))
-            heading.setObjectName("assuranceTitle")
-            heading.setWordWrap(True)
-            detail = QLabel(tr(body))
-            detail.setObjectName("assuranceBody")
-            detail.setWordWrap(True)
-            # A wrapped label otherwise reports its full single-line width as a
-            # minimum, which would push the window past a 1366 pixel display.
-            for label in (heading, detail):
-                label.setMinimumWidth(140)
-                label.setSizePolicy(
-                    QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Preferred
-                )
-            column.addWidget(heading)
-            column.addWidget(detail)
-            column.addStretch()
-            layout.addLayout(column, 1)
-        return strip
 
     def _language_changed(self, _index: int) -> None:
         try:
@@ -1141,10 +1125,6 @@ class MainWindow(QMainWindow):
         enabled = self.controller.settings.automation_enabled
         paused = self.controller.settings.pause_active(current)
         self._sync_automation_toggles(enabled)
-        self.automation_state_label.set_status(
-            tr("PAUSED · ON") if paused else (tr("ON") if enabled else tr("OFF")),
-            "info" if paused else ("success" if enabled else "neutral"),
-        )
         pause_button = self.schedule_card.pause_button
         pause_button.setVisible(
             paused or (self.controller.settings.automation_enabled
@@ -1211,8 +1191,8 @@ class MainWindow(QMainWindow):
                 "!" if operational.tone == "warning" else "○",
                 operational.tone,
             )
-            self.overall_title.setText(tr(operational.banner_title))
-            self.overall_detail.setText(tr(operational.banner_detail))
+            self.overall_title.setText(operational.banner_title)
+            self.overall_detail.setText(operational.banner_detail)
 
             if codex.weekly_used_percent is None:
                 self.weekly_value.setText('—')
@@ -1247,8 +1227,12 @@ class MainWindow(QMainWindow):
             self._refresh_last_automatic_start(now=current)
             self.schedule_card.fit_wrapped_text()
         identity = codex.runtime_identity if codex is not None and codex.installed else None
-        self.connection_dashboard_button.setVisible(codex is None or not codex.installed)
-        self.connection_dashboard_button.setEnabled(not self._detecting and not self.active_operations)
+        installed = codex is not None and codex.installed
+        busy = self._detecting or bool(self.active_operations)
+        self.connection_dashboard_button.setVisible(not installed or self.monitor_read_failed)
+        self.connection_dashboard_button.setEnabled(not busy)
+        self.refresh_usage_button.setEnabled(installed and not busy)
+        self.refresh_usage_button.setText(tr("Refreshing usage…" if self.active_operations.get("codex") == "snapshot" else "Refresh usage"))
         self._present_connection_check(identity)
         self._update_diagnostics(now=current)
         if self.monitor_identity is not None and self.monitor_identity != identity:
@@ -1261,27 +1245,52 @@ class MainWindow(QMainWindow):
             checking=self.active_operations.get("codex") == "probe",
             persistence_error=self.controller.persistence_error,
         ).tray_text
+        self._present_dashboard_usage(operational.kind if codex is not None else None, now=current)
         allowance = self.monitor_tray_text(now=current)
-        self.dashboard_usage_summary.setText(allowance)
-        self.dashboard_usage_summary.setVisible(bool(allowance))
-        if allowance:
-            tooltip = allowance + "\n" + tooltip
+        reset_line = self.monitor_tray_resets(now=current)
+        tooltip = "\n".join(line for line in (allowance, reset_line, tooltip) if line)
         if tooltip != self.current_tray_tooltip:
             self.current_tray_tooltip = tooltip
             self.tray_tooltip_changed.emit(tooltip)
         self.presentation_changed.emit()
 
+    def _present_dashboard_usage(self, schedule_status: str | None, *, now: float) -> None:
+        snapshot = self.monitor_snapshot
+        interval = self.controller.settings.monitoring.interval_minutes
+        self.usage_cards.present(snapshot, now=now, interval=interval)
+        checked = tr("Last checked: {0}").format(activity_time(snapshot.quota.observed_at)) if snapshot else ""
+        if checked and not snapshot.is_fresh(now, interval):
+            checked += " · " + tr("Older reading")
+        self.dashboard_usage_summary.setText(checked)
+        self.dashboard_usage_summary.setVisible(bool(checked))
+        if self.monitor_read_failed and self.overall_icon.property("tone") != "warning":
+            self.overall_title.setText(tr("Couldn’t refresh usage."))
+            self.overall_detail.setText(tr("Try again or check your Codex connection."))
+            self._set_overall_icon("!", "warning")
+        elif snapshot is not None and schedule_status in {"first_run", "automation_off", "active_window"}:
+            fresh = snapshot.is_fresh(now, interval)
+            self.overall_title.setText(tr("Usage checked" if fresh else "Usage reading is old"))
+            self.overall_detail.hide()
+            self._set_overall_icon("✓" if fresh else "○", "success" if fresh else "info")
+            return
+        self.overall_detail.show()
+
     def monitor_tray_text(self, *, now: float) -> str:
         return tray_allowance(self.monitor_snapshot, now=now,
                               interval=self.controller.settings.monitoring.interval_minutes)
 
-    def show_usage_snapshot(self) -> None:
+    def monitor_tray_resets(self, *, now: float) -> str:
+        return tray_resets(self.monitor_snapshot, now=now,
+                           interval=self.controller.settings.monitoring.interval_minutes)
+
+    def show_usage_snapshot(self, *, tab: int = 0, refresh: bool = True) -> None:
         if self.usage_snapshot is None:
             self.usage_snapshot = UsageSnapshotDialog(self)
             self.usage_snapshot.read_requested.connect(lambda: self._start_monitor_read("snapshot"))
             self.usage_snapshot.activity_requested.connect(lambda: self._start_monitor_read("activity"))
             self.usage_snapshot.connection_requested.connect(self._open_connection_check)
         was_visible = self.usage_snapshot.isVisible()
+        self.usage_snapshot.tabs.setCurrentIndex(tab)
         self.usage_snapshot.show()
         self.usage_snapshot.raise_()
         self.usage_snapshot.activateWindow()
@@ -1289,7 +1298,9 @@ class MainWindow(QMainWindow):
             return
         self.refresh_clock()
         self.usage_snapshot.set_snapshot(self.monitor_snapshot)
-        self._start_monitor_read("snapshot")
+        interval = self.controller.settings.monitoring.interval_minutes
+        if refresh and (self.monitor_snapshot is None or not self.monitor_snapshot.is_fresh(time.time(), interval)):
+            self._start_monitor_read("snapshot")
 
     def _start_monitor_read(self, action: str, *, background: bool = False) -> None:
         dialog = self.usage_snapshot
@@ -1330,6 +1341,7 @@ class MainWindow(QMainWindow):
 
     def _clear_monitor_readings(self) -> None:
         self.monitor_snapshot = None
+        self.monitor_read_failed = False
         self.monitor_identity = None
         self.monitor_next_read = 0.0
         if self.usage_snapshot is not None:
@@ -1351,6 +1363,7 @@ class MainWindow(QMainWindow):
                 dialog.set_activity(data)
             return
         self.monitor_snapshot = data
+        self.monitor_read_failed = False
         if dialog is not None:
             dialog.set_activity(None)
             dialog.set_snapshot(data)
@@ -1599,6 +1612,7 @@ class MainWindow(QMainWindow):
         worker.signals.completed.connect(self._operation_completed)
         worker.signals.failed.connect(self._operation_failed)
         self.thread_pool.start(worker)
+        self.refresh_clock()
 
     def recheck_compatibility(self) -> None:
         """One explicit read-only probe; never enable automation or run a turn."""
@@ -1729,10 +1743,12 @@ class MainWindow(QMainWindow):
                 self._clear_monitor_readings()
                 # Sign-in failures will be checked again on the normal cadence.
                 self.monitor_next_read = time.monotonic() + self.controller.settings.monitoring.interval_minutes * 60
+            if action == "snapshot":
+                self.monitor_read_failed = True
             if self.usage_snapshot is not None:
                 if action == "activity":
                     self.usage_snapshot.set_activity(None)
-                    self.usage_snapshot.set_status(tr("Token activity is unavailable."))
+                    self.usage_snapshot.set_status(tr("Couldn’t load Codex activity."))
                 else:
                     self.usage_snapshot.set_status(tr("Couldn’t refresh usage."), troubleshoot=True)
             self.refresh_clock()
@@ -2070,6 +2086,8 @@ class DesktopShell:
         self.status_action.setEnabled(False)
         self.usage_status_action = menu.addAction("")
         self.usage_status_action.setEnabled(False)
+        self.reset_status_action = menu.addAction("")
+        self.reset_status_action.setEnabled(False)
         self.pause_action = menu.addAction(tr("Pause until tomorrow's first start"))
         self.pause_action.triggered.connect(window.toggle_temporary_pause)
         menu.addSeparator()
@@ -2111,6 +2129,9 @@ class DesktopShell:
         allowance = self.window.monitor_tray_text(now=current)
         self.usage_status_action.setText(allowance)
         self.usage_status_action.setVisible(bool(allowance))
+        resets = self.window.monitor_tray_resets(now=current)
+        self.reset_status_action.setText(resets)
+        self.reset_status_action.setVisible(bool(resets))
         target = settings.tomorrow_first_start(current)
         self.pause_action.setVisible(paused or target is not None)
         self.pause_action.setText(

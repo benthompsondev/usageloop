@@ -104,35 +104,36 @@ current reading. An unknown reading is shown as unchecked, never as full quota.
 
 ### What's coming in 1.5.0
 
-Open **Usage snapshot** from the Dashboard or tray to check the five-hour and
-weekly allowance. If Codex reports a monthly window, it appears too. Switch
-to **Token activity** for the last 14 reporting dates. Tokens and subscription
-allowance are separate, and a day with no data stays blank.
+Choose **Refresh usage** on the Dashboard to check your five-hour and weekly
+allowance. A monthly allowance appears when Codex reports one. The Dashboard
+shows the last check time and the tray keeps a compact reading. You can leave
+scheduling off.
 
-On first launch, **Usage snapshot** is the main action. After a check, the
-Dashboard and tray show the last reading. You can leave scheduling off.
-
-UsageLoop shows when each reported banked reset expires, how long is left,
-and whether a normal allowance refresh is due first. It can suggest checking
-a reset when a covered allowance is low and the deadline comes first. Use
+The **Banked resets** card shows the total available, next reported expiry
+and time left. **See reset details** opens individual deadlines. If a covered
+allowance is low, UsageLoop compares the expiry with the next refresh. Use
 **Codex Settings → Usage & billing → Usage limit resets** to confirm the
 terms and redeem it yourself.
+
+Open **Codex activity** for recent daily token totals, the last seven days of
+reported usage, and the busiest reported day. Days missing data stay visible.
+Your subscription allowance has its own card.
 
 Go to **Settings → Usage monitoring** if you want background refresh,
 low-allowance alerts, or reminders within seven days or one day of expiry.
 Use **Send a test alert** to see if your desktop displays UsageLoop alerts.
-Monitoring sends no model request and doesn't change your schedule.
-**Sync usage** still verifies the reset clock.
+**Refresh usage** reads allowance and banked resets. **Sync schedule** checks
+the reset clock that drives scheduled starts. Both are read-only.
 
 If usage won't load, try **Settings → Codex connection → Check connection**.
-You can also open it directly from a failed usage read in the snapshot.
+You can also open it directly from a failed usage read.
 It checks whether UsageLoop can open the local Codex runtime and read
 allowance. It also tells you when to check sign-in, update Codex, or try again.
 
 The downloads above install v1.4.1. The 1.5.0 features are in the local release
 candidate. [Read the v1.5.0 notes](docs/1.5.0-release-notes.md).
 
-![UsageLoop 1.5.0 showing quota, two banked resets, and advice about when the normal refresh is due, with sample data](docs/screenshots/usage-snapshot-preview.png)
+![UsageLoop 1.5.0 Dashboard with remaining allowance, an upcoming banked reset expiry, and the next scheduled action, with sample data](docs/screenshots/dashboard-1.5.0-preview.png)
 
 ## Interface language
 
@@ -322,9 +323,9 @@ Daylight-saving changes use the Windows local clock.
 The countdown moves locally. It does not poll Codex to make the UI look live.
 Usage percentages are snapshots from the last real observation.
 
-**Sync usage** is the exception you control. Pressing it takes four read-only
-Codex observations over about 30 seconds, then refreshes the five-hour and
-weekly snapshots. It never selects a model or starts a Codex turn.
+**Sync schedule** is called **Sync usage** in v1.4.1. It takes four read-only
+Codex observations over about 30 seconds to check the reset clock and weekly
+protection. It never selects a model or starts a Codex turn.
 
 ## First run
 

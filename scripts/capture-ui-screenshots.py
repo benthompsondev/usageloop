@@ -282,11 +282,13 @@ def main() -> int:
             return 0
         if args.usage_snapshot:
             window.resize(1366, 900)
-            save(window, args.output / "dashboard.png", app)
-            window.usage_snapshot_button.click()
+            window.refresh_usage_button.click()
             if not window.thread_pool.waitForDone(5_000):
                 raise RuntimeError("The synthetic usage snapshot did not finish.")
             app.processEvents()
+            window.refresh_clock(now=now)
+            save(window, args.output / "dashboard.png", app)
+            window.usage_cards.reset_details_button.click()
             dialog = window.usage_snapshot
             if dialog is None or dialog.snapshot is None:
                 raise RuntimeError("The synthetic usage snapshot was not shown.")

@@ -105,7 +105,7 @@ class ProductMetadata:
 # do not rename again without checking it still resolves.
 PRODUCT = ProductMetadata(
     display_name="UsageLoop",
-    tagline="Keep your Codex reset clock running.",
+    tagline="Check usage. Plan your next window.",
     version="1.5.0",
     github_owner="benthompsondev",
     github_repo="usageloop",

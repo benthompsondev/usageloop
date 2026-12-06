@@ -10,7 +10,7 @@ import time
 from PySide6.QtCore import QPointF, QSize, QTime, Qt
 from PySide6.QtGui import QColor, QFontMetrics, QPainter, QPen
 from PySide6.QtWidgets import (
-    QAbstractSpinBox, QCheckBox, QFrame, QHBoxLayout, QLabel, QProgressBar,
+    QAbstractSpinBox, QCheckBox, QFrame, QGridLayout, QHBoxLayout, QLabel, QProgressBar,
     QPushButton, QSizePolicy, QStyle, QStyleOptionSpinBox, QTimeEdit, QVBoxLayout,
     QWidget,
 )
@@ -266,7 +266,7 @@ class StatusPill(QLabel):
 
 
 class ProviderCard(QFrame):
-    def __init__(self, state: ProviderViewState, parent: QWidget | None = None):
+    def __init__(self, state: ProviderViewState, schedule: ScheduleCard, parent: QWidget | None = None):
         super().__init__(parent)
         self.setObjectName("providerCard")
         self.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
@@ -315,18 +315,19 @@ class ProviderCard(QFrame):
         self.usage_bar = _metric_bar("usageBar")
         layout.addWidget(self.usage_bar)
         layout.addSpacing(2)
-        sync_row = QHBoxLayout()
-        self.sync_button = QPushButton(tr("Sync usage"))
+        self.sync_button = QPushButton(tr("Sync schedule"))
         self.sync_button.setObjectName("secondaryButton")
+        self.sync_button.setToolTip(tr("Rechecks the reset clock for scheduling. Sends no model request."))
         self.sync_status = QLabel('')
         self.sync_status.setProperty("muted", True)
-        sync_row.addWidget(self.sync_button, 0)
-        sync_row.addWidget(self.sync_status, 1)
-        layout.addLayout(sync_row)
+        self.sync_status.setWordWrap(True)
+        self.sync_status.hide()
+        schedule.actions.addWidget(self.sync_button, 1, 0, Qt.AlignmentFlag.AlignLeft)
+        schedule.layout().addWidget(self.sync_status)
         self.action_button = QPushButton(tr("Start my first window now"))
         self.action_button.setObjectName("primaryButton")
         self.action_button.setVisible(False)
-        layout.addWidget(self.action_button, 0, Qt.AlignmentFlag.AlignLeft)
+        schedule.layout().addWidget(self.action_button, 0, Qt.AlignmentFlag.AlignLeft)
         self.update_state(state, now=time.time(), automation_enabled=False)
 
     def update_state(
@@ -365,6 +366,7 @@ class ProviderCard(QFrame):
             "unavailable": tr("Codex not available"),
         }
         self.sync_status.setText(tr(messages[state]))
+        self.sync_status.setVisible(state != "idle")
         self.sync_button.setEnabled(state != "syncing")
 
 
@@ -375,7 +377,6 @@ class ScheduleCard(QFrame):
         super().__init__(parent)
         self.setObjectName("scheduleCard")
         self.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
-        self.setMinimumHeight(280)
         layout = QVBoxLayout(self)
         layout.setContentsMargins(24, 21, 24, 21)
         layout.setSpacing(9)
@@ -409,17 +410,16 @@ class ScheduleCard(QFrame):
         layout.addWidget(self.next_label)
         self.pause_button = QPushButton(tr("Pause until tomorrow"))
         self.pause_button.setObjectName("secondaryButton")
-        layout.addWidget(self.pause_button, 0, Qt.AlignmentFlag.AlignLeft)
         self.manage_button = QPushButton(tr("Manage schedule"))
         self.manage_button.setObjectName("secondaryButton")
-        actions = QHBoxLayout()
-        actions.addWidget(self.manage_button)
         self.history_button = QPushButton(tr("Recent starts"))
         self.history_button.setObjectName("secondaryButton")
         self.history_button.setToolTip(tr("See which window starts were confirmed, not sent, or left uncertain."))
-        actions.addWidget(self.history_button)
-        actions.addStretch()
-        layout.addLayout(actions)
+        self.actions = QGridLayout()
+        self.actions.addWidget(self.manage_button, 0, 0, Qt.AlignmentFlag.AlignLeft)
+        self.actions.addWidget(self.history_button, 0, 1, Qt.AlignmentFlag.AlignLeft)
+        self.actions.addWidget(self.pause_button, 1, 1, Qt.AlignmentFlag.AlignLeft)
+        layout.addLayout(self.actions)
         self.last_action_label = QLabel()
         self.last_action_label.setObjectName("lastAction")
         self.last_action_label.setWordWrap(True)

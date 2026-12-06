@@ -9,7 +9,7 @@ class ProductMetadataTests(unittest.TestCase):
     def test_public_identity_is_centralized(self) -> None:
         self.assertEqual("UsageLoop", PRODUCT.display_name)
         self.assertEqual("UsageLoop", PRODUCT.publisher)
-        self.assertEqual("Keep your Codex reset clock running.", PRODUCT.tagline)
+        self.assertEqual("Check usage. Plan your next window.", PRODUCT.tagline)
         self.assertEqual("UsageLoop.exe", PRODUCT.executable_name)
         self.assertEqual("usageloop.ico", PRODUCT.icon_filename)
         self.assertEqual("UsageLoop", PRODUCT.dist_folder_name)

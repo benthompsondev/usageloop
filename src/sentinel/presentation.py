@@ -52,8 +52,8 @@ def operational_presentation(
     if state is None:
         return make("first_run", tr("Waiting for Codex status"),
                     tr("UsageLoop has not checked Codex yet."), "info", tr("NOT CHECKED"),
-                    tr("No reset clock verified yet"), tr("Sync usage to read the current window."),
-                    tr("Sync usage to check the current window"), tray=tr("Waiting for Codex status"))
+                    tr("No reset clock verified yet"), tr("Sync schedule to read the current window."),
+                    tr("Sync schedule to check the current window"), tray=tr("Waiting for Codex status"))
     if not state.installed:
         return make("needs_attention", tr("Codex needs attention"),
                     tr("Install and sign in to Codex before UsageLoop can check a window."),
@@ -74,7 +74,7 @@ def operational_presentation(
         return make("first_run", tr("Check your Codex usage"),
                     tr("See your allowance and banked reset deadlines. Scheduling is optional."),
                     "info", tr("NOT CHECKED"), tr("No reset clock verified yet"),
-                    tr("Sync usage to check the reset clock."),
+                    tr("Sync schedule to check the reset clock."),
                     tr("Automatic starts are off."), tray=tr("Automation off"))
     if (state.compatibility_next_retry_at is None and
             (state.status == "Needs attention" or not state.automation_supported
@@ -128,8 +128,8 @@ def operational_presentation(
     if state.status == "Protected" and state.last_action == "USAGE_POLICY_BLOCKED":
         return make("usage_policy_blocked", tr("Codex usage policy blocked the start."),
                     tr("Codex usage policy blocked the start."), "warning",
-                    tr("Start blocked"), tr("Start blocked"), tr("Sync usage to check Codex again."),
-                    tr("Sync usage to check Codex"), tray=tr("Start blocked"))
+                    tr("Start blocked"), tr("Start blocked"), tr("Sync schedule to check Codex again."),
+                    tr("Sync schedule to check Codex"), tray=tr("Start blocked"))
     if state.weekly_used_percent is not None and state.weekly_used_percent >= 99:
         return make("weekly_protected", tr("Weekly allowance protected"),
                     tr("UsageLoop will not start another window while weekly use is this high."),
@@ -146,19 +146,19 @@ def operational_presentation(
         return make("weekly_unavailable", tr("Weekly evidence unavailable"),
                     tr("UsageLoop cannot confirm the weekly safety check, so starts remain blocked."),
                     "warning", tr("WEEKLY NOT CHECKED"), tr("Weekly check unavailable"),
-                    tr("Sync usage to get a valid weekly reading."),
+                    tr("Sync schedule to get a valid weekly reading."),
                     tr("Start blocked until weekly evidence is available."), tray=tr("Weekly check unavailable"))
     if state.quota_state in {"UNKNOWN", "ABSENT"} and state.usage_checked_at is not None:
         return make("needs_attention", tr("Codex usage needs a check"),
                     tr("The quota readings are inconsistent or cannot be interpreted safely."),
                     "warning", tr("NEEDS ATTENTION"), tr("Usage unclear"),
-                    tr("Sync usage to read the current state."),
+                    tr("Sync schedule to read the current state."),
                     tr("Start blocked until quota evidence is clear."), tray=tr("Needs attention"))
     if (state.reset_at is not None and state.reset_at > now
             and state.quota_state != "UNANCHORED"
             and (state.quota_state == "ANCHORED" or state.status == "Ready")):
-        return make("active_window", tr("Everything is set"),
-                    tr("The countdown runs locally. UsageLoop follows your saved schedule after this window ends."),
+        return make("active_window", tr("Five-hour clock verified"),
+                    tr("Refresh usage to see your allowance and banked resets."),
                     "success", tr("CLOCK RUNNING"), format_countdown(state.reset_at, now),
                     tr("Codex confirmed this reset time. No Codex traffic is needed for the countdown."),
                     _active_window_next_action(settings, state.reset_at, now),
@@ -203,13 +203,13 @@ def operational_presentation(
     if state.status not in {"Ready", "Waiting", "Detected"}:
         return make("needs_attention", tr("Status unavailable"), tr("Codex status needs a fresh check."),
                     "warning", tr("NEEDS ATTENTION"), tr("Status unavailable"),
-                    tr("Sync usage to check Codex again."), tr("Sync usage to check Codex"),
+                    tr("Sync schedule to check Codex again."), tr("Sync schedule to check Codex"),
                     tray=tr("Status unavailable"))
     return make("first_run", tr("Waiting for a verified Codex window"),
-                tr("Sync usage to read the current state. A first start needs your approval."),
+                tr("Sync schedule to read the current state. A first start needs your approval."),
                 "info", tr("NOT CHECKED"), tr("No reset clock verified yet"),
                 tr("Read-only usage evidence is needed before a start."),
-                tr("Sync usage to check the current window"), tray=tr("Waiting for Codex status"))
+                tr("Sync schedule to check the current window"), tray=tr("Waiting for Codex status"))
 
 
 def _active_window_next_action(settings: AppSettings, reset_at: float, now: float) -> str:

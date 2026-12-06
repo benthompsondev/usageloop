@@ -494,11 +494,11 @@ def _safe_next_action(
             return "Review Recent starts, then use Recheck Codex compatibility to check the connection."
         return "Use Recheck Codex compatibility. Sign in to Codex first if needed."
     if unconfirmed:
-        return "Review Recent starts. Sync usage can refresh the clock without retrying this attempt."
+        return "Review Recent starts. Sync schedule can refresh the clock without retrying this attempt."
     if state.last_action == "USAGE_POLICY_BLOCKED":
-        return "Check your Codex usage controls. Sync usage can refresh the reading without sending a start."
+        return "Check your Codex usage controls. Sync schedule can refresh the reading without sending a start."
     if refresh_needed:
-        return "Use Sync usage to refresh the reading without starting a window."
+        return "Use Sync schedule to refresh the reading without starting a window."
     return "Follow the saved schedule." if settings.automation_enabled else "Automation is off."
 
 

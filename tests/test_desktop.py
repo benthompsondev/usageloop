@@ -37,7 +37,7 @@ from sentinel.provider_runtime import CHAIN_RESULT_OUTCOMES, ProviderOperationRe
 from sentinel.host import is_windows, platform_label
 from sentinel.product import PRODUCT
 from sentinel.providers import CompatibilityResult
-from sentinel.monitoring import MonitoringSettings, MonitoringSnapshot, normalize_activity
+from sentinel.monitoring import BankedReset, MonitoringSettings, MonitoringSnapshot, normalize_activity
 from sentinel.quota import QuotaSnapshot, QuotaWindow
 from sentinel.protocol import AuthenticationUnavailableError
 from sentinel.transport import TransportTimeoutError
@@ -89,7 +89,11 @@ class FakeProvider:
 
     def read_token_activity(self, runtime_identity):
         self.activity_reads.append(runtime_identity)
-        return normalize_activity({"summary": {"lifetimeTokens": 100}, "dailyUsageBuckets": []}, 500)
+        return normalize_activity({"summary": {"lifetimeTokens": 100}, "dailyUsageBuckets": [
+            {"startDate": "1969-12-29", "tokens": 12},
+            {"startDate": "1969-12-31", "tokens": 0},
+            {"startDate": "1970-01-01", "tokens": 24},
+        ]}, 500)
 
     def check_connection(self, runtime_identity):
         self.connection_reads.append(runtime_identity)
@@ -358,7 +362,7 @@ class DesktopTests(unittest.TestCase):
         )
         self.assertEqual("Check your Codex usage", window.overall_title.text())
         self.assertIn("Scheduling is optional", window.overall_detail.text())
-        self.assertEqual("primaryButton", window.usage_snapshot_button.objectName())
+        self.assertEqual("primaryButton", window.refresh_usage_button.objectName())
         self.assertTrue(window.recheck_dashboard_button.isHidden())
         self.assertLessEqual(window.minimumSizeHint().width(), 1366)
         self.assertLessEqual(window.minimumSizeHint().height(), 768)
@@ -380,35 +384,38 @@ class DesktopTests(unittest.TestCase):
             ["Dashboard", "Settings", "About"],
             [button.text() for button in window.nav_buttons],
         )
-        self.assertIn(
-            "Check your latest allowance", window.dashboard_intro.text()
-        )
+        self.assertIn("Reads allowance", window.refresh_usage_button.toolTip())
         self.assertIn(
             "does not add quota or bypass limits",
             window.dashboard_clarifier.text(),
         )
 
-    def test_usage_snapshot_from_dashboard_shows_usage_without_changing_automation(self):
+    def test_refresh_usage_updates_dashboard_and_cached_details_without_updating_schedule(self):
         state = ProviderViewState.waiting("codex", "Codex", installed=True, runtime_identity="runtime:1")
         window, provider = self.make_window(state)
         window.thread_pool = FakeThreadPool()
         before = window.controller.store.path.read_bytes()
-        window.usage_snapshot_button.click()
-        dialog = window.usage_snapshot
-        self.addCleanup(dialog.close)
-        self.assertTrue(dialog.isVisible())
+        window.refresh_usage_button.click()
+        self.assertIsNone(window.usage_snapshot)
         self.assertEqual(0, window.controller.settings.monitoring.interval_minutes)
-        self.assertEqual("Reading Codex usage…", dialog.read_status.text())
+        self.assertEqual("Refreshing usage…", window.refresh_usage_button.text())
         self.assertFalse(window.provider_cards["codex"].sync_button.isEnabled())
-        window.show_usage_snapshot()
         self.assertEqual(1, len(window.thread_pool.workers))
         window.thread_pool.run_next()
         window.refresh_clock(now=600)
+        self.assertEqual(78, window.usage_cards.metrics["five_hour"][2].value())
+        self.assertEqual(85, window.usage_cards.metrics["weekly"][2].value())
+        self.assertEqual("2 available", window.usage_cards.reset_count.text())
+        window.usage_cards.reset_details_button.click()
+        dialog = window.usage_snapshot
+        self.addCleanup(dialog.close)
+        self.assertTrue(dialog.isVisible())
+        self.assertEqual([], window.thread_pool.workers)
         self.assertIn("78% remaining", dialog.five_hour.text())
         self.assertIn("85% remaining", dialog.weekly.text())
-        self.assertIn("5h 78% left", window.dashboard_usage_summary.text())
         window.refresh_clock(now=1000)
-        self.assertEqual("Usage reading is old", window.dashboard_usage_summary.text())
+        self.assertIn("Older reading", window.dashboard_usage_summary.text())
+        self.assertEqual("Last reported: 2", window.usage_cards.reset_count.text())
         self.assertEqual("2", dialog.reset_credits.text())
         self.assertTrue(dialog.last_checked.text().startswith("Last checked:"))
         self.assertEqual(["runtime:1"], provider.snapshot_reads)
@@ -436,6 +443,29 @@ class DesktopTests(unittest.TestCase):
         self.assertEqual(0, provider.probe_calls)
         self.assertEqual(0, provider.action_calls)
         self.assertEqual(before, window.controller.store.path.read_bytes())
+
+    def test_dashboard_and_tray_highlight_a_reported_expiry_only_while_current(self):
+        state = ProviderViewState.waiting("codex", "Codex", installed=True, runtime_identity="runtime:1")
+        window, _ = self.make_window(state)
+        shell = DesktopShell(window)
+        window.monitor_snapshot = MonitoringSnapshot(
+            QuotaSnapshot(500, (), reset_credit_count=1),
+            resets=(BankedReset("fixture", 800, None, True),),
+        )
+        window.monitor_identity = "runtime:1"
+        window.refresh_clock(now=600)
+        shell.refresh_menu(now=600)
+        self.assertEqual("1 available", window.usage_cards.reset_count.text())
+        self.assertFalse(window.usage_cards.urgency.isHidden())
+        self.assertEqual("warning", window.usage_cards.urgency.property("tone"))
+        self.assertIn("Banked resets: 1", shell.reset_status_action.text())
+        self.assertIn("left", shell.reset_status_action.text())
+        self.assertIn(shell.reset_status_action.text(), window.current_tray_tooltip)
+        window.refresh_clock(now=800)
+        shell.refresh_menu(now=800)
+        self.assertEqual("Last reported: 1", window.usage_cards.reset_count.text())
+        self.assertTrue(window.usage_cards.urgency.isHidden())
+        self.assertFalse(shell.reset_status_action.isVisible())
 
     def test_connection_check_recovers_from_sign_in_without_scheduler_changes(self):
         from dataclasses import replace
@@ -548,16 +578,18 @@ class DesktopTests(unittest.TestCase):
         window, provider = self.make_window(state)
         window.thread_pool = FakeThreadPool()
         before = window.controller.store.path.read_bytes()
-        window.show_usage_snapshot()
+        window.activity_dashboard_button.click()
         dialog = window.usage_snapshot
         self.addCleanup(dialog.close)
-        window.thread_pool.run_next()
-        dialog.tabs.setCurrentIndex(1)
+        self.assertEqual(1, dialog.tabs.currentIndex())
+        self.assertEqual([], window.thread_pool.workers)
         self.assertEqual([], provider.activity_reads)
         dialog.activity_button.click()
         window.thread_pool.run_next()
         self.assertEqual(["runtime:1"], provider.activity_reads)
         self.assertIn("100", dialog.activity_total.text())
+        self.assertIn("36 tokens across 3 reported days", dialog.activity_recent.text())
+        self.assertIn("Busiest reported day: 1970-01-01", dialog.activity_recent.text())
         self.assertEqual(42, dialog.activity_grid.count())
         self.assertEqual(before, window.controller.store.path.read_bytes())
 
@@ -669,7 +701,7 @@ class DesktopTests(unittest.TestCase):
         window.refresh_clock(now=100)
         card = window.provider_cards["codex"]
         self.assertEqual("CLOCK RUNNING", card.status_label.text())
-        self.assertEqual("Everything is set", window.overall_title.text())
+        self.assertEqual("Five-hour clock verified", window.overall_title.text())
         self.assertEqual("0h 15m", card.countdown_label.text())
         self.assertIn("12% used", card.usage_label.text())
         self.assertIn("34% used", window.weekly_detail.text())

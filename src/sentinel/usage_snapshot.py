@@ -12,10 +12,11 @@ from PySide6.QtWidgets import (
 from .activity import activity_time
 from .i18n import tr, ui_locale
 from .monitoring import (
-    BACKGROUND_INTERVALS, DAY, LOW_ALLOWANCE_THRESHOLDS, BankedReset, MonitoringSettings,
+    BACKGROUND_INTERVALS, DAY, WEEK, LOW_ALLOWANCE_THRESHOLDS, BankedReset, MonitoringSettings,
     MonitoringSnapshot, TokenActivity, reset_advice,
 )
 from .quota import QuotaWindow
+from .ui_components import StatusPill, make_surface_card
 
 
 def window_label(name: str) -> str:
@@ -51,6 +52,104 @@ def _scroll_page() -> tuple[QScrollArea, QVBoxLayout]:
     layout.setSpacing(10)
     scroll.setWidget(surface)
     return scroll, layout
+
+
+class UsageCards:
+    """Dashboard cards share the quick view's latest read-only snapshot."""
+
+    def __init__(self):
+        self.allowance, allowance = make_surface_card(tr("Allowance overview"))
+        self.metrics = {}
+        for name in ("five_hour", "weekly", "monthly"):
+            metric = QFrame()
+            metric.setObjectName("usageMetric")
+            layout = QVBoxLayout(metric)
+            layout.setContentsMargins(13, 11, 13, 11)
+            layout.setSpacing(5)
+            row = QHBoxLayout()
+            label = _wrap(window_label(name))
+            label.setObjectName("secondaryMetric")
+            value = QLabel()
+            value.setObjectName("weeklyValue")
+            row.addWidget(label, 1)
+            row.addWidget(value)
+            layout.addLayout(row)
+            bar = QProgressBar()
+            bar.setObjectName("weeklyBar")
+            bar.setRange(0, 100)
+            bar.setFixedHeight(6)
+            bar.setTextVisible(False)
+            layout.addWidget(bar)
+            reset = _wrap(muted=True)
+            layout.addWidget(reset)
+            allowance.addWidget(metric)
+            self.metrics[name] = (metric, value, bar, reset)
+
+        self.banked, banked = make_surface_card(tr("Banked resets"))
+        count_row = QHBoxLayout()
+        self.reset_count = _wrap()
+        self.reset_count.setObjectName("weeklyValue")
+        count_row.addWidget(self.reset_count, 1)
+        self.urgency = StatusPill()
+        count_row.addWidget(self.urgency)
+        banked.addLayout(count_row)
+        self.expiry = _wrap(muted=True)
+        banked.addWidget(self.expiry)
+        self.guidance = _wrap()
+        banked.addWidget(self.guidance)
+        self.reset_details_button = QPushButton(tr("See reset details"))
+        self.reset_details_button.setObjectName("secondaryButton")
+        banked.addWidget(self.reset_details_button, 0, Qt.AlignmentFlag.AlignLeft)
+
+    def present(self, snapshot: MonitoringSnapshot | None, *, now: float, interval: int) -> None:
+        latest = snapshot is not None and snapshot.is_fresh(now, interval)
+        for name, (metric, value, bar, reset) in self.metrics.items():
+            window = snapshot.window(name) if snapshot else None
+            metric.setVisible(name != "monthly" or window is not None)
+            if window is not None:
+                remaining = 100 - window.used_percent
+                value.setText(tr("{0:g}% remaining").format(remaining))
+                bar.setValue(int(remaining))
+                reset.setText(_reset_time(window, now=now))
+            else:
+                value.setText("—")
+                bar.setValue(0)
+                reset.setText(tr("Not reported" if snapshot else "Not checked"))
+            bar.setEnabled(window is not None)
+            bar.setAccessibleName(f"{window_label(name)} · {value.text()}")
+            low = bool(latest and window is not None and window.used_percent >= 90
+                       and (window.resets_at is None or window.resets_at > now))
+            if bar.property("low") != low:
+                bar.setProperty("low", low)
+                bar.style().unpolish(bar)
+                bar.style().polish(bar)
+
+        count = snapshot.quota.reset_credit_count if snapshot else None
+        next_reset = next_reported_reset(snapshot, now=now)
+        expired = _has_passed_reset(snapshot, now=now)
+        self.reset_details_button.setVisible(bool(count))
+        self.urgency.hide()
+        self.guidance.hide()
+        if count is None:
+            self.reset_count.setText(tr("Not reported" if snapshot else "Not checked"))
+            self.expiry.setText(tr("Codex didn’t report a reset count." if snapshot else "Refresh usage to check for banked resets."))
+            return
+        self.reset_count.setText(tr("Last reported: {0}" if not latest or expired else "{0} available").format(count))
+        if not latest or expired:
+            self.expiry.setText(tr("Refresh usage to check which resets are still available."))
+            return
+        if count == 0:
+            self.expiry.setText(tr("There are no banked resets available."))
+        elif next_reset is None:
+            self.expiry.setText(tr("Expiration not reported"))
+        else:
+            expires = next_reset.expires_at
+            self.expiry.setText(tr("Next reported expiry: {0}").format(activity_time(expires)))
+            self.urgency.set_status(tr("{0} left").format(_time_left(expires - now)),
+                                    "warning" if expires - now <= WEEK else "info")
+            self.urgency.show()
+            self.guidance.setText(advice_text(snapshot, next_reset, now=now, interval=interval))
+            self.guidance.show()
 
 
 class MonitoringOptions(QWidget):
@@ -108,7 +207,7 @@ class UsageSnapshotDialog(QDialog):
         self.interval_minutes = 0
         self.setWindowTitle(tr("Usage snapshot"))
         self.setObjectName("appRoot")
-        self.resize(650, 630)
+        self.resize(650, 650)
         self.setMinimumSize(460, 380)
         root = QVBoxLayout(self)
         root.setContentsMargins(24, 20, 24, 20)
@@ -116,7 +215,6 @@ class UsageSnapshotDialog(QDialog):
         title = QLabel(tr("Usage snapshot"))
         title.setObjectName("pageTitle")
         root.addWidget(title)
-        root.addWidget(_wrap(tr("One read from Codex. No model request is sent."), muted=True))
 
         self.tabs = QTabWidget()
         overview, overview_layout = _scroll_page()
@@ -146,17 +244,21 @@ class UsageSnapshotDialog(QDialog):
         self.tabs.addTab(overview, tr("Allowance"))
 
         activity, activity_layout = _scroll_page()
-        activity_layout.addWidget(_wrap(tr("Daily token activity reported by Codex. Tokens do not measure subscription allowance."), muted=True))
+        activity_layout.addWidget(_wrap(tr("Tokens measure how much text Codex processed. Allowance is shown separately. Dates are UTC."), muted=True))
         self.activity_status = _wrap(tr("Not checked"), muted=True)
         activity_layout.addWidget(self.activity_status)
-        self.activity_total = _wrap()
-        activity_layout.addWidget(self.activity_total)
+        self.activity_recent = _wrap()
+        self.activity_recent.setObjectName("secondaryMetric")
+        self.activity_recent.hide()
+        activity_layout.addWidget(self.activity_recent)
         self.activity_grid = QGridLayout()
         self.activity_grid.setColumnStretch(1, 1)
         self.activity_grid.setVerticalSpacing(2)
         activity_layout.addLayout(self.activity_grid)
+        self.activity_total = _wrap(muted=True)
+        activity_layout.addWidget(self.activity_total)
         activity_layout.addStretch()
-        self.tabs.addTab(activity, tr("Token activity"))
+        self.tabs.addTab(activity, tr("Codex activity"))
         root.addWidget(self.tabs, 1)
 
         self.read_status = _wrap(muted=True)
@@ -173,7 +275,7 @@ class UsageSnapshotDialog(QDialog):
         self.refresh_button = QPushButton(tr("Refresh usage"))
         self.refresh_button.setObjectName("secondaryButton")
         self.refresh_button.clicked.connect(self.read_requested)
-        self.activity_button = QPushButton(tr("Read token activity"))
+        self.activity_button = QPushButton(tr("Load activity"))
         self.activity_button.setObjectName("secondaryButton")
         self.activity_button.clicked.connect(self.activity_requested)
         controls.addWidget(self.refresh_button)
@@ -231,11 +333,22 @@ class UsageSnapshotDialog(QDialog):
         )
         while self.activity_grid.count():
             self.activity_grid.takeAt(0).widget().deleteLater()
+        self.activity_recent.hide()
         if activity is None:
             return
         if activity.days is None:
             self.activity_grid.addWidget(_wrap(tr("Daily activity not reported"), muted=True), 0, 0, 1, 3)
             return
+        recent = [(day, tokens) for day, tokens in activity.days[-7:] if tokens is not None]
+        if recent:
+            total = sum(tokens for _, tokens in recent)
+            formatted = ui_locale().toString(total) if total <= 2**63 - 1 else str(total)
+            summary = tr("Last 7 days · {0} tokens across {1} reported days").format(formatted, len(recent))
+            if total and len(recent) > 1:
+                busiest_day, _ = max(recent, key=lambda row: row[1])
+                summary += "\n" + tr("Busiest reported day: {0}").format(busiest_day.isoformat())
+            self.activity_recent.setText(summary)
+            self.activity_recent.show()
         peak = max((tokens for _, tokens in activity.days if tokens is not None), default=0)
         for row, (date, tokens) in enumerate(activity.days):
             self.activity_grid.addWidget(QLabel(date.isoformat()), row, 0)
@@ -275,11 +388,34 @@ def _window_text(window: QuotaWindow | None, *, now: float) -> str:
     if window is None:
         return tr("Not reported")
     remaining = tr("{0:g}% remaining").format(100 - window.used_percent)
+    return remaining + "\n" + _reset_time(window, now=now)
+
+
+def _reset_time(window: QuotaWindow, *, now: float) -> str:
     if window.resets_at is None:
-        return remaining + "\n" + tr("reset time unavailable")
+        return tr("reset time unavailable")
     if window.resets_at <= now:
-        return remaining + "\n" + tr("Reset time passed. Refresh for current usage.")
-    return remaining + "\n" + tr("Reset: {0}").format(activity_time(window.resets_at))
+        return tr("Reset time passed. Refresh for current usage.")
+    return tr("Reset: {0}").format(activity_time(window.resets_at))
+
+
+def _time_left(seconds: float) -> str:
+    if seconds >= DAY:
+        return tr("{0}d {1}h").format(int(seconds // DAY), int(seconds % DAY // 3600))
+    hours, minutes = divmod(ceil(seconds / 60), 60)
+    return tr("{0}h {1}m").format(hours, minutes)
+
+
+def next_reported_reset(snapshot: MonitoringSnapshot | None, *, now: float) -> BankedReset | None:
+    resets = (snapshot.resets or ()) if snapshot else ()
+    return min((reset for reset in resets if reset.expires_at is not None and reset.expires_at > now),
+               key=lambda reset: reset.expires_at, default=None)
+
+
+def _has_passed_reset(snapshot: MonitoringSnapshot | None, *, now: float) -> bool:
+    return snapshot is not None and any(
+        reset.expires_at is not None and reset.expires_at <= now for reset in snapshot.resets or ()
+    )
 
 
 def _reset_details(snapshot: MonitoringSnapshot | None, *, now: float, interval: int) -> str:
@@ -293,13 +429,7 @@ def _reset_details(snapshot: MonitoringSnapshot | None, *, now: float, interval:
         elif expires <= now:
             line = tr("Expiry passed: {0}").format(activity_time(expires))
         else:
-            seconds = expires - now
-            if seconds >= DAY:
-                distance = tr("{0}d {1}h").format(int(seconds // DAY), int(seconds % DAY // 3600))
-            else:
-                hours, minutes = divmod(ceil(seconds / 60), 60)
-                distance = tr("{0}h {1}m").format(hours, minutes)
-            line = tr("Expires {0} · {1} left").format(activity_time(expires), distance)
+            line = tr("Expires {0} · {1} left").format(activity_time(expires), _time_left(expires - now))
         if reset.granted_at is not None:
             line += "\n" + tr("Received: {0}").format(activity_time(reset.granted_at))
         if expires is None or expires > now:
@@ -322,3 +452,16 @@ def tray_allowance(snapshot: MonitoringSnapshot | None, *, now: float, interval:
         if window is not None and window.resets_at is not None and window.resets_at > now:
             values.append(tr(pattern).format(100 - window.used_percent))
     return " · ".join(values) if values else tr("No current allowance reading")
+
+
+def tray_resets(snapshot: MonitoringSnapshot | None, *, now: float, interval: int) -> str:
+    if snapshot is None or not snapshot.is_fresh(now, interval):
+        return ""
+    count = snapshot.quota.reset_credit_count
+    if count is None or _has_passed_reset(snapshot, now=now):
+        return ""
+    text = tr("Banked resets: {0}").format(count)
+    upcoming = next_reported_reset(snapshot, now=now)
+    if upcoming is not None and upcoming.expires_at - now <= WEEK:
+        text += " · " + tr("{0} left").format(_time_left(upcoming.expires_at - now))
+    return text

@@ -118,6 +118,7 @@ def desktop_stylesheet(tokens: ThemeTokens = TOKENS) -> str:
     QLabel#providerName {{ font-size: 18px; font-weight: 740; color: {tokens.text}; }}
     QLabel#countdown {{ font-size: 29px; font-weight: 780; color: {tokens.text}; }}
     QLabel#weeklyValue {{ font-size: 23px; font-weight: 780; color: {tokens.text}; }}
+    QFrame#usageMetric {{ background: {tokens.surface_raised}; border: 1px solid {tokens.border}; border-radius: 9px; }}
     QLabel#scheduleMode {{ font-size: 26px; font-weight: 770; color: {tokens.text}; }}
     QLabel#scheduleNext {{ font-size: 17px; font-weight: 700; color: {tokens.accent}; }}
     QLabel#lastAction {{ color: {tokens.text_muted}; font-size: 12px; padding: 0 4px; }}
@@ -308,17 +309,12 @@ def desktop_stylesheet(tokens: ThemeTokens = TOKENS) -> str:
     }}
     QProgressBar#usageBar::chunk {{ background: {tokens.accent}; border-radius: 3px; }}
     QProgressBar#weeklyBar::chunk {{ background: {tokens.accent}; border-radius: 3px; }}
+    QFrame#usageMetric QProgressBar#weeklyBar[low="true"]::chunk {{ background: {tokens.warning}; }}
     QLabel#trustChip {{
         color: {tokens.accent}; background: {tokens.surface_sunken};
         border: 1px solid {tokens.accent_deep}; border-radius: {tokens.radius_small}px;
         padding: 6px 11px; font-size: 11px; font-weight: 700;
     }}
-    QFrame#assuranceStrip {{
-        background: {tokens.surface_sunken}; border: 1px solid {tokens.border};
-        border-radius: {tokens.radius}px;
-    }}
-    QLabel#assuranceTitle {{ font-size: 13px; font-weight: 720; color: {tokens.text}; }}
-    QLabel#assuranceBody {{ font-size: 13px; color: {tokens.text_soft}; }}
     QLabel#previewTag {{
         color: {tokens.accent}; background: #22D3A114; border: 1px solid #22D3A140;
         border-radius: 9px; padding: 3px 8px; font-size: 10px; font-weight: 800;

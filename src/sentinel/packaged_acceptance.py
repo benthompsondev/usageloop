@@ -169,9 +169,14 @@ def run_ui_acceptance(app: QApplication, output: Path) -> int:
                     app.processEvents()
                     require(card.grab().save(str(target / "connection.png")), "Connection capture failed")
                     window.nav_buttons[0].click()
-                    window.usage_snapshot_button.click()
+                    window.refresh_usage_button.click()
                     require(window.thread_pool.waitForDone(5_000), "Snapshot read did not finish")
                     app.processEvents()
+                    require(window.usage_cards.reset_count.text() == i18n.tr("{0} available").format(2),
+                            "Banked resets missing from dashboard")
+                    require(window.usage_cards.metrics["five_hour"][2].value() == 82,
+                            "Five-hour allowance missing from dashboard")
+                    window.usage_cards.reset_details_button.click()
                     snapshot = window.usage_snapshot
                     require(snapshot is not None and snapshot.isVisible(), "Usage snapshot did not open")
                     require(snapshot.reset_credits.text() == "2", "Banked resets missing from snapshot")
