@@ -1,6 +1,19 @@
 """Generated translations; native review is pending. English source keys are stable."""
 
 MESSAGES = {
+    "Reported reset in {0}": "Reinicio indicado en {0}",
+    "Last reported reset in {0}": "Último reinicio indicado en {0}",
+    "Verified reset in {0}": "Reinicio verificado en {0}",
+    "Even-use guide · {0}% used · {1}% of window elapsed": "Guía de uso uniforme · {0}% usado · {1}% del período transcurrido",
+    "An even-use guide compares allowance used with time elapsed at the last check. It cannot predict future usage.": "La guía de uso uniforme compara la cuota usada con el tiempo transcurrido en la última consulta. No predice el uso futuro.",
+    "Last reported": "Último dato",
+    "available": "disponibles",
+    "Expires {0}": "Vence el {0}",
+    "How banked resets work": "Cómo funcionan los reinicios guardados",
+    "Mini usage view": "Minivista de uso",
+    "Codex allowance": "Cuota de Codex",
+    "Always on top": "Siempre visible",
+    "Automation is on": "La automatización está activada",
     "Allowance overview": "Resumen de cuota",
     "See reset details": "Ver detalles de reinicios",
     "Codex didn’t report a reset count.": "Codex no indicó cuántos reinicios hay.",

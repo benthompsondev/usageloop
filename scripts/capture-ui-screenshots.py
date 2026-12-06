@@ -293,8 +293,10 @@ def main() -> int:
             if dialog is None or dialog.snapshot is None:
                 raise RuntimeError("The synthetic usage snapshot was not shown.")
             dialog.present(now=now)
+            save(dialog, args.output / "banked-resets.png", app)
+            dialog.tabs.setCurrentIndex(dialog.ALLOWANCE_TAB)
             save(dialog, args.output / "usage-snapshot.png", app)
-            dialog.tabs.setCurrentIndex(1)
+            dialog.tabs.setCurrentIndex(dialog.ACTIVITY_TAB)
             dialog.activity_button.click()
             if not window.thread_pool.waitForDone(5_000):
                 raise RuntimeError("The synthetic token activity read did not finish.")
@@ -303,6 +305,12 @@ def main() -> int:
                 raise RuntimeError("The synthetic token activity was not shown.")
             save(dialog, args.output / "token-activity.png", app)
             dialog.close()
+            window.show_mini_usage()
+            window.refresh_clock(now=now)
+            save(window.mini_usage_window, args.output / "mini-usage.png", app)
+            window.mini_usage_window.close()
+            window.show_page(1)
+            save(window, args.output / "settings.png", app)
             window.close()
             return 0
         if args.guarded_clock:

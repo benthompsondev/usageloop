@@ -1,6 +1,19 @@
 """Simplified Chinese display catalogue; English source text is the key."""
 
 ZH_CN = {
+    "Reported reset in {0}": "报告的重置时间还剩 {0}",
+    "Last reported reset in {0}": "上次报告的重置时间还剩 {0}",
+    "Verified reset in {0}": "已验证的重置时间还剩 {0}",
+    "Even-use guide · {0}% used · {1}% of window elapsed": "均匀用量参考 · 已用 {0}% · 窗口已过 {1}%",
+    "An even-use guide compares allowance used with time elapsed at the last check. It cannot predict future usage.": "均匀用量参考比较上次检查时的已用额度与已过时间，无法预测之后的用量。",
+    "Last reported": "上次报告",
+    "available": "可用",
+    "Expires {0}": "到期时间：{0}",
+    "How banked resets work": "了解已存重置",
+    "Mini usage view": "迷你用量窗口",
+    "Codex allowance": "Codex 额度",
+    "Always on top": "始终置顶",
+    "Automation is on": "自动化已开启",
     "Allowance overview": "额度概览",
     "See reset details": "查看重置详情",
     "Codex didn’t report a reset count.": "Codex 未报告重置次数。",

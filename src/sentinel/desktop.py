@@ -82,7 +82,8 @@ from .ui_theme import desktop_stylesheet
 from .update_ui import UpdatePanel
 from .updates import GitHubReleaseUpdater
 from .usage_snapshot import (
-    MonitoringOptions, UsageCards, UsageSnapshotDialog, advice_text, tray_allowance, tray_resets, window_label,
+    MiniUsageWindow, MonitoringOptions, UsageCards, UsageSnapshotDialog,
+    advice_text, tray_allowance, tray_resets, window_label,
 )
 
 
@@ -180,6 +181,7 @@ class MainWindow(QMainWindow):
         self.usage_snapshot: UsageSnapshotDialog | None = None
         self.connection_result: tuple[str | None, ConnectionStatus] | None = None
         self.monitor_snapshot: MonitoringSnapshot | None = None
+        self.mini_usage_window: MiniUsageWindow | None = None
         self.monitor_read_failed = False
         self.monitor_identity: str | None = None
         self.monitor_next_read = 0.0
@@ -510,7 +512,8 @@ class MainWindow(QMainWindow):
         self.dashboard_columns = columns
         columns.setSpacing(16)
         self.usage_cards = UsageCards()
-        self.usage_cards.reset_details_button.clicked.connect(lambda: self.show_usage_snapshot(refresh=False))
+        self.usage_cards.reset_details_button.clicked.connect(
+            lambda: self.show_usage_snapshot(tab=UsageSnapshotDialog.RESETS_TAB, refresh=False))
         allowance_column = QVBoxLayout()
         allowance_column.setSpacing(14)
         allowance_column.addWidget(self.usage_cards.allowance)
@@ -578,7 +581,8 @@ class MainWindow(QMainWindow):
         )
         self.activity_dashboard_button = QPushButton(tr("View activity"))
         self.activity_dashboard_button.setObjectName("secondaryButton")
-        self.activity_dashboard_button.clicked.connect(lambda: self.show_usage_snapshot(tab=1, refresh=False))
+        self.activity_dashboard_button.clicked.connect(
+            lambda: self.show_usage_snapshot(tab=UsageSnapshotDialog.ACTIVITY_TAB, refresh=False))
         activity_layout.addWidget(self.activity_dashboard_button, 0, Qt.AlignmentFlag.AlignLeft)
         scheduling_column.addWidget(activity)
         scheduling_column.addWidget(clock_details)
@@ -603,7 +607,7 @@ class MainWindow(QMainWindow):
     def _build_settings(self) -> QWidget:
         page, root, _intro = self._page(
             tr("Settings"),
-            tr("Choose how UsageLoop keeps your reset clock running."),
+            "",
         )
 
         language_card, language_layout = make_surface_card(
@@ -618,7 +622,6 @@ class MainWindow(QMainWindow):
         )
         self.language_choice.currentIndexChanged.connect(self._language_changed)
         language_layout.addWidget(self.language_choice)
-        root.addWidget(language_card)
 
         monitoring_card, monitoring_layout = make_surface_card(
             tr("Usage monitoring"),
@@ -636,7 +639,10 @@ class MainWindow(QMainWindow):
         self.test_alert_feedback.setWordWrap(True)
         self.test_alert_feedback.hide()
         monitoring_layout.addWidget(self.test_alert_feedback)
-        root.addWidget(monitoring_card)
+        mini_view_button = QPushButton(tr("Mini usage view"))
+        mini_view_button.setObjectName("secondaryButton")
+        mini_view_button.clicked.connect(self.show_mini_usage)
+        monitoring_layout.addWidget(mini_view_button, alignment=Qt.AlignmentFlag.AlignLeft)
 
         automation_card, automation_layout = make_surface_card(
             tr("Automation"),
@@ -936,6 +942,8 @@ class MainWindow(QMainWindow):
         root.addWidget(schedule_card)
 
         root.addWidget(technical_card)
+        root.addWidget(language_card)
+        root.addWidget(monitoring_card)
         root.addStretch()
         return page
 
@@ -1240,12 +1248,19 @@ class MainWindow(QMainWindow):
         if self.usage_snapshot is not None and self.usage_snapshot.isVisible():
             self.usage_snapshot.interval_minutes = self.controller.settings.monitoring.interval_minutes
             self.usage_snapshot.present(now=current)
+        if self.mini_usage_window is not None and self.mini_usage_window.isVisible():
+            settings = self.controller.settings
+            self.mini_usage_window.present(self.monitor_snapshot, now=current,
+                interval=settings.monitoring.interval_minutes, automation=settings.automation_enabled,
+                can_refresh=installed and not busy)
         tooltip = operational_presentation(
             self.controller.settings, codex, now=current,
             checking=self.active_operations.get("codex") == "probe",
             persistence_error=self.controller.persistence_error,
         ).tray_text
-        self._present_dashboard_usage(operational.kind if codex is not None else None, now=current)
+        verified_reset_at = codex.reset_at if codex is not None and codex.last_verified_at is not None else None
+        self._present_dashboard_usage(operational.kind if codex is not None else None, now=current,
+                                      verified_reset_at=verified_reset_at)
         allowance = self.monitor_tray_text(now=current)
         reset_line = self.monitor_tray_resets(now=current)
         tooltip = "\n".join(line for line in (allowance, reset_line, tooltip) if line)
@@ -1254,10 +1269,11 @@ class MainWindow(QMainWindow):
             self.tray_tooltip_changed.emit(tooltip)
         self.presentation_changed.emit()
 
-    def _present_dashboard_usage(self, schedule_status: str | None, *, now: float) -> None:
+    def _present_dashboard_usage(self, schedule_status: str | None, *, now: float,
+                                 verified_reset_at: int | None) -> None:
         snapshot = self.monitor_snapshot
         interval = self.controller.settings.monitoring.interval_minutes
-        self.usage_cards.present(snapshot, now=now, interval=interval)
+        self.usage_cards.present(snapshot, now=now, interval=interval, verified_reset_at=verified_reset_at)
         checked = tr("Last checked: {0}").format(activity_time(snapshot.quota.observed_at)) if snapshot else ""
         if checked and not snapshot.is_fresh(now, interval):
             checked += " · " + tr("Older reading")
@@ -1282,6 +1298,15 @@ class MainWindow(QMainWindow):
     def monitor_tray_resets(self, *, now: float) -> str:
         return tray_resets(self.monitor_snapshot, now=now,
                            interval=self.controller.settings.monitoring.interval_minutes)
+
+    def show_mini_usage(self) -> None:
+        if self.mini_usage_window is None:
+            self.mini_usage_window = MiniUsageWindow()
+            self.mini_usage_window.setStyleSheet(self.styleSheet())
+            self.mini_usage_window.refresh_requested.connect(lambda: self._start_monitor_read("snapshot"))
+        self.mini_usage_window.show()
+        self.refresh_clock()
+        self.mini_usage_window.raise_()
 
     def show_usage_snapshot(self, *, tab: int = 0, refresh: bool = True) -> None:
         if self.usage_snapshot is None:
@@ -1365,7 +1390,6 @@ class MainWindow(QMainWindow):
         self.monitor_snapshot = data
         self.monitor_read_failed = False
         if dialog is not None:
-            dialog.set_activity(None)
             dialog.set_snapshot(data)
         self._notify_monitor_read(data, now=time.time())
 
@@ -2071,6 +2095,8 @@ class MainWindow(QMainWindow):
             self.hide()
             event.ignore()
             return
+        if self.mini_usage_window is not None:
+            self.mini_usage_window.close()
         event.accept()
 
 
@@ -2095,6 +2121,8 @@ class DesktopShell:
         open_action.triggered.connect(self.restore_window)
         self.usage_snapshot_action = menu.addAction(tr("Usage snapshot"))
         self.usage_snapshot_action.triggered.connect(window.show_usage_snapshot)
+        self.mini_usage_action = menu.addAction(tr("Mini usage view"))
+        self.mini_usage_action.triggered.connect(window.show_mini_usage)
         self.history_action = menu.addAction(tr("Recent starts"))
         self.history_action.triggered.connect(window.show_recent_starts)
         menu.addSeparator()

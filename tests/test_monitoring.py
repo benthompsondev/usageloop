@@ -29,6 +29,25 @@ def reading(*, expires=NOW + 800, weekly_reset=NOW + 1200, weekly_used=93, plan=
 
 
 class MonitoringTests(unittest.TestCase):
+    def test_even_use_comparison_stays_at_read_time_and_omits_uncertain_windows(self):
+        for used, duration, reset, expected in (
+            (60, 300, NOW + 9000, (60, 50)),
+            (0, 300, NOW + 9000, None),
+            (60, 300, NOW + 18_000, None),
+            (60, 300, NOW + 18_001, None),
+            (60, 300, NOW + 30, None),
+            (60, 300, None, None),
+            (60, None, NOW + 9000, None),
+        ):
+            with self.subTest(used=used, duration=duration, reset=reset):
+                payload = reading()
+                payload["rateLimits"]["primary"] = {
+                    "usedPercent": used, "windowDurationMins": duration, "resetsAt": reset,
+                }
+                snapshot = normalize_monitoring(payload, NOW)
+                self.assertEqual(expected, snapshot.five_hour_pace(now=NOW + 60, interval_minutes=5))
+                self.assertIsNone(snapshot.five_hour_pace(now=NOW + 361, interval_minutes=5))
+
     def test_missing_zero_capped_and_nonavailable_reset_details(self):
         old = normalize_monitoring({"rateLimits": {}}, NOW)
         self.assertIsNone(old.quota.reset_credit_count)

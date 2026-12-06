@@ -423,6 +423,50 @@ class DesktopTests(unittest.TestCase):
         self.assertEqual(before, window.controller.store.path.read_bytes())
         self.assertEqual(state, window.controller.states["codex"])
 
+    def test_mini_view_shares_one_read_and_leaves_the_verified_clock_independent(self):
+        state = ProviderViewState.waiting(
+            "codex", "Codex", installed=True, runtime_identity="runtime:1"
+        ).with_reset(20_000, verified_at=100)
+        window, provider = self.make_window(state)
+        pool = FakeThreadPool()
+        window.thread_pool = pool
+        saved = window.controller.store.path.read_bytes()
+        window.refresh_clock(now=600)
+        self.assertTrue(window.usage_cards.countdown.text().startswith("Verified reset"))
+        window.show_mini_usage()
+        mini = window.mini_usage_window
+        self.assertEqual([], pool.workers)
+        self.assertFalse(mini.always_on_top.isChecked())
+        mini.always_on_top.click()
+        self.assertTrue(mini.windowFlags() & Qt.WindowType.WindowStaysOnTopHint)
+
+        mini.refresh_button.click()
+        self.assertEqual(1, len(pool.workers))
+        self.assertFalse(window.refresh_usage_button.isEnabled())
+        pool.run_next()
+        window.refresh_clock(now=600)
+        self.assertEqual(["runtime:1"], provider.snapshot_reads)
+        self.assertEqual(78, mini.bar.value())
+        self.assertEqual(window.usage_cards.countdown.text(), mini.countdown.text())
+        self.assertTrue(mini.countdown.text().startswith("Reported reset"))
+        initial = mini.countdown.text()
+        window.refresh_clock(now=660)
+        self.assertNotEqual(initial, mini.countdown.text())
+        window.refresh_clock(now=900)
+        self.assertTrue(mini.countdown.text().startswith("Last reported reset"))
+        self.assertEqual([], pool.workers)
+        self.assertEqual(20_000, window.controller.states["codex"].reset_at)
+        self.assertEqual(saved, window.controller.store.path.read_bytes())
+
+        window.show()
+        window.hide_on_close = True
+        window.close()
+        self.assertFalse(window.isVisible())
+        self.assertTrue(mini.isVisible())
+        window.force_close = True
+        window.close()
+        self.assertFalse(mini.isVisible())
+
     def test_failed_usage_read_opens_connection_check_without_starting_automation(self):
         state = ProviderViewState.waiting("codex", "Codex", installed=True, runtime_identity="runtime:1")
         window, provider = self.make_window(state)
@@ -581,7 +625,7 @@ class DesktopTests(unittest.TestCase):
         window.activity_dashboard_button.click()
         dialog = window.usage_snapshot
         self.addCleanup(dialog.close)
-        self.assertEqual(1, dialog.tabs.currentIndex())
+        self.assertEqual(dialog.ACTIVITY_TAB, dialog.tabs.currentIndex())
         self.assertEqual([], window.thread_pool.workers)
         self.assertEqual([], provider.activity_reads)
         dialog.activity_button.click()
@@ -591,6 +635,12 @@ class DesktopTests(unittest.TestCase):
         self.assertIn("36 tokens across 3 reported days", dialog.activity_recent.text())
         self.assertIn("Busiest reported day: 1970-01-01", dialog.activity_recent.text())
         self.assertEqual(42, dialog.activity_grid.count())
+        window.refresh_usage_button.click()
+        window.thread_pool.run_next()
+        self.assertEqual(42, dialog.activity_grid.count())
+        self.assertEqual(["runtime:1"], provider.activity_reads)
+        dialog.close()
+        self.assertEqual(0, dialog.activity_grid.count())
         self.assertEqual(before, window.controller.store.path.read_bytes())
 
     def test_sign_out_clears_old_account_readings_then_accepts_new_read(self):

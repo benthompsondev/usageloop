@@ -117,6 +117,7 @@ def desktop_stylesheet(tokens: ThemeTokens = TOKENS) -> str:
     QLabel#sectionTitle {{ font-size: 17px; font-weight: 720; color: {tokens.text}; }}
     QLabel#providerName {{ font-size: 18px; font-weight: 740; color: {tokens.text}; }}
     QLabel#countdown {{ font-size: 29px; font-weight: 780; color: {tokens.text}; }}
+    QLabel#reportedCountdown {{ font-size: 24px; font-weight: 780; color: {tokens.text}; }}
     QLabel#weeklyValue {{ font-size: 23px; font-weight: 780; color: {tokens.text}; }}
     QFrame#usageMetric {{ background: {tokens.surface_raised}; border: 1px solid {tokens.border}; border-radius: 9px; }}
     QLabel#scheduleMode {{ font-size: 26px; font-weight: 770; color: {tokens.text}; }}

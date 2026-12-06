@@ -10,7 +10,7 @@ import time
 import traceback
 from unittest.mock import patch
 
-from PySide6.QtCore import QSettings, QTimer
+from PySide6.QtCore import QPoint, QSettings, QTimer
 from PySide6.QtGui import QFontDatabase, QTextLayout
 from PySide6.QtWidgets import QApplication, QMessageBox, QSystemTrayIcon
 
@@ -152,6 +152,11 @@ def run_ui_acceptance(app: QApplication, output: Path) -> int:
                             require(window.size().width() == width, "Window exceeded supported width")
                             if page == 1:
                                 require(window.language_choice.currentData() == language, "Language selection mismatch")
+                                def row_y(control):
+                                    return control.mapTo(window, QPoint()).y()
+                                require(max(row_y(window.automation_toggle), row_y(window.startup_toggle))
+                                        < row_y(window.schedule_mode) < row_y(window.language_choice)
+                                        < row_y(window.monitoring_options.interval), "Settings order changed")
                             if page == 2:
                                 require(window.update_panel.isVisible(), "Updates missing from About")
                                 require(window.update_panel.action_button.isVisible(), "Update action missing")
@@ -176,23 +181,37 @@ def run_ui_acceptance(app: QApplication, output: Path) -> int:
                             "Banked resets missing from dashboard")
                     require(window.usage_cards.metrics["five_hour"][2].value() == 82,
                             "Five-hour allowance missing from dashboard")
+                    require(window.usage_cards.countdown.text() and window.usage_cards.pace.text(),
+                            "Reported countdown or even-use comparison missing")
+                    require(window.grab().save(str(target / "dashboard-usage.png")), "Usage dashboard capture failed")
                     window.usage_cards.reset_details_button.click()
                     snapshot = window.usage_snapshot
                     require(snapshot is not None and snapshot.isVisible(), "Usage snapshot did not open")
                     require(snapshot.reset_credits.text() == "2", "Banked resets missing from snapshot")
                     require(i18n.tr("{0:g}% remaining").format(82) in snapshot.five_hour.text(),
                             "Five-hour allowance missing from snapshot")
-                    require(snapshot.reset_details.text(), "Reset expiry details missing")
+                    require(snapshot.tabs.currentIndex() == snapshot.RESETS_TAB and snapshot.reset_rows,
+                            "Reset details did not open the expiry rows")
                     require(controller.settings.monitoring.interval_minutes == 0, "Background refresh was not opt-in")
                     require(asdict(store.load()) == before, "Snapshot changed usage or automation settings")
+                    require(snapshot.grab().save(str(target / "banked-resets.png")), "Banked resets capture failed")
+                    snapshot.tabs.setCurrentIndex(snapshot.ALLOWANCE_TAB)
+                    app.processEvents()
                     require(snapshot.grab().save(str(target / "usage-snapshot.png")), "Snapshot capture failed")
-                    snapshot.tabs.setCurrentIndex(1)
+                    snapshot.tabs.setCurrentIndex(snapshot.ACTIVITY_TAB)
                     snapshot.activity_button.click()
                     require(window.thread_pool.waitForDone(5_000), "Token activity did not finish")
                     app.processEvents()
                     require(snapshot.activity_grid.count() == 42, "Token activity buckets did not render")
                     require(snapshot.grab().save(str(target / "token-activity.png")), "Token activity capture failed")
                     snapshot.close()
+                    window.show_mini_usage()
+                    mini = window.mini_usage_window
+                    require(mini is not None and mini.countdown.text() and mini.bar.value() == 82,
+                            "Mini view did not use the shared allowance snapshot")
+                    app.processEvents()
+                    require(mini.grab().save(str(target / "mini-usage.png")), "Mini view capture failed")
+                    mini.close()
                     window.nav_buttons[2].click()
                     require(updater.checks == 0, "Updater checked without a click")
                     window.update_panel.action_button.click()

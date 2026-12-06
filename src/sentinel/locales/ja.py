@@ -1,6 +1,19 @@
 """Generated translations; native review is pending. English source keys are stable."""
 
 MESSAGES = {
+    "Reported reset in {0}": "報告されたリセットまで {0}",
+    "Last reported reset in {0}": "前回報告されたリセットまで {0}",
+    "Verified reset in {0}": "確認済みのリセットまで {0}",
+    "Even-use guide · {0}% used · {1}% of window elapsed": "均等利用の目安 · {0}% 使用 · ウィンドウの {1}% が経過",
+    "An even-use guide compares allowance used with time elapsed at the last check. It cannot predict future usage.": "均等利用の目安は、前回確認時の使用量と経過時間を比べます。今後の使用量を予測するものではありません。",
+    "Last reported": "前回の報告",
+    "available": "利用可能",
+    "Expires {0}": "有効期限：{0}",
+    "How banked resets work": "保存済みリセットの仕組み",
+    "Mini usage view": "使用量のミニ表示",
+    "Codex allowance": "Codex の利用枠",
+    "Always on top": "常に手前に表示",
+    "Automation is on": "自動化はオンです",
     "Allowance overview": "利用枠の概要",
     "See reset details": "リセットの詳細を見る",
     "Codex didn’t report a reset count.": "Codex からリセット数が報告されていません。",

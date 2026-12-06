@@ -107,14 +107,23 @@ reading is marked as unchecked.
 
 Choose **Refresh usage** on the Dashboard to check your five-hour and weekly
 allowance. A monthly allowance appears when Codex reports one. The Dashboard
-shows the last check time and the tray keeps a compact reading. You can leave
-scheduling off.
+shows a live countdown to the reported five-hour reset. The verified scheduler
+clock is available under **Verified window clock**. You can leave scheduling off.
+
+The **Even-use guide** compares the share you've used with the share of the
+window that had elapsed at the last check. A reading of 60% used with 40% elapsed
+means you're using allowance faster than an even spread. The guide uses Codex's
+reported allowance and reset time, and does not predict what you'll use next.
 
 The **Banked resets** card shows the total available, next reported expiry
 and time left. **See reset details** opens individual deadlines. If a covered
 allowance is low, UsageLoop compares the expiry with the next refresh. Use
 **Codex Settings → Usage & billing → Usage limit resets** to confirm the
 terms and redeem it yourself.
+
+Open **Mini usage view** from the tray or from **Settings → Usage monitoring**
+for a small movable window. It uses the latest Dashboard reading. Turn on
+**Always on top** if you want to keep it visible over other windows.
 
 Open **Codex activity** for recent daily token totals, the last seven days of
 reported usage, and the busiest reported day. Days missing data stay visible.
@@ -131,7 +140,7 @@ You can also open it directly from a failed usage read.
 It checks whether UsageLoop can open the local Codex runtime and read
 allowance. It also tells you when to check sign-in, update Codex, or try again.
 
-[See the reset details](docs/screenshots/usage-snapshot-preview.png) ·
+[See the reset details](docs/screenshots/banked-resets-1.5.0-preview.png) ·
 [See Codex activity](docs/screenshots/token-activity-preview.png) ·
 [Read the v1.5.0 notes](docs/1.5.0-release-notes.md)
 

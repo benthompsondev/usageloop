@@ -25,4 +25,11 @@ class PackagedAcceptanceTests(unittest.TestCase):
                              {entry["language"] for entry in report["languages"]})
             self.assertTrue(all(entry["usage_snapshot"] for entry in report["languages"]))
             self.assertTrue(all(entry["connection_check"] for entry in report["languages"]))
-            self.assertEqual(66, len(list(Path(directory).glob("*/*.png"))))
+            for entry in report["languages"]:
+                screenshots = {path.name for path in (Path(directory) / entry["language"]).glob("*.png")}
+                self.assertEqual({
+                    "about-1366x768.png", "about-720x560.png", "banked-resets.png", "confirmation.png",
+                    "connection.png", "dashboard-1366x768.png", "dashboard-720x560.png", "dashboard-usage.png",
+                    "mini-usage.png", "settings-1366x768.png", "settings-720x560.png", "token-activity.png",
+                    "update-available.png", "usage-snapshot.png",
+                }, screenshots, entry["language"])

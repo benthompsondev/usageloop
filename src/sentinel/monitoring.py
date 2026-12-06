@@ -79,6 +79,20 @@ class MonitoringSnapshot:
     def is_fresh(self, now: float, interval_minutes: int) -> bool:
         return 0 <= now - self.quota.observed_at <= (max(5, interval_minutes) + 1) * 60
 
+    def five_hour_pace(self, *, now: float, interval_minutes: int) -> tuple[int, int] | None:
+        """Compare reported usage with elapsed time at the same observation."""
+        window = self.window("five_hour")
+        if (not self.is_fresh(now, interval_minutes) or window is None
+                or window.resets_at is None or window.duration_minutes != 300
+                or window.used_percent == 0 or window.resets_at <= now):
+            return None
+        # A full or longer remaining time can be a sliding, unstarted window.
+        duration = window.duration_minutes * 60
+        remaining = window.resets_at - self.quota.observed_at
+        if not 0 < remaining < duration:
+            return None
+        return window.used_percent, round(100 * (1 - remaining / duration))
+
 
 @dataclass(frozen=True)
 class TokenActivity:
