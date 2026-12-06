@@ -624,6 +624,42 @@ class DesktopTests(unittest.TestCase):
         self.assertEqual([], window.thread_pool.workers)
         self.assertEqual([], provider.snapshot_reads)
 
+    def test_background_refresh_after_external_reset_observes_new_count_without_advancing_schedule(self):
+        state = ProviderViewState.waiting(
+            "codex", "Codex", installed=True, runtime_identity="runtime:1"
+        ).with_reset(18_000, verified_at=100)
+        window, provider = self.make_window(state)
+        pool = FakeThreadPool()
+        window.thread_pool = pool
+        window.controller.set_monitoring(MonitoringSettings(interval_minutes=5))
+
+        window.refresh_usage_button.click()
+        pool.run_next()
+        self.assertEqual(2, window.monitor_snapshot.quota.reset_credit_count)
+
+        window.start_usage_sync("codex")
+        window.monitor_next_read = 0
+        window._maybe_refresh_usage()
+        self.assertEqual(["sync"], list(window.active_operations.values()))
+        self.assertEqual(1, len(pool.workers))
+        pool.run_next()
+        verified = window.controller.states["codex"]
+        saved = window.controller.store.path.read_bytes()
+
+        # Redemption happens in Codex. The next background read only sees the result.
+        after_redemption = MonitoringSnapshot(QuotaSnapshot(
+            600, (QuotaWindow("codex", "primary", 0, 300, 30_000, None),),
+            reset_credit_count=1,
+        ))
+        with patch.object(provider, "read_usage_snapshot", return_value=after_redemption) as read:
+            window._maybe_refresh_usage()
+            pool.run_next()
+        read.assert_called_once_with("runtime:1")
+        self.assertEqual(1, window.monitor_snapshot.quota.reset_credit_count)
+        self.assertEqual(verified, window.controller.states["codex"])
+        self.assertEqual(saved, window.controller.store.path.read_bytes())
+        self.assertEqual((1, 0, 0), (provider.sync_calls, provider.action_calls, provider.probe_calls))
+
     def test_usage_snapshot_marks_expiry_and_keeps_last_read_after_failure(self):
         state = ProviderViewState.waiting("codex", "Codex", installed=True, runtime_identity="runtime:1")
         window, provider = self.make_window(state)
