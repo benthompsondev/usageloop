@@ -1,6 +1,22 @@
 """Simplified Chinese display catalogue; English source text is the key."""
 
 ZH_CN = {
+    "Usage snapshot": "用量快照",
+    "Codex usage and schedule": "Codex 用量与计划",
+    "Check your latest allowance or set a routine for your next five-hour window.": "查看最新额度，或为下一个五小时窗口设置计划。",
+    "One read from Codex. No model request is sent.": "只读取一次 Codex 用量，不发送模型请求。",
+    "Banked resets": "已存重置次数",
+    "Reported reset times can change. A snapshot does not confirm a window start.": "报告的重置时间可能变化。快照无法确认窗口是否已启动。",
+    "Refresh every 5 minutes while open": "打开时每 5 分钟刷新",
+    "Refresh usage": "刷新用量",
+    "Reading Codex usage…": "正在读取 Codex 用量…",
+    "Not reported": "未报告",
+    "Not checked": "尚未检查",
+    "Last checked: {0}": "上次检查：{0}",
+    "Reset time passed. Refresh for current usage.": "重置时间已过，请刷新查看当前用量。",
+    "Reset: {0}": "重置：{0}",
+    "Codex changed. Refresh usage to check again.": "Codex 已更换。请刷新以重新检查。",
+    "Couldn’t refresh usage.": "无法刷新用量。",
     "remaining": "剩余",
     "5-hour window  {0:g}% remaining · {1:g}% used": "五小时窗口  剩余 {0:g}% · 已用 {1:g}%",
     "{0:g}% remaining": "剩余 {0:g}%",

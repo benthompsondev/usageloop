@@ -18,6 +18,17 @@ class QuotaNormalizationTests(unittest.TestCase):
         self.assertNotIn("must-not-be-normalized-or-logged", repr(snapshot))
         self.assertNotIn("not persisted", repr(snapshot))
 
+    def test_reset_credit_count_distinguishes_zero_from_missing_or_invalid(self):
+        for resets, expected in (
+            (None, None), ({"credits": [{"id": "ignored"}]}, None),
+            ({"availableCount": True}, None), ({"availableCount": -1}, None),
+            ({"availableCount": "2"}, None), ({"availableCount": 0}, 0),
+            ({"availableCount": 2, "credits": []}, 2),
+        ):
+            with self.subTest(resets=resets):
+                snapshot = normalize_rate_limits({"rateLimitResetCredits": resets}, 500)
+                self.assertEqual(expected, snapshot.reset_credit_count)
+
     def test_five_hour_selection_uses_duration_not_primary_position(self):
         payload = {
             "rateLimits": {

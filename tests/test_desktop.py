@@ -36,6 +36,8 @@ from sentinel.provider_runtime import CHAIN_RESULT_OUTCOMES, ProviderOperationRe
 from sentinel.host import is_windows, platform_label
 from sentinel.product import PRODUCT
 from sentinel.providers import CompatibilityResult
+from sentinel.quota import QuotaSnapshot, QuotaWindow
+from sentinel.transport import TransportTimeoutError
 from sentinel.ui_components import (
     CHAIN_OUTCOME_COPY,
     _automatic_action_copy,
@@ -60,6 +62,7 @@ class FakeProvider:
         self.probe_calls = 0
         self.action_calls = 0
         self.sync_calls = 0
+        self.snapshot_reads = []
 
     def detect(self):
         return self.state
@@ -69,6 +72,14 @@ class FakeProvider:
 
     def run_action(self, mode, *, current_state=None):
         self.action_calls += 1
+
+    def read_usage_snapshot(self, runtime_identity):
+        self.snapshot_reads.append(runtime_identity)
+        return QuotaSnapshot(
+            500, (QuotaWindow("codex", "primary", 22, 300, 18_000, None),
+                  QuotaWindow("codex", "secondary", 15, 10080, 900_000, None)),
+            reset_credit_count=2,
+        )
 
     def sync_usage(self, *, current_state=None):
         self.sync_calls += 1
@@ -356,12 +367,80 @@ class DesktopTests(unittest.TestCase):
             [button.text() for button in window.nav_buttons],
         )
         self.assertIn(
-            "If Codex reports a 5-hour window", window.dashboard_intro.text()
+            "Check your latest allowance", window.dashboard_intro.text()
         )
         self.assertIn(
             "does not add quota or bypass limits",
             window.dashboard_clarifier.text(),
         )
+
+    def test_usage_snapshot_from_dashboard_shows_usage_without_changing_automation(self):
+        state = ProviderViewState.waiting("codex", "Codex", installed=True, runtime_identity="runtime:1")
+        window, provider = self.make_window(state)
+        window.thread_pool = FakeThreadPool()
+        before = window.controller.store.path.read_bytes()
+        window.usage_snapshot_button.click()
+        dialog = window.usage_snapshot
+        self.addCleanup(dialog.close)
+        self.assertTrue(dialog.isVisible())
+        self.assertFalse(dialog.refresh_timer.isActive())
+        self.assertEqual("Reading Codex usage…", dialog.read_status.text())
+        self.assertFalse(window.provider_cards["codex"].sync_button.isEnabled())
+        window.show_usage_snapshot()
+        self.assertEqual(1, len(window.thread_pool.workers))
+        window.thread_pool.run_next()
+        window.refresh_clock(now=600)
+        self.assertIn("78% remaining", dialog.five_hour.text())
+        self.assertIn("85% remaining", dialog.weekly.text())
+        self.assertEqual("2", dialog.reset_credits.text())
+        self.assertTrue(dialog.last_checked.text().startswith("Last checked:"))
+        self.assertEqual(["runtime:1"], provider.snapshot_reads)
+        self.assertEqual((0, 0, 0), (provider.action_calls, provider.sync_calls, provider.probe_calls))
+        self.assertEqual(before, window.controller.store.path.read_bytes())
+        self.assertEqual(state, window.controller.states["codex"])
+
+    def test_usage_snapshot_tray_entry_and_open_only_auto_refresh(self):
+        state = ProviderViewState.waiting("codex", "Codex", installed=True, runtime_identity="runtime:1")
+        window, provider = self.make_window(state)
+        window.thread_pool = FakeThreadPool()
+        shell = DesktopShell(window)
+        shell.usage_snapshot_action.trigger()
+        dialog = window.usage_snapshot
+        self.addCleanup(dialog.close)
+        window.thread_pool.run_next()
+        dialog.auto_refresh.setChecked(True)
+        self.assertTrue(dialog.refresh_timer.isActive())
+        self.assertEqual(300_000, dialog.refresh_timer.interval())
+        dialog.refresh_timer.timeout.emit()
+        window.thread_pool.run_next()
+        dialog.close()
+        self.assertFalse(dialog.refresh_timer.isActive())
+        dialog.refresh_timer.timeout.emit()
+        self.assertEqual(["runtime:1", "runtime:1"], provider.snapshot_reads)
+        self.assertEqual([], window.thread_pool.workers)
+
+    def test_usage_snapshot_marks_expiry_and_keeps_last_read_after_failure(self):
+        state = ProviderViewState.waiting("codex", "Codex", installed=True, runtime_identity="runtime:1")
+        window, provider = self.make_window(state)
+        window.thread_pool = FakeThreadPool()
+        window.show_usage_snapshot()
+        dialog = window.usage_snapshot
+        self.addCleanup(dialog.close)
+        window.thread_pool.run_next()
+        window.refresh_clock(now=18_000)
+        self.assertIn("Reset time passed", dialog.five_hour.text())
+        self.assertIn("78% remaining", dialog.five_hour.text())
+        stored = dialog.last_checked.text()
+        with patch.object(provider, "read_usage_snapshot", side_effect=TransportTimeoutError()):
+            dialog.refresh_button.click()
+            window.thread_pool.run_next()
+        self.assertEqual("Couldn’t refresh usage.", dialog.read_status.text())
+        self.assertEqual(stored, dialog.last_checked.text())
+        other = ProviderViewState.waiting("codex", "Codex", installed=True, runtime_identity="runtime:2")
+        window.controller.update_provider_state(other)
+        window.refresh_clock(now=18_001)
+        self.assertEqual("Not reported", dialog.reset_credits.text())
+        self.assertEqual("Not checked", dialog.last_checked.text())
 
     def test_local_countdown_refresh_does_not_call_provider(self):
         state = ProviderViewState.waiting(

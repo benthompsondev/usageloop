@@ -23,4 +23,5 @@ class PackagedAcceptanceTests(unittest.TestCase):
             self.assertTrue(report["passed"])
             self.assertEqual({"en", "zh_CN", "es", "pt_BR", "fr", "ja"},
                              {entry["language"] for entry in report["languages"]})
-            self.assertEqual(48, len(list(Path(directory).glob("*/*.png"))))
+            self.assertTrue(all(entry["usage_snapshot"] for entry in report["languages"]))
+            self.assertEqual(54, len(list(Path(directory).glob("*/*.png"))))

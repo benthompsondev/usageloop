@@ -1,6 +1,22 @@
 """Generated translations; native review is pending. English source keys are stable."""
 
 MESSAGES = {
+    "Usage snapshot": "使用量スナップショット",
+    "Codex usage and schedule": "Codex の使用量とスケジュール",
+    "Check your latest allowance or set a routine for your next five-hour window.": "最新の利用枠を確認したり、次の5時間枠を予約したりできます。",
+    "One read from Codex. No model request is sent.": "Codex から1回取得します。モデルへのリクエストは送信しません。",
+    "Banked resets": "貯めたリセット",
+    "Reported reset times can change. A snapshot does not confirm a window start.": "表示されるリセット時刻は変わることがあります。この表示は枠の開始を確認するものではありません。",
+    "Refresh every 5 minutes while open": "開いている間は5分ごとに更新",
+    "Refresh usage": "使用量を更新",
+    "Reading Codex usage…": "Codex の使用量を取得中…",
+    "Not reported": "報告なし",
+    "Not checked": "未確認",
+    "Last checked: {0}": "前回の取得：{0}",
+    "Reset time passed. Refresh for current usage.": "リセット時刻を過ぎました。最新の使用量に更新してください。",
+    "Reset: {0}": "リセット：{0}",
+    "Codex changed. Refresh usage to check again.": "Codex が変更されました。使用量を更新して確認してください。",
+    "Couldn’t refresh usage.": "使用量を更新できませんでした。",
     "remaining": "残り",
     "5-hour window  {0:g}% remaining · {1:g}% used": "5時間枠  残り {0:g}% · 使用済み {1:g}%",
     "{0:g}% remaining": "残り {0:g}%",

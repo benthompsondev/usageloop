@@ -1,4 +1,4 @@
-# UsageLoop: Codex 5-hour window scheduler
+# UsageLoop: Codex usage monitor and window scheduler
 
 I built UsageLoop so I could choose when my next Codex window starts. It's a
 free Windows and Linux app that shows your last-checked 5-hour and weekly
@@ -101,6 +101,20 @@ The green bars show **remaining allowance** from the last usage check. Used
 percentages stay visible beside them. The countdown runs locally; quota readings
 update on a usage check. After a saved reset passes, choose **Sync usage** for a
 current reading. An unknown reading is shown as unchecked, never as full quota.
+
+### Usage snapshot (development preview)
+
+In the current source build, open **Usage snapshot** from the Dashboard or tray.
+It makes one read for five-hour and weekly allowance, reported reset times, and
+the number of banked resets if Codex reports it. You can refresh by hand or every
+five minutes while the view is open. The app shows when it last checked and marks
+a reset time that's already passed.
+
+This view sends no model request and does not change your schedule. Use
+**Sync usage** when you want UsageLoop to verify the reset clock. The downloads
+above still install v1.4.1, which does not include this view yet.
+
+![The development Usage Snapshot panel on Windows showing remaining allowance, banked resets, and the latest check, with sample data](docs/screenshots/usage-snapshot-preview.png)
 
 ## Interface language
 

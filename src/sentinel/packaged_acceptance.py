@@ -20,6 +20,7 @@ from .app_state import AppSettings, AppStateStore, ProviderViewState
 from .desktop import MainWindow
 from .history import SafeHistory
 from .product import PRODUCT
+from .quota import QuotaSnapshot, QuotaWindow
 from .updates import HostArtifact, ReleaseAsset, ReleaseInfo, UpdateCheckResult
 
 
@@ -47,6 +48,12 @@ class SyntheticProvider:
 
     def detect(self):
         return self.state
+
+    def read_usage_snapshot(self, _runtime_identity: str) -> QuotaSnapshot:
+        return QuotaSnapshot(time.time(), (
+            QuotaWindow("codex", "primary", 18, 300, self.state.reset_at, None),
+            QuotaWindow("codex", "secondary", 34, 10080, self.state.weekly_reset_at, None),
+        ), reset_credit_count=2)
 
     def __getattr__(self, name):
         raise RuntimeError(f"Acceptance must not perform provider operation: {name}")
@@ -134,6 +141,20 @@ def run_ui_acceptance(app: QApplication, output: Path) -> int:
                                 require(window.update_panel.isVisible(), "Updates missing from About")
                                 require(window.update_panel.action_button.isVisible(), "Update action missing")
                             require(window.grab().save(str(target / f"{name}-{width}x{height}.png")), "Capture failed")
+                    window.nav_buttons[0].click()
+                    window.usage_snapshot_button.click()
+                    require(window.thread_pool.waitForDone(5_000), "Snapshot read did not finish")
+                    app.processEvents()
+                    snapshot = window.usage_snapshot
+                    require(snapshot is not None and snapshot.isVisible(), "Usage snapshot did not open")
+                    require(snapshot.reset_credits.text() == "2", "Banked resets missing from snapshot")
+                    require(i18n.tr("{0:g}% remaining").format(82) in snapshot.five_hour.text(),
+                            "Five-hour allowance missing from snapshot")
+                    require(not snapshot.refresh_timer.isActive(), "Snapshot refresh was not opt-in")
+                    require(asdict(store.load()) == before, "Snapshot changed usage or automation settings")
+                    require(snapshot.grab().save(str(target / "usage-snapshot.png")), "Snapshot capture failed")
+                    snapshot.close()
+                    window.nav_buttons[2].click()
                     require(updater.checks == 0, "Updater checked without a click")
                     window.update_panel.action_button.click()
                     deadline = time.monotonic() + 5
@@ -171,7 +192,7 @@ def run_ui_acceptance(app: QApplication, output: Path) -> int:
                         require(bool(glyphs) and all(glyphs), "Japanese glyphs missing")
                     report["languages"].append({"language": language, "pages": 3,
                         "sizes": [[720, 560], [1366, 768]], "manual_update": True,
-                        "language_saved_without_settings_changes": True,
+                        "language_saved_without_settings_changes": True, "usage_snapshot": True,
                         "japanese_glyphs": len(glyphs) if glyphs else None})
                     window.force_close = True
                     window.close()

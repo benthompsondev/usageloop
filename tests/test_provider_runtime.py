@@ -82,6 +82,38 @@ class FakeSession:
 
 
 class CodexOperationRunnerTests(unittest.TestCase):
+    def test_usage_snapshot_reads_once_without_model_work_or_scheduler_history(self):
+        with tempfile.TemporaryDirectory() as directory:
+            history = SafeHistory(Path(directory) / "history.jsonl")
+            limits = payload(18_000, used=22)
+            limits["rateLimitResetCredits"] = {"availableCount": 2, "credits": [{"id": "private"}]}
+            client = FakeClient([limits])
+            session = FakeSession(client)
+            runner = CodexOperationRunner(history, session_factory=lambda: session, clock=lambda: 500)
+
+            snapshot = runner.read_usage_snapshot("runtime:1")
+
+            self.assertEqual(500, snapshot.observed_at)
+            self.assertEqual(22, snapshot.windows[0].used_percent)
+            self.assertEqual(2, snapshot.reset_credit_count)
+            self.assertEqual((1, 0, 0, 0), (client.read_calls, client.model_calls,
+                                          client.thread_calls, client.turn_calls))
+            self.assertTrue(session.closed)
+            self.assertFalse(history.path.exists())
+            self.assertNotIn("private", repr(snapshot))
+
+    def test_usage_snapshot_closes_session_on_failed_read(self):
+        with tempfile.TemporaryDirectory() as directory:
+            history = SafeHistory(Path(directory) / "history.jsonl")
+            client = FakeClient([])
+            session = FakeSession(client)
+            runner = CodexOperationRunner(history, session_factory=lambda: session)
+            with patch.object(client, "read_rate_limits", side_effect=TransportTimeoutError()):
+                with self.assertRaises(TransportTimeoutError):
+                    runner.read_usage_snapshot("runtime:1")
+            self.assertTrue(session.closed)
+            self.assertFalse(history.path.exists())
+
     def test_connect_or_quota_timeout_is_definitely_before_send(self):
         for stage in ("connect", "quota_read"):
             with self.subTest(stage=stage), tempfile.TemporaryDirectory() as directory:

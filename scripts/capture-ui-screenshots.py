@@ -20,6 +20,7 @@ from sentinel.history import SafeHistory
 from sentinel.i18n import configure_language, tr
 from sentinel.product import PRODUCT
 from sentinel.providers import CompatibilityResult
+from sentinel.quota import normalize_rate_limits
 from sentinel.updates import ReleaseAsset, ReleaseInfo, UpdateCheckResult
 
 
@@ -31,6 +32,25 @@ class PreviewProvider:
 
     def detect(self) -> ProviderViewState:
         return self.state
+
+    def read_usage_snapshot(self, _runtime_identity):
+        state = self.state
+        return normalize_rate_limits({
+            "rateLimits": {
+                "limitId": "codex",
+                "primary": {
+                    "usedPercent": state.used_percent,
+                    "windowDurationMins": 300,
+                    "resetsAt": state.reset_at,
+                },
+                "secondary": {
+                    "usedPercent": state.weekly_used_percent,
+                    "windowDurationMins": 10080,
+                    "resetsAt": state.weekly_reset_at,
+                },
+            },
+            "rateLimitResetCredits": {"availableCount": 2},
+        }, state.usage_checked_at)
 
     def probe(self) -> CompatibilityResult:
         return CompatibilityResult(True, "Waiting", "Compatibility confirmed.", self.state.runtime_identity)
@@ -76,6 +96,7 @@ def main() -> int:
     parser.add_argument("--interactive", action="store_true", help="Keep the synthetic app open; no provider traffic.")
     parser.add_argument("--updates-only", action="store_true", help="Capture About updates at multiple sizes and the revised Settings page.")
     parser.add_argument("--guarded-clock", action="store_true", help="Preview a running clock alongside an unconfirmed earlier start.")
+    parser.add_argument("--usage-snapshot", action="store_true", help="Capture the Dashboard and its read-only usage dialog.")
     parser.add_argument("--language-review", action="store_true", help="Capture translated pages, update states and confirmation dialogs.")
     parser.add_argument(
         "--platform",
@@ -210,6 +231,21 @@ def main() -> int:
             window.show_recent_starts()
             save(window.recent_starts_dialog, args.output / "recent-starts.png", app)
             window.recent_starts_dialog.close()
+            window.close()
+            return 0
+        if args.usage_snapshot:
+            window.resize(1366, 900)
+            save(window, args.output / "dashboard.png", app)
+            window.usage_snapshot_button.click()
+            if not window.thread_pool.waitForDone(5_000):
+                raise RuntimeError("The synthetic usage snapshot did not finish.")
+            app.processEvents()
+            dialog = window.usage_snapshot
+            if dialog is None or dialog.snapshot is None:
+                raise RuntimeError("The synthetic usage snapshot was not shown.")
+            dialog.present(now=now)
+            save(dialog, args.output / "usage-snapshot.png", app)
+            dialog.close()
             window.close()
             return 0
         if args.guarded_clock:

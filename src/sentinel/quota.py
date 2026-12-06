@@ -33,6 +33,7 @@ class QuotaSnapshot:
     valid_weekly_only: bool = False
     ordinary_usage_allowed: bool | None = None
     spend_control_reached: bool | None = None
+    reset_credit_count: int | None = None
 
 
 @dataclass(frozen=True)
@@ -64,6 +65,8 @@ def normalize_rate_limits(payload: dict[str, Any], observed_at: float) -> QuotaS
     spend_reached = (True if any(flag is True for flag in spend_flags)
                      else False if any(flag is False for flag in spend_flags) else None)
     ordinary_allowed = payload.get("ordinaryUsageAllowed")
+    resets = payload.get("rateLimitResetCredits")
+    reset_count = resets.get("availableCount") if isinstance(resets, dict) else None
 
     windows: list[QuotaWindow] = []
     for map_key, bucket in buckets:
@@ -90,6 +93,7 @@ def normalize_rate_limits(payload: dict[str, Any], observed_at: float) -> QuotaS
         observed_at, tuple(windows), valid, weekly_only,
         ordinary_usage_allowed=ordinary_allowed if isinstance(ordinary_allowed, bool) else None,
         spend_control_reached=spend_reached,
+        reset_credit_count=reset_count if _is_int(reset_count) and reset_count >= 0 else None,
     )
 
 

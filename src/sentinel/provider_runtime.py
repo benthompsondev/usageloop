@@ -172,6 +172,15 @@ class CodexOperationRunner:
             if session is not None:
                 session.close()
 
+    def read_usage_snapshot(self, runtime_identity: str) -> QuotaSnapshot:
+        """One read for display only. Keep it out of scheduling evidence and history."""
+        session = self._connect(runtime_identity)
+        try:
+            limits = session.client.read_rate_limits()
+            return normalize_rate_limits(limits, self._clock())
+        finally:
+            session.close()
+
     def sync(self, runtime_identity: str) -> ProviderOperationResult:
         """Refresh quota evidence without discovering models or starting a turn."""
         session = self._connect(runtime_identity)

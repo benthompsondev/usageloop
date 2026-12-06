@@ -80,6 +80,7 @@ from .ui_components import (
 from .ui_theme import desktop_stylesheet
 from .update_ui import UpdatePanel
 from .updates import GitHubReleaseUpdater
+from .usage_snapshot import UsageSnapshotDialog
 
 
 class WorkerSignals(QObject):
@@ -173,6 +174,7 @@ class MainWindow(QMainWindow):
         self.hide_on_close = False
         self.force_close = False
         self.current_tray_tooltip = PRODUCT.display_name
+        self.usage_snapshot: UsageSnapshotDialog | None = None
         self._last_history_signature = None
 
         self.setWindowTitle(PRODUCT.display_name)
@@ -444,9 +446,8 @@ class MainWindow(QMainWindow):
 
     def _build_dashboard(self) -> QWidget:
         page, root, self.dashboard_intro = self._page(
-            tr("Your Codex reset clock"),
-            tr("If Codex reports a 5-hour window, using it starts the next reset clock. With this PC awake, "
-            "UsageLoop can start the next one while you’re away, so it is already counting down when you return."),
+            tr("Codex usage and schedule"),
+            tr("Check your latest allowance or set a routine for your next five-hour window."),
         )
         self.dashboard_clarifier = QLabel(
             tr("UsageLoop does not add quota or bypass limits. It uses one minimal request to start "
@@ -455,6 +456,10 @@ class MainWindow(QMainWindow):
         self.dashboard_clarifier.setProperty("muted", True)
         self.dashboard_clarifier.setWordWrap(True)
         root.addWidget(self.dashboard_clarifier)
+        self.usage_snapshot_button = QPushButton(tr("Usage snapshot"))
+        self.usage_snapshot_button.setObjectName("secondaryButton")
+        self.usage_snapshot_button.clicked.connect(self.show_usage_snapshot)
+        root.addWidget(self.usage_snapshot_button, 0, Qt.AlignmentFlag.AlignLeft)
         overall = QFrame()
         overall.setObjectName("overallStatusCard")
         overall_layout = QHBoxLayout(overall)
@@ -1113,7 +1118,7 @@ class MainWindow(QMainWindow):
                 card.action_button.setVisible(self._can_start_loop(provider_id, now=current))
                 card.action_button.setEnabled(not self._detecting)
                 card.sync_button.setEnabled(
-                    not self._detecting and self.active_operations.get(provider_id) != "sync"
+                    not self._detecting and provider_id not in self.active_operations
                 )
         codex = self.controller.states.get("codex")
         if codex is not None:
@@ -1187,6 +1192,11 @@ class MainWindow(QMainWindow):
             self._refresh_last_automatic_start(now=current)
             self.schedule_card.fit_wrapped_text()
         self._update_diagnostics(now=current)
+        if self.usage_snapshot is not None and self.usage_snapshot.isVisible():
+            identity = codex.runtime_identity if codex is not None and codex.installed else None
+            if self.usage_snapshot.snapshot is not None and self.usage_snapshot.runtime_identity != identity:
+                self.usage_snapshot.set_snapshot(None, None)
+            self.usage_snapshot.present(now=current)
         tooltip = operational_presentation(
             self.controller.settings, codex, now=current,
             checking=self.active_operations.get("codex") == "probe",
@@ -1196,6 +1206,42 @@ class MainWindow(QMainWindow):
             self.current_tray_tooltip = tooltip
             self.tray_tooltip_changed.emit(tooltip)
         self.presentation_changed.emit()
+
+    def show_usage_snapshot(self) -> None:
+        if self.usage_snapshot is None:
+            self.usage_snapshot = UsageSnapshotDialog(self)
+            self.usage_snapshot.read_requested.connect(self._read_usage_snapshot)
+        was_visible = self.usage_snapshot.isVisible()
+        self.usage_snapshot.show()
+        self.usage_snapshot.raise_()
+        self.usage_snapshot.activateWindow()
+        if not was_visible:
+            self._read_usage_snapshot()
+
+    def _read_usage_snapshot(self) -> None:
+        dialog = self.usage_snapshot
+        if dialog is None or not dialog.isVisible() or self.active_operations.get("codex") == "snapshot":
+            return
+        state = self.controller.states.get("codex")
+        provider = self.providers.get("codex")
+        if state is None or not state.installed or state.runtime_identity is None or provider is None:
+            dialog.set_snapshot(None, None)
+            dialog.set_status(tr("Codex not available"))
+            return
+        identity = state.runtime_identity
+        if dialog.snapshot is not None and dialog.runtime_identity != identity:
+            dialog.set_snapshot(None, None)
+        if self._detecting or self.active_operations:
+            dialog.set_status(tr("Wait for the current operation to finish."))
+            return
+
+        self.active_operations["codex"] = "snapshot"
+        dialog.set_reading(True)
+        worker = OperationWorker("codex", lambda: (identity, provider.read_usage_snapshot(identity)))
+        worker.signals.completed.connect(self._operation_completed)
+        worker.signals.failed.connect(self._operation_failed)
+        self.thread_pool.start(worker)
+        self.refresh_clock()
 
     def show_recent_starts(self) -> None:
         if not hasattr(self, "recent_starts_dialog"):
@@ -1400,7 +1446,15 @@ class MainWindow(QMainWindow):
 
     def _operation_completed(self, provider_id: str, result: object) -> None:
         action = self.active_operations.pop(provider_id, None)
-        if isinstance(result, _CheckedCompatibility):
+        if action == "snapshot":
+            identity, snapshot = result
+            current = self.controller.states.get(provider_id)
+            if current is not None and current.installed and current.runtime_identity == identity:
+                self.usage_snapshot.set_snapshot(snapshot, identity)
+            else:
+                self.usage_snapshot.set_snapshot(None, None)
+                self.usage_snapshot.set_status(tr("Codex changed. Refresh usage to check again."))
+        elif isinstance(result, _CheckedCompatibility):
             context = self._probe_context.pop(provider_id, None)
             if action != "probe" or context is None:
                 self.refresh_clock()
@@ -1463,6 +1517,10 @@ class MainWindow(QMainWindow):
 
     def _operation_failed(self, provider_id: str, category: str) -> None:
         action = self.active_operations.pop(provider_id, None)
+        if action == "snapshot":
+            self.usage_snapshot.set_status(tr("Couldn’t refresh usage."))
+            self.refresh_clock()
+            return
         if action == "probe":
             self._restore_pending_probe(provider_id)
             self.refresh_clock()
@@ -1798,6 +1856,8 @@ class DesktopShell:
         menu.addSeparator()
         open_action = menu.addAction(tr('Open {0}').format(PRODUCT.display_name))
         open_action.triggered.connect(self.restore_window)
+        self.usage_snapshot_action = menu.addAction(tr("Usage snapshot"))
+        self.usage_snapshot_action.triggered.connect(window.show_usage_snapshot)
         self.history_action = menu.addAction(tr("Recent starts"))
         self.history_action.triggered.connect(window.show_recent_starts)
         menu.addSeparator()

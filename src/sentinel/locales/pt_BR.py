@@ -1,6 +1,22 @@
 """Generated translations; native review is pending. English source keys are stable."""
 
 MESSAGES = {
+    "Usage snapshot": "Resumo de uso",
+    "Codex usage and schedule": "Uso e programação do Codex",
+    "Check your latest allowance or set a routine for your next five-hour window.": "Confira sua cota mais recente ou programe a próxima janela de cinco horas.",
+    "One read from Codex. No model request is sent.": "Uma consulta ao Codex. Nenhuma solicitação é enviada ao modelo.",
+    "Banked resets": "Redefinições acumuladas",
+    "Reported reset times can change. A snapshot does not confirm a window start.": "Os horários de redefinição podem mudar. O resumo não confirma o início de uma janela.",
+    "Refresh every 5 minutes while open": "Atualizar a cada 5 minutos enquanto estiver aberto",
+    "Refresh usage": "Atualizar uso",
+    "Reading Codex usage…": "Consultando o uso do Codex…",
+    "Not reported": "Sem dados",
+    "Not checked": "Ainda não consultado",
+    "Last checked: {0}": "Última consulta: {0}",
+    "Reset time passed. Refresh for current usage.": "O horário de redefinição passou. Atualize para consultar o uso atual.",
+    "Reset: {0}": "Redefinição: {0}",
+    "Codex changed. Refresh usage to check again.": "O Codex mudou. Atualize o uso para consultar novamente.",
+    "Couldn’t refresh usage.": "Não foi possível atualizar o uso.",
     "remaining": "restante",
     "5-hour window  {0:g}% remaining · {1:g}% used": "Janela de 5 horas  {0:g}% restante · {1:g}% usado",
     "{0:g}% remaining": "{0:g}% restante",
