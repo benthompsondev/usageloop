@@ -19,14 +19,17 @@ jobs:
           if (-not $appInstaller -or [version]$appInstaller.Version -lt [version]'1.28') {
             Install-PackageProvider -Name NuGet -Force | Out-Null
             Install-Module Microsoft.WinGet.Client -Repository PSGallery -Force -Scope CurrentUser
-            Repair-WinGetPackageManager -AllUsers
+            Repair-WinGetPackageManager -AllUsers -Version '1.29.380'
             $appInstaller = Get-AppxPackage -Name Microsoft.DesktopAppInstaller
           }
           if (-not $appInstaller) { throw 'App Installer is unavailable on the runner.' }
           $winget = Join-Path $appInstaller.InstallLocation 'winget.exe'
-          "WINGET_TEST_EXE=$winget" >> $env:GITHUB_ENV
-          & $winget --version
-          if ($LASTEXITCODE) { throw 'Cannot start WinGet.' }
+          "WINGET_TEST_EXE=$winget" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
+          $version = & $winget --version
+          if ($LASTEXITCODE -or $version -notmatch '^v1\.(28|29|[3-9][0-9])\.') {
+            throw "WinGet client does not support the current manifest schema: $version"
+          }
+          $version
           & $winget settings --enable LocalManifestFiles
           if ($LASTEXITCODE) { throw 'Cannot enable test manifests on the disposable runner.' }
       - name: Verify fresh installation and in-place upgrade from v1.5.1
