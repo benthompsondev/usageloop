@@ -15,21 +15,29 @@ jobs:
         run: |
           $ErrorActionPreference = 'Stop'
           $ProgressPreference = 'SilentlyContinue'
-          $release = 'https://github.com/microsoft/winget-cli/releases/download/v1.29.380'
-          $bundle = Join-Path $env:RUNNER_TEMP 'AppInstaller.msixbundle'
-          $archive = Join-Path $env:RUNNER_TEMP 'AppInstallerDependencies.zip'
-          Invoke-WebRequest -UseBasicParsing "$release/Microsoft.DesktopAppInstaller_8wekyb3d8bbwe.msixbundle" -OutFile $bundle
-          Invoke-WebRequest -UseBasicParsing "$release/DesktopAppInstaller_Dependencies.zip" -OutFile $archive
-          if ((Get-FileHash -LiteralPath $bundle).Hash -ne '65DEA9C01CE08EE7B763366B27C0E651F97DB857C11CA9B9C301826C10092F2E' -or
-              (Get-FileHash -LiteralPath $archive).Hash -ne 'BA875AFE9D190F61218985AC0292A99D1DB710BF93E13C68944CA9D89F0D82D1') {
-            throw 'The Microsoft App Installer download did not match the published hashes.'
+          $appInstaller = Get-AppxPackage -Name Microsoft.DesktopAppInstaller
+          $version = $null
+          if ($appInstaller) {
+            $installedWinget = Join-Path $appInstaller.InstallLocation 'winget.exe'
+            if (Test-Path -LiteralPath $installedWinget) { $version = & $installedWinget --version }
           }
-          $expanded = Join-Path $env:RUNNER_TEMP 'AppInstallerDependencies'
-          Expand-Archive -LiteralPath $archive -DestinationPath $expanded
-          $dependencies = @(Get-ChildItem -LiteralPath $expanded -Recurse -File |
-            Where-Object { $_.FullName -match '[/\\](arm64|neutral)[/\\]' -and $_.Extension -in '.appx', '.msix' })
-          if (-not $dependencies) { throw 'Microsoft App Installer ARM64 dependencies are missing.' }
-          Add-AppxPackage -Path $bundle -DependencyPath $dependencies.FullName
+          if ($version -notmatch '^v1\.(28|29|[3-9][0-9])\.') {
+            $release = 'https://github.com/microsoft/winget-cli/releases/download/v1.29.380'
+            $bundle = Join-Path $env:RUNNER_TEMP 'AppInstaller.msixbundle'
+            $archive = Join-Path $env:RUNNER_TEMP 'AppInstallerDependencies.zip'
+            Invoke-WebRequest -UseBasicParsing "$release/Microsoft.DesktopAppInstaller_8wekyb3d8bbwe.msixbundle" -OutFile $bundle
+            Invoke-WebRequest -UseBasicParsing "$release/DesktopAppInstaller_Dependencies.zip" -OutFile $archive
+            if ((Get-FileHash -LiteralPath $bundle).Hash -ne '65DEA9C01CE08EE7B763366B27C0E651F97DB857C11CA9B9C301826C10092F2E' -or
+                (Get-FileHash -LiteralPath $archive).Hash -ne 'BA875AFE9D190F61218985AC0292A99D1DB710BF93E13C68944CA9D89F0D82D1') {
+              throw 'The Microsoft App Installer download did not match the published hashes.'
+            }
+            $expanded = Join-Path $env:RUNNER_TEMP 'AppInstallerDependencies'
+            Expand-Archive -LiteralPath $archive -DestinationPath $expanded
+            $dependencies = @(Get-ChildItem -LiteralPath $expanded -Recurse -File |
+              Where-Object { $_.FullName -match '[/\\](arm64|neutral)[/\\]' -and $_.Extension -in '.appx', '.msix' })
+            if (-not $dependencies) { throw 'Microsoft App Installer ARM64 dependencies are missing.' }
+            Add-AppxPackage -Path $bundle -DependencyPath $dependencies.FullName -ForceApplicationShutdown
+          }
           $appInstaller = Get-AppxPackage -Name Microsoft.DesktopAppInstaller
           if (-not $appInstaller) { throw 'App Installer is unavailable on the runner.' }
           $winget = Join-Path $appInstaller.InstallLocation 'winget.exe'
@@ -57,7 +65,7 @@ jobs:
           function Confirm-Version([string]$Version) {
             $installed = Get-ItemProperty -LiteralPath $arp
             if ($installed.DisplayVersion -ne $Version -or $installed.Publisher -ne 'UsageLoop' -or
-                (Get-Item -LiteralPath $exe).VersionInfo.ProductVersion -ne $Version) {
+                (Get-Item -LiteralPath $exe).VersionInfo.ProductVersion.Trim() -ne $Version) {
               throw "Unexpected installer registration for $Version"
             }
           }
