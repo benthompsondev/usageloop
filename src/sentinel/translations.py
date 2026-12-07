@@ -1,7 +1,7 @@
 """Simplified Chinese display catalogue; English source text is the key."""
 
 ZH_CN = {
-    "Compare how much text Codex processed each day. Your allowance is shown separately.": "比较 Codex 每天处理的文本量。额度另行显示。",
+    "Codex reports these token totals. Recent days may arrive late, and earlier totals can change. Your allowance is shown separately.": "这些令牌总数由 Codex 提供。近期数据可能延迟，历史总数也可能调整。用量额度另行显示。",
     "Date (UTC)": "日期（UTC）",
     "Open Codex Settings → Usage & billing → Usage limit resets.": "打开 Codex 设置 → 用量和账单 → 用量限制重置。",
     "Usage pace · {0}": "用量节奏 · {0}",
@@ -143,6 +143,7 @@ ZH_CN = {
     "Not reported": "未报告",
     "Not checked": "尚未检查",
     "Last checked: {0}": "上次检查：{0}",
+    "Last successful check: {0}": "上次成功检查：{0}",
     "Reset time passed. Refresh for current usage.": "重置时间已过，请刷新查看当前用量。",
     "Reset: {0}": "重置：{0}",
     "Codex changed. Refresh usage to check again.": "Codex 已更换。请刷新以重新检查。",

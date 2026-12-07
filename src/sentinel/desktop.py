@@ -1403,6 +1403,8 @@ class MainWindow(QMainWindow):
             return
         self.refresh_clock()
         self.usage_snapshot.set_snapshot(self.monitor_snapshot)
+        if self.active_operations.get("codex") == "activity":
+            self.usage_snapshot.set_reading(True)
         interval = self.controller.settings.monitoring.interval_minutes
         if refresh and (self.monitor_snapshot is None or not self.monitor_snapshot.is_fresh(time.time(), interval)):
             self._start_monitor_read("snapshot")
@@ -1428,6 +1430,8 @@ class MainWindow(QMainWindow):
         if action == "activity":
             self.monitor_identity = identity
             operation = provider.read_token_activity
+            if visible:
+                dialog.start_activity_read()
         else:
             interval = self.controller.settings.monitoring.interval_minutes
             self.monitor_next_read = time.monotonic() + interval * 60
@@ -1465,7 +1469,7 @@ class MainWindow(QMainWindow):
         self.monitor_identity = identity
         if action == "activity":
             if dialog is not None:
-                dialog.set_activity(data)
+                dialog.finish_activity_read(data)
             return
         self.monitor_snapshot = data
         self.monitor_read_failed = False
@@ -1851,8 +1855,7 @@ class MainWindow(QMainWindow):
                 self.monitor_read_failed = True
             if self.usage_snapshot is not None:
                 if action == "activity":
-                    self.usage_snapshot.set_activity(None)
-                    self.usage_snapshot.set_status(tr("Couldn’t load Codex activity."))
+                    self.usage_snapshot.finish_activity_read(None)
                 else:
                     self.usage_snapshot.set_status(tr("Couldn’t refresh usage."), troubleshoot=True)
             self.refresh_clock()

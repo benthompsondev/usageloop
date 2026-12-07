@@ -148,6 +148,21 @@ class MonitoringTests(unittest.TestCase):
         self.assertNotIn("ignored", repr(activity))
         self.assertIsNone(normalize_activity({"dailyUsageBuckets": None}, now).days)
 
+    def test_activity_window_rolls_at_utc_midnight_without_inventing_zeroes(self):
+        midnight = datetime(2026, 12, 7, tzinfo=timezone.utc).timestamp()
+        data = {"dailyUsageBuckets": [
+            {"startDate": "2026-11-23", "tokens": 5},
+            {"startDate": "2026-12-05", "tokens": 0},
+            {"startDate": "2026-12-06", "tokens": 42},
+        ]}
+        before = normalize_activity(data, midnight - 1).days
+        after = normalize_activity(data, midnight).days
+        self.assertEqual("2026-11-23", before[0][0].isoformat())
+        self.assertEqual("2026-11-24", after[0][0].isoformat())
+        self.assertEqual([None, 0, 42], [value for _, value in before[-3:]])
+        self.assertEqual([None, 0, 42, None], [value for _, value in after[-4:]])
+        self.assertEqual("2026-12-07", after[-1][0].isoformat())
+
     def test_monitor_preferences_upgrade_and_validate_without_affecting_scheduling(self):
         with tempfile.TemporaryDirectory() as root:
             path = Path(root) / "state.json"

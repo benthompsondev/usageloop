@@ -53,6 +53,28 @@ def messages():
 
 
 class AppServerProtocolTests(unittest.TestCase):
+    def test_each_activity_read_returns_the_latest_server_response(self):
+        original = {"summary": {"lifetimeTokens": 90}, "dailyUsageBuckets": [
+            {"startDate": "2026-12-05", "tokens": 40}
+        ]}
+        updated = {"summary": {"lifetimeTokens": 85}, "dailyUsageBuckets": [
+            {"startDate": "2026-12-05", "tokens": 10},
+            {"startDate": "2026-12-06", "tokens": 25},
+        ]}
+        transport = MemoryTransport([
+            messages()["initialize_result"],
+            {"id": 2, "result": original},
+            {"id": 3, "result": updated},
+        ])
+        client = AppServerClient(transport, client_version="test")
+        client.initialize()
+        self.assertEqual(original, client.read_token_activity())
+        self.assertEqual(updated, client.read_token_activity())
+        self.assertEqual([
+            {"id": 2, "method": "account/usage/read", "params": None},
+            {"id": 3, "method": "account/usage/read", "params": None},
+        ], transport.sent[2:])
+
     def test_model_list_reads_all_pages_without_starting_a_turn(self):
         transport = MemoryTransport([
             messages()["initialize_result"],
