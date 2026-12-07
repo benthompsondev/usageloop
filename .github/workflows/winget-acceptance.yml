@@ -6,7 +6,7 @@ permissions:
   contents: read
 jobs:
   windows:
-    runs-on: windows-2025
+    runs-on: windows-11-arm
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
@@ -27,8 +27,8 @@ jobs:
           $expanded = Join-Path $env:RUNNER_TEMP 'AppInstallerDependencies'
           Expand-Archive -LiteralPath $archive -DestinationPath $expanded
           $dependencies = @(Get-ChildItem -LiteralPath $expanded -Recurse -File |
-            Where-Object { $_.FullName -match '[/\\](x64|neutral)[/\\]' -and $_.Extension -in '.appx', '.msix' })
-          if (-not $dependencies) { throw 'Microsoft App Installer x64 dependencies are missing.' }
+            Where-Object { $_.FullName -match '[/\\](arm64|neutral)[/\\]' -and $_.Extension -in '.appx', '.msix' })
+          if (-not $dependencies) { throw 'Microsoft App Installer ARM64 dependencies are missing.' }
           Add-AppxPackage -Path $bundle -DependencyPath $dependencies.FullName
           $appInstaller = Get-AppxPackage -Name Microsoft.DesktopAppInstaller
           if (-not $appInstaller) { throw 'App Installer is unavailable on the runner.' }
