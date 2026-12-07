@@ -209,6 +209,9 @@ def run_ui_acceptance(app: QApplication, output: Path) -> int:
                             "Reset details did not open the expiry rows")
                     require(controller.settings.monitoring.interval_minutes == 0, "Background refresh was not opt-in")
                     require(asdict(store.load()) == before, "Snapshot changed usage or automation settings")
+                    app.processEvents()
+                    require(all(expiry.isVisible() for _, expiry, _, _ in snapshot.reset_rows),
+                            "Banked reset expiry rows did not become visible")
                     require(snapshot.grab().save(str(target / "banked-resets.png")), "Banked resets capture failed")
                     snapshot.tabs.setCurrentIndex(snapshot.ALLOWANCE_TAB)
                     app.processEvents()
