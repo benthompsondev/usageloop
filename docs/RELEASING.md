@@ -32,6 +32,9 @@ configuration is never changed.
 
 ## Linux
 
+CI builds on Ubuntu 24.04 so the bundled system libraries keep working there.
+Build releases on that same baseline rather than using a newer host.
+
 Version **1.3.4** is the first shared Windows and Linux x86_64 release. The
 natural Linux rollover was confirmed on September 5, 2026; see
 [the acceptance record](1.3.4-validation.md).
@@ -73,7 +76,7 @@ Then, on a machine with Codex installed and signed in:
 
 1. Extract the archive and run `./UsageLoop/UsageLoop` directly.
 2. Confirm the Dashboard detects Codex and shows a real reset clock after
-   pressing **Sync usage**. Sync is read-only and spends no quota.
+   pressing **Refresh usage**. Refresh is read-only and spends no quota.
 3. Run `./install.sh`, launch from the application menu, then
    `./install.sh --uninstall` and confirm the launcher is gone and the state
    directory is untouched.

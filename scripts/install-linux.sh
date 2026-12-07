@@ -122,7 +122,7 @@ cat > "$launcher" <<DESKTOP
 [Desktop Entry]
 Type=Application
 Name=UsageLoop
-Comment=Keep your Codex reset clock running.
+Comment=Check your Codex allowance and reset times.
 Exec="$prefix/UsageLoop"
 Icon=usageloop
 Terminal=false

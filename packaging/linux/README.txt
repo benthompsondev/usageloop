@@ -1,10 +1,12 @@
 UsageLoop - Linux
 
-Plan when your Codex day starts.
+Check your Codex allowance and see when it resets. Schedule your next
+five-hour window if you want.
 
 Requirements
 ------------
-- An x86_64 Linux desktop with a graphical session (X11 or Wayland).
+- A recent x86_64 Linux desktop with X11 or Wayland, such as Ubuntu 24.04.
+  The bundled Python needs a newer glibc than Debian 12 provides.
 - Codex already installed and signed in: either the ChatGPT desktop app in
   Codex mode or the Codex CLI. UsageLoop finds both on its own, and does not
   need `codex` on PATH.
@@ -54,7 +56,7 @@ that reaches, point at it directly:
 
 Updates
 -------
-Settings > Check for updates. UsageLoop only contacts GitHub when you press
+About > Check for updates. UsageLoop only contacts GitHub when you press
 that button, and update traffic never touches Codex or your subscription quota.
 
 It downloads the Linux archive for your version, verifies its SHA-256 against
