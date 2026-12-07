@@ -118,6 +118,7 @@ class UpdatePanel(QFrame):
         self.state_label.setWordWrap(True)
         layout.addWidget(self.state_label)
         self.notes_label = QLabel()
+        self.notes_label.setTextFormat(Qt.TextFormat.PlainText)
         self.notes_label.setProperty("muted", True)
         self.notes_label.setWordWrap(True)
         self.notes_label.setVisible(False)

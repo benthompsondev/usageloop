@@ -3,24 +3,24 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>UsageLoop | Codex usage monitor and scheduler for Windows &amp; Linux</title>
-  <meta name="description" content="A free Codex usage monitor for Windows and Linux. See remaining allowance, live reset countdowns and banked reset expiry reminders. Schedule windows if you want.">
+  <title>UsageLoop | Codex window scheduler and usage companion for Windows &amp; Linux</title>
+  <meta name="description" content="Schedule your next five-hour Codex window on Windows or Linux. Keep windows rolling during the day and see your allowance and banked resets.">
   <link rel="canonical" href="https://benthompsondev.github.io/usageloop/">
   <meta name="theme-color" content="#08131f">
 
   <meta property="og:type" content="website">
   <meta property="og:site_name" content="UsageLoop">
-  <meta property="og:title" content="UsageLoop | Codex usage monitor and scheduler for Windows &amp; Linux">
-  <meta property="og:description" content="See your remaining Codex allowance and catch banked resets before they expire. Free for Windows and Linux.">
+  <meta property="og:title" content="UsageLoop | Codex window scheduler and usage companion for Windows &amp; Linux">
+  <meta property="og:description" content="Start your next five-hour Codex window on a schedule. Track allowance, reset times and banked resets on Windows and Linux.">
   <meta property="og:url" content="https://benthompsondev.github.io/usageloop/">
-  <meta property="og:image" content="https://benthompsondev.github.io/usageloop/social-preview.png?v=1.5.1">
+  <meta property="og:image" content="https://benthompsondev.github.io/usageloop/social-preview.png?v=1.5.2">
   <meta property="og:image:width" content="1280">
   <meta property="og:image:height" content="640">
-  <meta property="og:image:alt" content="UsageLoop for Windows and Linux. Codex allowance, live reset countdowns and banked reset reminders.">
+  <meta property="og:image:alt" content="Keep your Codex windows rolling. Schedule windows and check your allowance on Windows and Linux.">
   <meta name="twitter:card" content="summary_large_image">
-  <meta name="twitter:title" content="UsageLoop | Codex usage monitor and scheduler for Windows &amp; Linux">
-  <meta name="twitter:description" content="See your remaining Codex allowance and catch banked resets before they expire. Free for Windows and Linux.">
-  <meta name="twitter:image" content="https://benthompsondev.github.io/usageloop/social-preview.png?v=1.5.1">
+  <meta name="twitter:title" content="UsageLoop | Codex window scheduler and usage companion for Windows &amp; Linux">
+  <meta name="twitter:description" content="Start your next five-hour Codex window on a schedule. Track allowance, reset times and banked resets on Windows and Linux.">
+  <meta name="twitter:image" content="https://benthompsondev.github.io/usageloop/social-preview.png?v=1.5.2">
 
   <link rel="icon" href="favicon.ico" sizes="any">
   <link rel="stylesheet" href="styles.css?v=1.5.1">
@@ -32,18 +32,18 @@
     "@type": "SoftwareApplication",
     "name": "UsageLoop",
     "alternateName": "UsageLoop for Codex",
-    "description": "A local-first desktop app for Windows and Linux that shows Codex allowance, reported reset times and banked resets, with optional scheduling for your next five-hour window.",
+    "description": "A local-first desktop app for scheduling Codex five-hour windows on Windows and Linux, with allowance monitoring and banked reset reminders.",
     "applicationCategory": "UtilitiesApplication",
     "operatingSystem": ["Windows", "Linux"],
-    "softwareVersion": "1.5.1",
+    "softwareVersion": "1.5.2",
     "isAccessibleForFree": true,
     "offers": {"@type": "Offer", "price": 0, "priceCurrency": "USD"},
-    "screenshot": "https://benthompsondev.github.io/usageloop/screenshots/1.5.1/dashboard.png",
+    "screenshot": "https://benthompsondev.github.io/usageloop/screenshots/1.5.2/dashboard.png",
     "license": "https://github.com/benthompsondev/usageloop/blob/main/LICENSE",
     "url": "https://benthompsondev.github.io/usageloop/",
     "downloadUrl": "https://github.com/benthompsondev/usageloop/releases/latest",
     "codeRepository": "https://github.com/benthompsondev/usageloop",
-    "image": "https://benthompsondev.github.io/usageloop/screenshots/1.5.1/dashboard.png",
+    "image": "https://benthompsondev.github.io/usageloop/screenshots/1.5.2/dashboard.png",
     "author": {
       "@type": "Person",
       "name": "Ben Thompson",
@@ -61,6 +61,7 @@
       <span><strong>Usage<span>Loop</span></strong> <small>for Codex</small></span>
     </a>
     <nav aria-label="Primary navigation">
+      <a href="#weekly">Scheduling</a>
       <a href="#usage-snapshot">Usage</a>
       <a class="nav-primary" href="#download">Download</a>
       <a href="#privacy">Privacy</a>
@@ -73,23 +74,23 @@
     <section class="hero" id="top" aria-labelledby="hero-title">
       <div class="hero-copy">
         <p class="eyebrow">UsageLoop for Windows and Linux</p>
-        <h1 id="hero-title">See your Codex allowance at a glance</h1>
-        <p class="lede">Check what you have left, when it resets, and whether a banked reset is about to expire. Keep it in the tray or open the mini view on your desktop.</p>
+        <h1 id="hero-title">Keep your Codex windows rolling</h1>
+        <p class="lede">Schedule when your next five-hour Codex window starts and keep windows rolling throughout the day. Check your remaining allowance, reset times and banked resets in the same app.</p>
         <div class="hero-actions">
           <a class="button primary" href="#download">Get UsageLoop</a>
           <a class="button secondary" href="https://github.com/benthompsondev/usageloop">View on GitHub</a>
         </div>
-        <p class="small">Free and open source. Uses the Codex app or CLI you already have signed in.</p>
+        <p class="small">A scheduled start uses a small request from your existing allowance. UsageLoop needs to be running on an awake computer with Codex signed in.</p>
       </div>
-      <a class="hero-shot" href="screenshots/1.5.1/dashboard.png" data-lightbox>
-        <img src="screenshots/1.5.1/dashboard.png" width="1366" height="900" alt="UsageLoop Dashboard with five-hour and weekly allowance, a reset countdown and upcoming banked reset deadlines. Sample data.">
+      <a class="hero-shot" href="screenshots/1.5.2/dashboard.png" data-lightbox>
+        <img src="screenshots/1.5.2/dashboard.png" width="1366" height="900" alt="UsageLoop Dashboard with a weekly routine enabled, an upcoming automatic start, and remaining Codex allowance. Sample data.">
       </a>
     </section>
 
     <section class="section download" id="download" aria-labelledby="download-title">
       <div>
         <h2 id="download-title">Download UsageLoop</h2>
-        <p>Open UsageLoop and choose <strong>Refresh usage</strong> to see what Codex reports. You can turn on background checks, reminders or scheduling whenever you need them.</p>
+        <p>Install on Windows or Linux, then choose <strong>Manage schedule</strong> to set a routine. To check your allowance right away, choose <strong>Refresh usage</strong>.</p>
         <p><a href="https://github.com/benthompsondev/usageloop/blob/main/README.zh-CN.md">简体中文安装说明</a></p>
       </div>
       <div class="download-choices">
@@ -105,13 +106,24 @@
         <div class="download-panel">
           <h3 class="panel-title">Linux x86_64</h3>
           <p class="panel-note">For recent Linux desktops such as Ubuntu 24.04. Extract and run <code>./install.sh</code> to add it to your application menu.</p>
-          <a class="button primary wide" href="https://github.com/benthompsondev/usageloop/releases/download/v1.5.1/UsageLoop-1.5.1-linux-x86_64.tar.gz">Download for Linux</a>
+          <a class="button primary wide" href="https://github.com/benthompsondev/usageloop/releases/download/v1.5.2/UsageLoop-1.5.2-linux-x86_64.tar.gz">Download for Linux</a>
           <div class="download-links">
-            <a href="https://github.com/benthompsondev/usageloop/releases/download/v1.5.1/UsageLoop-1.5.1-linux-x86_64.tar.gz.sha256">SHA-256</a>
+            <a href="https://github.com/benthompsondev/usageloop/releases/download/v1.5.2/UsageLoop-1.5.2-linux-x86_64.tar.gz.sha256">SHA-256</a>
             <a href="https://github.com/benthompsondev/usageloop/blob/main/docs/guide.md#linux">Install and upgrade</a>
           </div>
         </div>
         <p class="small"><a href="https://github.com/benthompsondev/usageloop/releases/latest">What changed in the latest release</a></p>
+      </div>
+    </section>
+
+    <section class="section split" id="weekly" aria-labelledby="weekly-title">
+      <div>
+        <h2 id="weekly-title">Start the next window on your schedule</h2>
+      </div>
+      <div class="prose">
+        <p>Pick weekday and weekend start times. Once your first window starts, the weekly routine can keep each next window rolling until it’s time to pause overnight. Recent starts shows what Codex confirmed.</p>
+        <p>For example, if the previous window ends at 1 AM and your next start is set for 4 AM, your countdown can already be underway when you return at 7 AM. The PC must stay awake, and the safety checks must pass. UsageLoop cannot add quota, bypass a limit, or reset an active window.</p>
+        <p><a href="codex-five-hour-window.html">How the Codex five-hour window works</a> · <a href="zh-CN/codex-five-hour-window.html">简体中文</a></p>
       </div>
     </section>
 
@@ -125,17 +137,6 @@
       <a class="product-shot" href="screenshots/1.5.1/banked-resets.png" data-lightbox>
         <img src="screenshots/1.5.1/banked-resets.png" loading="lazy" width="800" height="740" alt="Banked reset details showing two example expiry dates and guidance for using a reset in Codex">
       </a>
-    </section>
-
-    <section class="section split" id="weekly" aria-labelledby="weekly-title">
-      <div>
-        <h2 id="weekly-title">Start the next window on your schedule</h2>
-      </div>
-      <div class="prose">
-        <p>Pick a daily start or set different weekday and weekend times. UsageLoop checks the current window before starting another, and Recent starts shows what Codex confirmed.</p>
-        <p>Scheduling is optional. Each scheduled start uses a small request from your existing allowance. UsageLoop cannot add quota or bypass a limit.</p>
-        <p><a href="codex-five-hour-window.html">How the Codex five-hour window works</a> · <a href="zh-CN/codex-five-hour-window.html">简体中文</a></p>
-      </div>
     </section>
 
     <section class="section split" id="privacy" aria-labelledby="privacy-title">

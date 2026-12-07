@@ -1,17 +1,19 @@
 # UsageLoop
 
-适用于 Windows 和 Linux 的 Codex 用量监控工具。查看还剩多少额度、何时重置，以及已存重置是否快到期。
+适用于 Windows 和 Linux 的 Codex 窗口调度和用量工具。安排下一个五小时窗口的开始时间，并按每周计划在白天衔接窗口。也能查看剩余额度、重置倒计时和已存重置的到期时间。
 
 **[下载 Windows 安装程序][windows]** · **[下载 Linux x86_64 压缩包][linux]** ·
 [安装](#安装) · [English](README.md)
 
-![UsageLoop 简体中文概览，显示五小时额度、重置倒计时和已存重置，使用模拟数据](docs/screenshots/1.5.1/dashboard-zh.png)
+![UsageLoop 简体中文概览，显示五小时额度、重置倒计时和已存重置，使用模拟数据](docs/screenshots/1.5.2/dashboard-zh.png)
+
+电脑保持唤醒、UsageLoop 正在运行且 Codex 已登录时，安全检查通过后可在你离开电脑期间启动下一个窗口。每次自动启动会从现有订阅额度中发送一次小请求。
 
 ## 可以做什么
 
+- **按自己的时间开始下一个五小时窗口。** 如果账号提供五小时窗口，可设置工作日和周末的开始时间。在“最近启动”查看已确认的启动和其他结果。
 - **看剩余额度和重置时间。** 概览显示 Codex 报告的五小时和每周额度。可从托盘查看，或打开可移动的迷你用量窗口。
 - **留意已存重置的到期时间。** 可开启到期提醒。需要使用重置时，请在 Codex 的“设置 → 用量和账单 → 用量限制重置”中确认。
-- **按自己的时间开始下一个五小时窗口。** 如果账号提供五小时窗口，可设置工作日和周末的开始时间。在“最近启动”查看已确认的启动和其他结果。
 
 [查看迷你窗口、重置详情、活动和每周计划截图](docs/gallery.md)
 
@@ -45,7 +47,7 @@ UsageLoop 与本机 Codex 通信，无需 API 密钥，不发送遥测，也不�
 
 [windows]: https://github.com/benthompsondev/usageloop/releases/latest/download/UsageLoop-Setup.exe
 [windows-sha]: https://github.com/benthompsondev/usageloop/releases/latest/download/UsageLoop-Setup.exe.sha256
-[linux]: https://github.com/benthompsondev/usageloop/releases/download/v1.5.1/UsageLoop-1.5.1-linux-x86_64.tar.gz
-[linux-sha]: https://github.com/benthompsondev/usageloop/releases/download/v1.5.1/UsageLoop-1.5.1-linux-x86_64.tar.gz.sha256
+[linux]: https://github.com/benthompsondev/usageloop/releases/download/v1.5.2/UsageLoop-1.5.2-linux-x86_64.tar.gz
+[linux-sha]: https://github.com/benthompsondev/usageloop/releases/download/v1.5.2/UsageLoop-1.5.2-linux-x86_64.tar.gz.sha256
 [release]: https://github.com/benthompsondev/usageloop/releases/latest
 [bug]: https://github.com/benthompsondev/usageloop/issues/new?template=bug_report.yml

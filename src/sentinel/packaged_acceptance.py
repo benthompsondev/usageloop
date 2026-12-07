@@ -1,7 +1,7 @@
 """Disposable packaged MainWindow acceptance. No production provider or startup I/O."""
 from __future__ import annotations
 
-from dataclasses import asdict
+from dataclasses import asdict, replace
 from datetime import datetime, timedelta, timezone
 import json
 import os
@@ -23,7 +23,7 @@ from .diagnostics import ConnectionStatus
 from .history import SafeHistory
 from .product import PRODUCT
 from .monitoring import normalize_activity, MonitoringSnapshot, normalize_monitoring
-from .updates import HostArtifact, ReleaseAsset, ReleaseInfo, UpdateCheckResult
+from .updates import HostArtifact, UpdateCheckResult, parse_release
 
 
 def require(condition: bool, detail: str) -> None:
@@ -99,13 +99,20 @@ class SyntheticUpdater:
     def __init__(self):
         self.checks = 0
         artifact = HostArtifact.for_host(PRODUCT.version)
-        self.release = ReleaseInfo(
-            PRODUCT.version, ("Synthetic acceptance notes.",),
-            PRODUCT.releases_url,
-            ReleaseAsset(artifact.payload_name, "https://example.invalid/payload"),
-            ReleaseAsset(artifact.checksum_name, "https://example.invalid/checksum"),
-            artifact,
-        )
+        self.notes = ("Update notes keep wrapped sentences together.",
+                      "The update panel shows the published changes.")
+        self.release = parse_release({
+            "tag_name": PRODUCT.version,
+            "html_url": PRODUCT.releases_url,
+            "body": ("A sample introduction.\n\n## Update summary\n"
+                     "- **Update notes** keep wrapped\n  sentences together.\n"
+                     "- The update panel shows the [published changes](https://example.invalid).\n"
+                     "## Other details\n- Quit from the tray."),
+            "assets": [
+                {"name": name, "browser_download_url": f"{PRODUCT.releases_url}/{name}"}
+                for name in (artifact.payload_name, artifact.checksum_name)
+            ],
+        }, installed_version="1.4.1")
 
     def check(self):
         self.checks += 1
@@ -197,8 +204,24 @@ def run_ui_acceptance(app: QApplication, output: Path) -> int:
                     require(window.usage_cards.countdown.text() and window.usage_cards.pace.text(),
                             "Reported countdown or usage pace missing")
                     window.resize(1366, 900)
-                    app.processEvents()
-                    require(window.grab().save(str(target / "dashboard-usage.png")), "Usage dashboard capture failed")
+                    # This presentation-only fixture never enables a scheduler timer.
+                    # Simulate a routine already underway with a confirmed reset.
+                    start = datetime.now() - timedelta(hours=2)
+                    times = ((start.hour, start.minute),) * 5 + ((start.hour, 0),) * 2
+                    demo = replace(controller.settings, automation_enabled=True, schedule_mode="weekly",
+                                   weekly_start_times=times,
+                                   compatible_runtime_identities={"codex": provider.state.runtime_identity})
+                    healthy = replace(provider.state, last_action=None, outcome_category=None)
+                    with patch.object(controller, "settings", demo), patch.dict(controller.states, codex=healthy):
+                        window.refresh_clock()
+                        for _ in range(4):
+                            app.processEvents()
+                        require(window.automation_toggle.isChecked(), "Preview automation control is off")
+                        require(window.schedule_card.manage_button.height()
+                                >= window.schedule_card.manage_button.minimumSizeHint().height(),
+                                "Preview schedule actions did not finish laying out")
+                        require(window.grab().save(str(target / "dashboard-usage.png")), "Usage dashboard capture failed")
+                    window.refresh_clock()
                     window.usage_cards.reset_details_button.click()
                     snapshot = window.usage_snapshot
                     require(snapshot is not None and snapshot.isVisible(), "Usage snapshot did not open")
@@ -247,6 +270,12 @@ def run_ui_acceptance(app: QApplication, output: Path) -> int:
                         app.processEvents()
                         time.sleep(0.01)
                     require(updater.checks == 1 and window.update_panel.state == "available", "Manual update check failed")
+                    notes_label = window.update_panel.notes_label
+                    require(notes_label.isVisible() and notes_label.text().splitlines()[1:]
+                            == [f"• {note}" for note in updater.notes],
+                            "Update summary did not render as two complete items")
+                    for _ in range(4):
+                        app.processEvents()
                     require(window.update_panel.action_button.text() == i18n.tr(
                         "Download installer" if window.is_windows else "Download update"), "Untranslated update action")
                     require(window.grab().save(str(target / "update-available.png")), "Update capture failed")

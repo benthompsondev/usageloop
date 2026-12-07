@@ -1,29 +1,31 @@
 # UsageLoop
 
-A Codex usage monitor for Windows and Linux. See what you have left, when it
-resets, and whether a banked reset is about to expire.
+A Codex window scheduler and usage companion for Windows and Linux.
+Choose when your next five-hour window starts and keep windows rolling
+through the day with a weekly routine.
 
 **[Download for Windows][windows]** · **[Download for Linux x86_64][linux]** ·
 [Install](#install) · [简体中文](README.zh-CN.md)
 
-![UsageLoop Dashboard showing remaining Codex allowance, the live five-hour reset countdown, two banked resets and the automation settings](docs/screenshots/1.5.1/dashboard.png)
+![UsageLoop Dashboard showing remaining Codex allowance, the live five-hour reset countdown, two banked resets and an upcoming automatic start](docs/screenshots/1.5.2/dashboard.png)
 
 *UsageLoop on Windows with sample data.*
 
-I started UsageLoop to control when my next five-hour window started. I also wanted to see how much I had left on days when I kept scheduling off.
-Now both are in the same app.
+If your current window ends while you’re away, UsageLoop can start the
+next one so the reset countdown is already running when you come back.
+Your computer needs to be awake, with UsageLoop running and Codex signed
+in. Each automatic start uses a small request from your existing allowance.
+It can only start when the scheduler’s safety checks pass.
 
 ## What you can do
 
-- **Check your allowance at a glance.** See the five-hour and weekly limits
-  Codex reports and when they refresh. Keep a small movable view on your
-  desktop or open the quick view from the tray.
-- **Catch banked resets before they expire.** See the deadlines Codex reports
-  and turn on reminders if you want them. When you decide to use a reset,
-  redeem it in Codex.
-- **Start your next window on your schedule.** If your account has a five-hour
-  window, set separate weekday and weekend start times or pick a simpler
-  routine. Check Recent starts to see what Codex confirmed.
+- **Set a weekly routine.** Pick weekday and weekend start times. UsageLoop
+  can start each next window during the day, then pause overnight so the
+  following morning stays on schedule. Check Recent starts for confirmed results.
+- **See your allowance as you work.** Check five-hour and weekly limits, reset
+  countdowns in the Dashboard, mini view or tray. Open Codex activity for daily token totals.
+- **Catch banked resets before expiry.** See the deadlines Codex reports and
+  set reminders. Redeem a reset in Codex when you decide to use it.
 
 [See the mini view, reset details, activity and weekly schedule](docs/gallery.md).
 
@@ -75,8 +77,8 @@ times matched what you saw in Codex.
 
 [windows]: https://github.com/benthompsondev/usageloop/releases/latest/download/UsageLoop-Setup.exe
 [windows-sha]: https://github.com/benthompsondev/usageloop/releases/latest/download/UsageLoop-Setup.exe.sha256
-[linux]: https://github.com/benthompsondev/usageloop/releases/download/v1.5.1/UsageLoop-1.5.1-linux-x86_64.tar.gz
-[linux-sha]: https://github.com/benthompsondev/usageloop/releases/download/v1.5.1/UsageLoop-1.5.1-linux-x86_64.tar.gz.sha256
+[linux]: https://github.com/benthompsondev/usageloop/releases/download/v1.5.2/UsageLoop-1.5.2-linux-x86_64.tar.gz
+[linux-sha]: https://github.com/benthompsondev/usageloop/releases/download/v1.5.2/UsageLoop-1.5.2-linux-x86_64.tar.gz.sha256
 [release]: https://github.com/benthompsondev/usageloop/releases/latest
 [site]: https://benthompsondev.github.io/usageloop/
 [bug]: https://github.com/benthompsondev/usageloop/issues/new?template=bug_report.yml

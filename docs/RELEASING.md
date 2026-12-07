@@ -125,6 +125,10 @@ For a release:
    separately. Refresh the screenshots used by those pages when the visible
    workflow changes, and check the installed Windows app's manual updater.
 
+Begin the release body with `## Update summary`. Put up to four short, complete
+bullets on separate source lines before any introduction, screenshots or other
+sections. This also keeps the notes readable in older installed updaters.
+
 Write release notes for the person using the app. Lead with what changed for
 them, then add the technical detail that makes the claim trustworthy.
 

@@ -1,11 +1,11 @@
 # UsageLoop screenshots
 
-These images were captured from the packaged Windows app with sample data.
+These images show the Windows app with sample data. The Dashboard shows a weekly routine in v1.5.2.
 Use the [README](../README.md) to download the Windows or Linux build.
 
 ## Dashboard
 
-![Allowance, live reset countdown, banked resets and automation](screenshots/1.5.1/dashboard.png)
+![Weekly routine with its next scheduled start and the current allowance](screenshots/1.5.2/dashboard.png)
 
 ## Mini usage view
 

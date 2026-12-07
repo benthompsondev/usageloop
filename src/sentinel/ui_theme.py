@@ -290,7 +290,7 @@ def desktop_stylesheet(tokens: ThemeTokens = TOKENS) -> str:
         background: qlineargradient(x1:0, y1:0, x2:0, y2:1,
             stop:0 #142436, stop:1 #101D2C);
         border: 1px solid {tokens.border_strong};
-        border-radius: 10px; color: {tokens.text}; padding: 9px 14px;
+        border-radius: 10px; color: {tokens.text}; padding: 9px 14px; min-height: 1em;
     }}
     QPushButton#secondaryButton:hover {{
         border-color: {tokens.accent}; color: {tokens.accent_hover};
@@ -308,7 +308,7 @@ def desktop_stylesheet(tokens: ThemeTokens = TOKENS) -> str:
     QPushButton#rowButton {{
         background: {tokens.surface_raised}; border: 1px solid {tokens.border_strong};
         border-radius: 12px; color: {tokens.text}; padding: 12px 40px 12px 14px;
-        text-align: left; font-weight: 600;
+        text-align: left; font-weight: 600; min-height: 1em;
     }}
     QPushButton#rowButton:hover {{ border-color: {tokens.accent}; background: {tokens.surface_hover}; }}
     QPushButton#rowButton:focus {{ border: 1px solid {tokens.accent}; }}

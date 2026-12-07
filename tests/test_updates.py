@@ -165,6 +165,39 @@ class UpdateParsingTests(unittest.TestCase):
             summarize_release_notes(release_payload()["body"]),
         )
 
+    def test_explicit_summary_uses_complete_items_and_stops_at_the_next_section(self) -> None:
+        body = (
+            "# UsageLoop\n\nThe introduction wraps here\nacross two source lines.\n\n"
+            "## Update summary\n\n![hero](hero.png)\n"
+            "- **The dashboard** shows the remaining allowance\n  with a live countdown.\n"
+            "2. See [reset details](https://example.org/guide_(notes)) and `recent_starts`.\n"
+            "~~~md\n- Example Markdown is ignored.\n~~~\n"
+            "## Installation\n- Quit from the tray.\n"
+        )
+        self.assertEqual(
+            ("The dashboard shows the remaining allowance with a live countdown.",
+             "See reset details and recent_starts."),
+            summarize_release_notes(body),
+        )
+
+    def test_legacy_notes_prefer_real_changes_to_wrapped_intro(self) -> None:
+        body = (
+            "# Version\n\nI started this project\nto check usage.\n\n"
+            "![Screenshot](demo.png)\n\n## What changed\n"
+            "* Fixed the update pane for\n  small windows.\n"
+            "* See [settings][help] and *reset details*.\n\n[help]: https://example.org\n"
+        )
+        self.assertEqual(
+            ("Fixed the update pane for small windows.", "See settings and reset details."),
+            summarize_release_notes(body, limit=2),
+        )
+
+    def test_paragraph_only_notes_join_wrapped_lines(self) -> None:
+        self.assertEqual(
+            ("This release fixes scheduled starts after a restart.",),
+            summarize_release_notes("## Overview\n\nThis release fixes scheduled\nstarts after a restart."),
+        )
+
 
 class GitHubReleaseUpdaterTests(unittest.TestCase):
     def test_check_uses_one_public_github_request_and_returns_update(self) -> None:

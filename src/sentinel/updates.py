@@ -136,20 +136,78 @@ def is_newer_version(candidate: str, installed: str) -> bool:
 
 
 def summarize_release_notes(body: object, *, limit: int = 4) -> tuple[str, ...]:
-    if not isinstance(body, str):
+    """Summarize Markdown blocks for the plain-text update panel."""
+    if not isinstance(body, str) or limit <= 0:
         return ()
-    notes: list[str] = []
+    summary: list[tuple[bool, str]] = []
+    fallback: list[tuple[bool, str]] = []
+    lines: list[str] = []
+    is_item = False
+    summary_level = 0
+    fence = ""
+    in_comment = False
+
+    def finish_block() -> None:
+        if lines:
+            (summary if summary_level else fallback).append((is_item, " ".join(lines)))
+            lines.clear()
+
     for raw_line in body.splitlines():
         line = raw_line.strip()
-        if not line or line.startswith("#"):
+        if in_comment or line.startswith("<!--"):
+            in_comment = "-->" not in line
             continue
-        line = re.sub(r"^[-*+]\s+", "", line)
-        line = re.sub(r"\[([^\]]+)\]\([^\)]+\)", r"\1", line)
-        line = re.sub(r"[`*_]", "", line).strip()
-        if not line:
+        marker = re.match(r"^(`{3,}|~{3,})", line)
+        if fence:
+            if marker and line.startswith(fence) and not line[len(fence):].strip(fence[0]):
+                fence = ""
             continue
-        notes.append(line[:220])
-        if len(notes) >= limit:
+        if marker:
+            finish_block()
+            fence = marker[1]
+            continue
+        heading = re.match(r"^(#{1,6})\s+(.+?)(?:\s+#+)?$", line)
+        if heading:
+            finish_block()
+            level = len(heading[1])
+            if summary_level and level <= summary_level:
+                summary_level = 0
+            if heading[2].strip().casefold() == "update summary":
+                summary_level = level
+            continue
+        if re.fullmatch(r"=+|-{3,}|\*{3,}|_{3,}", line):
+            # A Setext underline turns the pending paragraph into a heading.
+            if lines and not is_item and line[0] in "=-":
+                title = " ".join(lines).casefold()
+                lines.clear()
+                summary_level = (1 if line[0] == "=" else 2) if title == "update summary" else 0
+            else:
+                finish_block()
+            continue
+        item = re.match(r"^(?:[-*+]|\d+[.)])\s+(.+)$", line)
+        if not line or item or re.match(r"^(!\[|<img\b|>|\[[^\]]+\]:)", line, re.I):
+            finish_block()
+            is_item = bool(item)
+            if item:
+                lines.append(item[1])
+        else:
+            lines.append(line)
+    finish_block()
+
+    blocks = summary or sorted(fallback, key=lambda block: not block[0])
+    notes: list[str] = []
+    for _, block in blocks:
+        target = r"\((?:[^()]|\([^()]*\))*\)|\[[^\]]*\]"
+        text = re.sub(r"!\[[^\]]*\](?:" + target + r")", "", block)
+        if re.fullmatch(r"\[[^\]]+\](?:" + target + r")\.?|https?://\S+", text.strip()):
+            continue
+        text = re.sub(r"\[([^\]]+)\](?:" + target + r")", r"\1", text)
+        text = re.sub(r"</?[A-Za-z][^>]*>", "", text)
+        text = re.sub(r"(`+|\*\*|__|~~|\*|(?<!\w)_)(?=\S)(.+?)(?<=\S)\1", r"\2", text)
+        text = " ".join(text.split())
+        if text:
+            notes.append(text if len(text) <= 220 else text[:219].rsplit(" ", 1)[0] + "…")
+        if len(notes) == limit:
             break
     return tuple(notes)
 

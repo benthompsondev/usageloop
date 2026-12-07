@@ -214,7 +214,7 @@ class ProductMetadataTests(unittest.TestCase):
         for label in ("Download for Windows", "Download for Linux", "[Install]"):
             with self.subTest(label=label):
                 self.assertLess(intro.index(label), screenshot)
-        self.assertIn("Codex usage monitor for Windows and Linux", intro)
+        self.assertIn("Codex window scheduler and usage companion for Windows and Linux", intro)
         self.assertIn("Refresh usage", readme)
         self.assertIn("scheduling are optional", readme)
         self.assertIn(example, guide.replace("\n", " "))
@@ -237,7 +237,7 @@ class ProductMetadataTests(unittest.TestCase):
         ):
             self.assertIn(mode, flat)
         self.assertIn("## Set your weekly routine", guide)
-        self.assertIn(f"screenshots/{PRODUCT.version}/weekly.png", guide)
+        self.assertRegex(guide, r"screenshots/\d+\.\d+\.\d+/weekly\.png")
         for weekly_term in ("Apply Mon", "Customize individual days", "Next routine"):
             self.assertIn(weekly_term, flat)
 
@@ -247,14 +247,14 @@ class ProductMetadataTests(unittest.TestCase):
         index = (root / "docs" / "index.html").read_text(encoding="utf-8")
 
         hero = index[index.index('id="hero-title">'):index.index('id="download"')]
-        self.assertIn("See your Codex allowance", hero)
+        self.assertIn("Keep your Codex windows rolling", hero)
         self.assertIn(f"screenshots/{PRODUCT.version}/dashboard.png", hero)
         self.assertIn('href="#download"', hero)
         self.assertIn('id="usage-snapshot"', index)
         self.assertLess(index.index('id="download"'), index.index('id="weekly"'))
-        self.assertIn("different weekday and weekend times", index)
+        self.assertIn("Pick weekday and weekend start times", index)
         self.assertIn("scheduled start uses a small request", index)
-        self.assertIn("cannot add quota or bypass a limit", index)
+        self.assertIn("cannot add quota, bypass a limit, or reset an active window", index)
         self.assertIn("The installer is currently unsigned", index)
         self.assertIn(f'"softwareVersion": "{PRODUCT.version}"', index)
 
