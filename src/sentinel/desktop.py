@@ -11,6 +11,7 @@ from PySide6.QtCore import (
     QEvent,
     QObject,
     QRunnable,
+    QSize,
     QTime,
     Qt,
     QThreadPool,
@@ -66,11 +67,17 @@ from .history import HistoryStateError
 from .ui_components import (
     Disclosure,
     ElidingLabel,
+    MeterBar,
     ProviderCard,
+    RowButton,
     ScheduleCard,
+    StatusGlyph,
     StatusPill,
     TimeEntry,
     ToggleSwitch,
+    screen_ratio,
+    set_button_icon,
+    vertical_rule,
     daily_schedule_example,
     make_surface_card,
     present_provider_state,
@@ -78,7 +85,8 @@ from .ui_components import (
     pause_until_text,
     automatic_start_history_copy,
 )
-from .ui_theme import desktop_stylesheet
+from .ui_icons import make_icon
+from .ui_theme import TOKENS, desktop_stylesheet
 from .update_ui import UpdatePanel
 from .updates import GitHubReleaseUpdater
 from .usage_snapshot import (
@@ -258,6 +266,8 @@ class MainWindow(QMainWindow):
     #: past each screen edge. Content flush against the layout edge lands under
     #: it and is clipped, so the header keeps a margin wider than that border.
     HEADER_SIDE_MARGIN = 26
+    QUALIFIER_GAP = 8
+    CHIP_GAP = 10
 
     def _build_header(self) -> QWidget:
         """Brand on the left, navigation and trust chip pinned right.
@@ -269,18 +279,22 @@ class MainWindow(QMainWindow):
         header = QFrame()
         header.setObjectName("appHeader")
         layout = QHBoxLayout(header)
-        layout.setContentsMargins(self.HEADER_SIDE_MARGIN, 12, self.HEADER_SIDE_MARGIN, 12)
+        layout.setContentsMargins(self.HEADER_SIDE_MARGIN, 14, self.HEADER_SIDE_MARGIN, 14)
         layout.setSpacing(16)
 
         brand = QWidget()
         brand.setObjectName("brandBlock")
         brand_layout = QHBoxLayout(brand)
         brand_layout.setContentsMargins(0, 0, 0, 0)
-        brand_layout.setSpacing(12)
+        brand_layout.setSpacing(14)
         mark = QLabel()
-        # The mark supports the wordmark rather than competing with it.
-        mark.setPixmap(render_mark(36))
-        mark.setFixedSize(36, 36)
+        # The mark supports the wordmark rather than competing with it. It is
+        # drawn for the screen's pixel ratio so it stays crisp when scaled.
+        ratio = screen_ratio()
+        pixmap = render_mark(round(44 * ratio))
+        pixmap.setDevicePixelRatio(ratio)
+        mark.setPixmap(pixmap)
+        mark.setFixedSize(44, 44)
         brand_layout.addWidget(mark)
 
         identity = QVBoxLayout()
@@ -291,11 +305,15 @@ class MainWindow(QMainWindow):
         first.setObjectName("wordmarkPrimary")
         second = QLabel('Loop')
         second.setObjectName("wordmarkAccent")
-        for_codex = QLabel(tr("  for Codex"))
-        for_codex.setObjectName("wordmarkQualifier")
-        wordmark.addWidget(first)
-        wordmark.addWidget(second)
-        wordmark.addWidget(for_codex)
+        # The qualifier is shown whole or not at all (see _fit_header), so it
+        # never sets the brand's floor. Its catalogue text carries leading
+        # spaces as a spacer; the layout spacing does that job instead.
+        self.wordmark_qualifier = ElidingLabel(tr("  for Codex").strip())
+        self.wordmark_qualifier.setObjectName("wordmarkQualifier")
+        wordmark.addWidget(first, 0, Qt.AlignmentFlag.AlignBaseline)
+        wordmark.addWidget(second, 0, Qt.AlignmentFlag.AlignBaseline)
+        wordmark.addSpacing(self.QUALIFIER_GAP)
+        wordmark.addWidget(self.wordmark_qualifier, 0, Qt.AlignmentFlag.AlignBaseline)
         wordmark.addStretch()
         self.tagline_label = ElidingLabel(tr(PRODUCT.tagline))
         self.tagline_label.setObjectName("appPurpose")
@@ -317,6 +335,8 @@ class MainWindow(QMainWindow):
             button = QPushButton(tr(page_name))
             button.setObjectName("navButton")
             button.setProperty("active", index == 0)
+            button.setIconSize(QSize(22, 18))
+            button.setCursor(Qt.CursorShape.PointingHandCursor)
             button.setSizePolicy(QSizePolicy.Policy.Fixed, QSizePolicy.Policy.Fixed)
             button.clicked.connect(
                 lambda checked=False, page_index=index: self.show_page(page_index)
@@ -330,15 +350,28 @@ class MainWindow(QMainWindow):
         self.trust_chip.setToolTip(
             tr("Every check runs on this PC. Codex keeps its own sign-in.")
         )
-        controls_layout.addSpacing(6)
+        controls_layout.addSpacing(self.CHIP_GAP)
         controls_layout.addWidget(self.trust_chip)
         layout.addWidget(controls, 0)
+        self._paint_nav_icons(0)
 
         self.header_widget = header
         self.header_controls = controls
         self.brand_block = brand
         header.installEventFilter(self)
         return header
+
+    NAV_ICONS = ("home", "gear", "info")
+
+    #: What one navigation icon adds to its button: the 22 px icon box and Qt's 4 px gap.
+    NAV_ICON_COST = 26
+
+    def _paint_nav_icons(self, active: int) -> None:
+        self._active_nav = active
+        hidden = getattr(self, "_nav_icons_hidden", False)
+        for index, button in enumerate(self.nav_buttons):
+            color = TOKENS.accent if index == active else TOKENS.text_soft
+            button.setIcon(QIcon() if hidden else make_icon(self.NAV_ICONS[index], color, 18, gap=4))
 
     def eventFilter(self, watched, event):
         if watched is getattr(self, "header_widget", None) and event.type() == QEvent.Type.Resize:
@@ -384,6 +417,10 @@ class MainWindow(QMainWindow):
         The eliding tagline handles ordinary squeeze. This is the last resort for
         genuinely tiny windows: the tagline, then the trust chip, are hidden
         rather than allowed to clip. Navigation is never hidden.
+
+        Drop order as space runs out: the tagline, then the "for Codex"
+        qualifier, then the trust chip, then the navigation icons. Each is
+        shown whole or not at all, and navigation text is never cut.
         """
         header = getattr(self, "header_widget", None)
         if header is None:
@@ -395,15 +432,33 @@ class MainWindow(QMainWindow):
         # default size, and a guessed floor silently stopped protecting the chip.
         brand_floor = self.brand_block.minimumSizeHint().width()
         spacing = 6
+        icons_hidden = getattr(self, "_nav_icons_hidden", False)
         nav_cost = sum(button.sizeHint().width() for button in self.nav_buttons)
         nav_cost += spacing * max(0, len(self.nav_buttons) - 1)
-        chip_cost = self.trust_chip.sizeHint().width() + spacing * 2
+        # Gaps that stay when the chip hides: brand to controls, and the
+        # spacer (with its layout spacing) that sits before the chip.
+        nav_cost += header.layout().spacing() + spacing + self.CHIP_GAP
+        if icons_hidden:
+            nav_cost += self.NAV_ICON_COST * len(self.nav_buttons)
+        # Costs are measured with icons, so the decision cannot flip-flop.
+        hide_icons = available < brand_floor + nav_cost
+        if hide_icons != icons_hidden:
+            self._nav_icons_hidden = hide_icons
+            self._paint_nav_icons(getattr(self, "_active_nav", 0))
+        if hide_icons:
+            nav_cost -= self.NAV_ICON_COST * len(self.nav_buttons)
+        chip_cost = self.trust_chip.sizeHint().width() + spacing
 
         fits_with_chip = available >= brand_floor + nav_cost + chip_cost
         self.trust_chip.setVisible(fits_with_chip)
         used = brand_floor + nav_cost + (chip_cost if fits_with_chip else 0)
+        qualifier_cost = self.wordmark_qualifier.sizeHint().width()
+        fits_qualifier = available - used >= qualifier_cost
+        self.wordmark_qualifier.setVisible(fits_qualifier)
+        if fits_qualifier:
+            used += qualifier_cost
         # The tagline is the first thing to go; it is decoration, not navigation.
-        self.tagline_label.setVisible(available - used >= 60)
+        self.tagline_label.setVisible(fits_qualifier and available - used >= 60)
 
     def _build_footer(self) -> QWidget:
         """A quiet status strip so a tall window ends deliberately.
@@ -439,7 +494,7 @@ class MainWindow(QMainWindow):
         content.setMaximumWidth(1260)
         content.setMinimumWidth(560)
         root = QVBoxLayout(content)
-        root.setContentsMargins(34, 24, 34, 28)
+        root.setContentsMargins(36, 22, 36, 24)
         root.setSpacing(14)
         title_label = QLabel(tr(title))
         title_label.setObjectName("pageTitle")
@@ -468,44 +523,49 @@ class MainWindow(QMainWindow):
         self.dashboard_clarifier.setWordWrap(True)
         self.refresh_usage_button = QPushButton(tr("Refresh usage"))
         self.refresh_usage_button.setObjectName("primaryButton")
+        set_button_icon(self.refresh_usage_button, "refresh")
         self.refresh_usage_button.setToolTip(tr("Reads allowance and banked resets. Sends no model request."))
         self.refresh_usage_button.clicked.connect(lambda: self._start_monitor_read("snapshot"))
         overall = QFrame()
         overall.setObjectName("overallStatusCard")
         overall_layout = QHBoxLayout(overall)
-        overall_layout.setContentsMargins(22, 17, 22, 17)
+        overall_layout.setContentsMargins(24, 12, 16, 12)
         overall_layout.setSpacing(16)
-        self.overall_icon = QLabel('✓')
+        self.overall_icon = StatusGlyph('✓')
         self.overall_icon.setObjectName("overallIcon")
         self.overall_icon.setAlignment(Qt.AlignmentFlag.AlignCenter)
         self.overall_icon.setFocusPolicy(Qt.FocusPolicy.NoFocus)
         self.overall_icon.setFixedSize(30, 30)
-        overall_layout.addWidget(self.overall_icon)
+        overall_layout.addWidget(self.overall_icon, 0, Qt.AlignmentFlag.AlignVCenter)
         overall_copy = QVBoxLayout()
         overall_copy.setSpacing(3)
         self.dashboard_status_header = QHBoxLayout()
-        self.dashboard_status_header.setSpacing(12)
+        self.dashboard_status_header.setSpacing(18)
         self.overall_title = QLabel()
         self.overall_title.setObjectName("overallTitle")
         self.overall_title.setWordWrap(True)
         self.overall_detail = QLabel()
         self.overall_detail.setProperty("muted", True)
         self.overall_detail.setWordWrap(True)
-        self.dashboard_status_header.addWidget(self.overall_title)
+        self.dashboard_status_header.addWidget(self.overall_title, 0, Qt.AlignmentFlag.AlignVCenter)
+        self.dashboard_status_rule = vertical_rule(26)
+        self.dashboard_status_header.addWidget(self.dashboard_status_rule, 0, Qt.AlignmentFlag.AlignVCenter)
         self.dashboard_usage_summary = QLabel()
+        self.dashboard_usage_summary.setObjectName("overallSummary")
         self.dashboard_usage_summary.setWordWrap(True)
         self.dashboard_usage_summary.hide()
-        self.dashboard_usage_summary.setProperty("muted", True)
-        self.dashboard_status_header.addWidget(self.dashboard_usage_summary, 1)
+        self.dashboard_status_header.addWidget(self.dashboard_usage_summary, 1, Qt.AlignmentFlag.AlignVCenter)
         overall_copy.addLayout(self.dashboard_status_header)
         overall_copy.addWidget(self.overall_detail)
         self.connection_dashboard_button = QPushButton(tr("Check connection"))
         self.connection_dashboard_button.setObjectName("secondaryButton")
+        set_button_icon(self.connection_dashboard_button, "plug")
         self.connection_dashboard_button.clicked.connect(self._open_connection_check)
         self.connection_dashboard_button.hide()
         overall_copy.addWidget(self.connection_dashboard_button, 0, Qt.AlignmentFlag.AlignLeft)
         self.recheck_dashboard_button = QPushButton(tr("Recheck Codex compatibility"))
         self.recheck_dashboard_button.setObjectName("secondaryButton")
+        set_button_icon(self.recheck_dashboard_button, "refresh")
         self.recheck_dashboard_button.clicked.connect(self.recheck_compatibility)
         overall_copy.addWidget(self.recheck_dashboard_button, 0, Qt.AlignmentFlag.AlignLeft)
         overall_layout.addLayout(overall_copy, 1)
@@ -514,15 +574,16 @@ class MainWindow(QMainWindow):
 
         columns = QHBoxLayout()
         self.dashboard_columns = columns
-        columns.setSpacing(16)
+        columns.setSpacing(18)
         self.usage_cards = UsageCards()
         self.usage_cards.reset_details_button.clicked.connect(
             lambda: self.show_usage_snapshot(tab=UsageSnapshotDialog.RESETS_TAB, refresh=False))
         allowance_column = QVBoxLayout()
         allowance_column.setSpacing(14)
         allowance_column.addWidget(self.usage_cards.allowance)
-        allowance_column.addWidget(self.usage_cards.banked)
-        allowance_column.addStretch()
+        # The last card in each column absorbs spare height, so the two
+        # columns finish on one line instead of leaving a ragged gap.
+        allowance_column.addWidget(self.usage_cards.banked, 1)
         columns.addLayout(allowance_column, 11)
 
         scheduling_column = QVBoxLayout()
@@ -574,25 +635,24 @@ class MainWindow(QMainWindow):
         self.weekly_detail.setWordWrap(True)
         weekly_metrics.addWidget(self.weekly_detail, 1, Qt.AlignmentFlag.AlignVCenter)
         weekly_layout.addLayout(weekly_metrics)
-        self.weekly_bar = QProgressBar()
+        self.weekly_bar = MeterBar(8)
         self.weekly_bar.setObjectName("weeklyBar")
-        self.weekly_bar.setRange(0, 100)
-        self.weekly_bar.setTextVisible(False)
-        self.weekly_bar.setFixedHeight(6)
         weekly_layout.addWidget(self.weekly_bar)
         clock_details.addWidget(weekly)
         clock_details.addWidget(self.dashboard_clarifier)
 
         activity, activity_layout = make_surface_card(
-            tr("Codex activity"), tr("See which days you used Codex most."),
+            tr("Codex activity"), tr("See which days you used Codex most."), icon="bar_chart",
         )
+        activity_layout.setContentsMargins(24, 20, 24, 20)
         self.activity_dashboard_button = QPushButton(tr("View activity"))
         self.activity_dashboard_button.setObjectName("secondaryButton")
+        set_button_icon(self.activity_dashboard_button, "trend_up")
         self.activity_dashboard_button.clicked.connect(
             lambda: self.show_usage_snapshot(tab=UsageSnapshotDialog.ACTIVITY_TAB, refresh=False))
         activity_layout.addWidget(self.activity_dashboard_button, 0, Qt.AlignmentFlag.AlignLeft)
-        scheduling_column.addWidget(activity)
-        scheduling_column.addStretch()
+        activity_layout.addStretch(1)
+        scheduling_column.addWidget(activity, 1)
         columns.addLayout(scheduling_column, 9)
         root.addLayout(columns)
         root.addStretch(1)
@@ -618,6 +678,7 @@ class MainWindow(QMainWindow):
 
         language_card, language_layout = make_surface_card(
             tr("Language"), tr("Language changes take effect after restarting UsageLoop."),
+            icon="globe",
         )
         self.language_choice = QComboBox()
         self.language_choice.setAccessibleName(tr("Language"))
@@ -632,6 +693,7 @@ class MainWindow(QMainWindow):
         monitoring_card, monitoring_layout = make_surface_card(
             tr("Usage monitoring"),
             tr("UsageLoop checks alerts when usage refreshes. Turn on background refresh for alerts between manual checks."),
+            icon="bell",
         )
         self.monitoring_options = MonitoringOptions(self.controller.settings.monitoring)
         self.monitoring_options.changed.connect(self._monitoring_changed)
@@ -653,6 +715,7 @@ class MainWindow(QMainWindow):
         automation_card, automation_layout = make_surface_card(
             tr("Automation"),
             tr("UsageLoop sends no window-start request while this is off."),
+            icon="bolt",
         )
         automation_row = QFrame()
         automation_row.setObjectName("settingRow")
@@ -678,6 +741,7 @@ class MainWindow(QMainWindow):
         schedule_card, schedule_layout = make_surface_card(
             tr("Schedule"),
             tr("Choose continuous rollover, one daily start time, or a weekly routine."),
+            icon="calendar",
         )
         schedule_row = QFrame()
         schedule_row.setObjectName("settingRow")
@@ -856,6 +920,7 @@ class MainWindow(QMainWindow):
                 else tr("Start when you sign in to your desktop session. This writes one per-user "
                 "autostart entry, needs no root, and is off until you turn it on.")
             ),
+            icon="power",
         )
         startup_row = QFrame()
         startup_row.setObjectName("settingRow")
@@ -885,6 +950,7 @@ class MainWindow(QMainWindow):
         technical_card, technical_layout = make_surface_card(
             tr("Codex connection"),
             tr("Check if UsageLoop can reach Codex and read your allowance."),
+            icon="plug",
         )
         connection_result = QWidget()
         result_layout = QVBoxLayout(connection_result)
@@ -1051,8 +1117,7 @@ class MainWindow(QMainWindow):
             (tr("Report a problem"), PRODUCT.bug_report_url),
             (tr("Request a feature"), PRODUCT.feature_request_url),
         ):
-            button = QPushButton(tr(label))
-            button.setObjectName("linkButton")
+            button = RowButton(tr(label), trailing="external")
             button.clicked.connect(
                 lambda checked=False, target=url: QDesktopServices.openUrl(QUrl(target))
             )
@@ -1083,6 +1148,7 @@ class MainWindow(QMainWindow):
         support, support_layout = make_surface_card(
             tr("Codex support"),
             tr("UsageLoop checks that the installed Codex client still supports every action it needs before automation runs."),
+            icon="check_circle",
         )
         support_status = QLabel(
             tr("UsageLoop is an independent open-source project. It is not affiliated with, endorsed by, "
@@ -1096,6 +1162,7 @@ class MainWindow(QMainWindow):
             tr("Privacy and safety"),
             tr("Codex keeps its own sign-in. UsageLoop never reads tokens, credentials, conversations, "
             "or account identifiers."),
+            icon="shield",
         )
         boundaries = QLabel(
             tr("\u2022 Codex automation is off until you switch it on\n"
@@ -1124,6 +1191,7 @@ class MainWindow(QMainWindow):
             button.setProperty("active", button_index == index)
             button.style().unpolish(button)
             button.style().polish(button)
+        self._paint_nav_icons(index)
         if index == 1:
             self._update_diagnostics(now=time.time())
         elif index == 2:
@@ -1146,6 +1214,9 @@ class MainWindow(QMainWindow):
                        and self.controller.settings.schedule_mode in {DAILY, WEEKLY})
         )
         pause_button.setText(tr("Resume automation" if paused else "Pause until tomorrow"))
+        if pause_button.property("iconState") != paused:
+            pause_button.setProperty("iconState", paused)
+            set_button_icon(pause_button, "play" if paused else "pause")
         pause_button.setEnabled(enabled and not self.active_operations)
         target = self.controller.settings.tomorrow_first_start(current)
         pause_button.setToolTip(
@@ -1286,6 +1357,8 @@ class MainWindow(QMainWindow):
             checked += " · " + tr("Older reading")
         self.dashboard_usage_summary.setText(checked)
         self.dashboard_usage_summary.setVisible(bool(checked))
+        self.dashboard_status_rule.setVisible(
+            bool(checked) and self.dashboard_status_header.direction() == QBoxLayout.Direction.LeftToRight)
         if self.monitor_read_failed and self.overall_icon.property("tone") != "warning":
             self.overall_title.setText(tr("Couldn’t refresh usage."))
             self.overall_detail.setText(tr("Try again or check your Codex connection."))

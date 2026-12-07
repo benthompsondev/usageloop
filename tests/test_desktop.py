@@ -464,7 +464,7 @@ class DesktopTests(unittest.TestCase):
         reading = window.monitor_snapshot
         window.usage_cards.present(reading, now=600, interval=5, verified_reset_at=18_000)
         self.assertEqual("Matches schedule check", window.usage_cards.reset_source.text())
-        self.assertTrue(window.usage_cards.pace.text().startswith("Usage pace"))
+        self.assertTrue(window.usage_cards.pace.accessibleName().startswith("Usage pace"))
         window.usage_cards.present(reading, now=18_000, interval=5, verified_reset_at=20_000)
         self.assertEqual("From schedule check", window.usage_cards.reset_source.text())
         self.assertEqual("—", window.usage_cards.metrics["five_hour"][1].text())

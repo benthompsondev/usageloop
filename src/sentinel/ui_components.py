@@ -7,12 +7,14 @@ from datetime import datetime, timedelta, tzinfo
 import re
 import time
 
-from PySide6.QtCore import QPointF, QSize, QTime, Qt
-from PySide6.QtGui import QColor, QFontMetrics, QPainter, QPen
+from PySide6.QtCore import QPointF, QRectF, QSize, QTime, Qt
+from PySide6.QtGui import (
+    QColor, QFontMetrics, QGuiApplication, QIcon, QLinearGradient, QPainter, QPen,
+)
 from PySide6.QtWidgets import (
-    QAbstractSpinBox, QCheckBox, QFrame, QGridLayout, QHBoxLayout, QLabel, QProgressBar,
-    QPushButton, QSizePolicy, QStyle, QStyleOptionSpinBox, QTimeEdit, QVBoxLayout,
-    QWidget,
+    QAbstractSpinBox, QCheckBox, QFrame, QGridLayout, QHBoxLayout, QLabel,
+    QProgressBar, QPushButton, QSizePolicy, QStyle, QStyleOptionSpinBox, QTabBar, QTimeEdit,
+    QVBoxLayout, QWidget,
 )
 
 from .i18n import format_datetime, tr, ui_locale
@@ -28,6 +30,7 @@ from .schedule import (
     next_weekly_start_after,
     schedule_summary,
 )
+from .ui_icons import icon_pixmap, make_icon, paint_icon
 from .ui_theme import TOKENS
 
 
@@ -53,29 +56,63 @@ CHAIN_OUTCOME_COPY = {
 
 
 class ToggleSwitch(QCheckBox):
-    """A compact, keyboard-accessible switch with no platform-default chrome."""
+    """A keyboard-accessible switch with no platform-default chrome.
 
-    def __init__(self, parent: QWidget | None = None):
-        super().__init__(parent)
+    An optional text label is painted to the right, so it can stand in for a
+    labelled QCheckBox while the whole row stays clickable.
+    """
+
+    TRACK_WIDTH = 46
+    TRACK_HEIGHT = 26
+
+    def __init__(self, text: str = "", parent: QWidget | None = None):
+        super().__init__(text, parent)
         self.setObjectName("toggleSwitch")
         self.setCursor(Qt.CursorShape.PointingHandCursor)
-        self.setFixedSize(42, 24)
+        if not text:
+            self.setFixedSize(self.TRACK_WIDTH, self.TRACK_HEIGHT)
+
+    def sizeHint(self) -> QSize:  # noqa: N802
+        if not self.text():
+            return QSize(self.TRACK_WIDTH, self.TRACK_HEIGHT)
+        width = self.TRACK_WIDTH + 10 + self.fontMetrics().horizontalAdvance(self.text()) + 2
+        return QSize(width, max(self.TRACK_HEIGHT, self.fontMetrics().height() + 4))
+
+    def minimumSizeHint(self) -> QSize:  # noqa: N802
+        return self.sizeHint()
+
+    def hitButton(self, pos) -> bool:  # noqa: N802
+        return self.rect().contains(pos)
 
     def paintEvent(self, event) -> None:  # noqa: N802
         painter = QPainter(self)
         painter.setRenderHint(QPainter.RenderHint.Antialiasing, True)
-        track = self.rect().adjusted(1, 1, -1, -1)
-        border = TOKENS.accent if self.isChecked() or self.hasFocus() else TOKENS.border_strong
-        painter.setPen(QPen(QColor(border), 1))
-        painter.setBrush(
-            QColor(TOKENS.accent_deep if self.isChecked() else TOKENS.surface_sunken)
-        )
-        painter.drawRoundedRect(track, 11, 11)
-        diameter = 16
-        x = self.width() - diameter - 4 if self.isChecked() else 4
+        top = (self.height() - self.TRACK_HEIGHT) / 2
+        track = QRectF(1, top + 1, self.TRACK_WIDTH - 2, self.TRACK_HEIGHT - 2)
+        checked = self.isChecked()
+        if checked:
+            fill = QLinearGradient(track.topLeft(), track.bottomRight())
+            fill.setColorAt(0, QColor(TOKENS.accent_bright))
+            fill.setColorAt(1, QColor(TOKENS.accent_deep))
+            painter.setBrush(fill)
+        else:
+            painter.setBrush(QColor(TOKENS.surface_sunken))
+        border = (TOKENS.text if checked and self.hasFocus() else TOKENS.accent
+                  if checked or self.hasFocus() else TOKENS.border_strong)
+        painter.setPen(QPen(QColor(border), 1.2 if self.hasFocus() else 1))
+        radius = track.height() / 2
+        painter.drawRoundedRect(track, radius, radius)
+        diameter = track.height() - 6
+        x = track.right() - diameter - 3 if checked else track.left() + 3
         painter.setPen(Qt.PenStyle.NoPen)
-        painter.setBrush(QColor("#F4FFFB" if self.isChecked() else TOKENS.text_muted))
-        painter.drawEllipse(x, 4, diameter, diameter)
+        painter.setBrush(QColor("#FFFFFF" if checked else TOKENS.text_muted))
+        painter.drawEllipse(QRectF(x, track.top() + 3, diameter, diameter))
+        if self.text():
+            painter.setPen(QColor(TOKENS.text if self.isEnabled() else TOKENS.text_faint))
+            painter.drawText(
+                QRectF(self.TRACK_WIDTH + 10, 0, self.width() - self.TRACK_WIDTH - 10, self.height()),
+                int(Qt.AlignmentFlag.AlignVCenter | Qt.AlignmentFlag.AlignLeft), self.text(),
+            )
 
 
 class TimeEntry(QTimeEdit):
@@ -265,6 +302,332 @@ class StatusPill(QLabel):
         self.style().polish(self)
 
 
+def screen_ratio() -> float:
+    screen = QGuiApplication.primaryScreen()
+    return max(1.0, screen.devicePixelRatio()) if screen is not None else 1.0
+
+
+def icon_label(name: str, color: str = TOKENS.accent, size: int = 20) -> QLabel:
+    """A fixed-size, non-focusable label that shows one line icon."""
+    label = QLabel()
+    label.setObjectName("cardIcon")
+    label.setFixedSize(size, size)
+    label.setPixmap(icon_pixmap(name, color, size, screen_ratio()))
+    label.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents, True)
+    return label
+
+
+def set_icon_label(label: QLabel, name: str, color: str) -> None:
+    label.setPixmap(icon_pixmap(name, color, label.width(), screen_ratio()))
+
+
+ICON_GAP = 5
+
+
+def set_button_icon(button: QPushButton, name: str, *, size: int = 18,
+                    color: str | None = None) -> None:
+    """Primary buttons carry dark ink icons; every other button a soft one.
+
+    The choice is remembered on the button, so a crowded layout can drop the
+    icon (see set_button_icon_hidden) and bring it back without knowing it.
+    """
+    button.setProperty("iconName", name)
+    button.setProperty("iconPx", size)
+    button.setProperty("iconColor", color)
+    if button.property("iconHidden"):
+        button.setIcon(QIcon())
+        return
+    primary = button.objectName() == "primaryButton"
+    color = color or (TOKENS.accent_ink if primary else TOKENS.text_soft)
+    button.setIcon(make_icon(name, color, size, disabled=TOKENS.text_faint, gap=ICON_GAP))
+    button.setIconSize(QSize(size + ICON_GAP, size))
+
+
+def button_icon_width(button: QPushButton) -> int:
+    """What the icon adds to the button's width: icon, built-in gap, Qt's 4 px."""
+    size = button.property("iconPx")
+    return 0 if size is None else int(size) + ICON_GAP + 4
+
+
+def set_button_icon_hidden(button: QPushButton, hidden: bool) -> None:
+    if bool(button.property("iconHidden")) == hidden or button.property("iconName") is None:
+        return
+    button.setProperty("iconHidden", hidden)
+    set_button_icon(button, button.property("iconName"), size=button.property("iconPx"),
+                    color=button.property("iconColor"))
+
+
+def card_header(title: str | QLabel, icon: str, *, object_name: str = "cardTitle",
+                icon_size: int = 20) -> tuple[QHBoxLayout, QLabel]:
+    """Icon plus title, the one header treatment every card shares."""
+    row = QHBoxLayout()
+    row.setContentsMargins(0, 0, 0, 0)
+    row.setSpacing(10)
+    label = title if isinstance(title, QLabel) else QLabel(title)
+    if not label.objectName():
+        label.setObjectName(object_name)
+    row.addWidget(icon_label(icon, TOKENS.accent, icon_size), 0, Qt.AlignmentFlag.AlignVCenter)
+    row.addWidget(label, 1, Qt.AlignmentFlag.AlignVCenter)
+    return row, label
+
+
+def pin_wrapped_heights(root: QWidget) -> None:
+    """Give each wrapped label inside ``root`` the height its text needs.
+
+    The dashboard columns size cards from size hints, and Qt estimates a
+    wrapped label's hint at a guessed width. Text that wraps onto more lines
+    than guessed (longer languages, narrow columns) is then cut off. Clearing
+    the minimum first matters: QLabel.heightForWidth never answers below it,
+    so a narrow moment would otherwise keep the card tall for good.
+    """
+    for label in root.findChildren(QLabel):
+        if label.wordWrap() and not label.isHidden() and label.width() > 0:
+            label.setMinimumHeight(0)
+            label.setMinimumHeight(max(0, label.heightForWidth(label.width())))
+
+
+def vertical_rule(height: int = 40) -> QFrame:
+    rule = QFrame()
+    rule.setObjectName("verticalRule")
+    rule.setFixedWidth(1)
+    rule.setFixedHeight(height)
+    return rule
+
+
+class MeterBar(QProgressBar):
+    """A pill-shaped meter painted directly, so short values never deform.
+
+    It keeps QProgressBar's value, range and accessibility. A disabled bar
+    means "not reported" and shows only a dimmer track; ``low`` switches the
+    fill to the warning colour.
+    """
+
+    def __init__(self, height: int = 10, parent: QWidget | None = None):
+        super().__init__(parent)
+        self.setObjectName("meterBar")
+        self.setRange(0, 100)
+        self.setTextVisible(False)
+        self.setFixedHeight(height)
+
+    def paintEvent(self, event) -> None:  # noqa: N802
+        painter = QPainter(self)
+        painter.setRenderHint(QPainter.RenderHint.Antialiasing, True)
+        track = QRectF(self.rect())
+        radius = track.height() / 2
+        painter.setPen(Qt.PenStyle.NoPen)
+        painter.setBrush(QColor(TOKENS.track if self.isEnabled() else "#121E2B"))
+        painter.drawRoundedRect(track, radius, radius)
+        span = self.maximum() - self.minimum()
+        if not self.isEnabled() or span <= 0 or self.value() <= self.minimum():
+            return
+        fraction = min(1.0, (self.value() - self.minimum()) / span)
+        width = min(track.width(), max(track.height(), track.width() * fraction))
+        fill = QRectF(track.left(), track.top(), width, track.height())
+        gradient = QLinearGradient(fill.topLeft(), fill.topRight())
+        if self.property("low"):
+            gradient.setColorAt(0, QColor(TOKENS.warning_deep))
+            gradient.setColorAt(1, QColor(TOKENS.warning))
+        else:
+            gradient.setColorAt(0, QColor(TOKENS.accent_deep))
+            gradient.setColorAt(1, QColor(TOKENS.accent_bright))
+        painter.setBrush(gradient)
+        painter.drawRoundedRect(fill, radius, radius)
+
+
+class StatusGlyph(QLabel):
+    """A painted status badge. The label text stays the semantic glyph."""
+
+    COLORS = {"success": TOKENS.accent, "info": TOKENS.accent,
+              "warning": TOKENS.warning, "error": TOKENS.error}
+
+    def paintEvent(self, event) -> None:  # noqa: N802
+        painter = QPainter(self)
+        painter.setRenderHint(QPainter.RenderHint.Antialiasing, True)
+        color = QColor(self.COLORS.get(self.property("tone"), TOKENS.accent))
+        glyph = self.text()
+        box = QRectF(self.rect()).adjusted(1, 1, -1, -1)
+        if glyph == "✓" or glyph == "!":
+            painter.setPen(Qt.PenStyle.NoPen)
+            painter.setBrush(color)
+            painter.drawEllipse(box)
+            ink = QColor(TOKENS.accent_ink)
+            if glyph == "✓":
+                inset = box.width() * 0.2
+                paint_icon(painter, "check", box.adjusted(inset, inset, -inset, -inset), ink, stroke=3.0)
+            else:
+                pen = QPen(ink, box.width() * 0.11)
+                pen.setCapStyle(Qt.PenCapStyle.RoundCap)
+                painter.setPen(pen)
+                cx = box.center().x()
+                painter.drawLine(QPointF(cx, box.top() + box.height() * 0.26),
+                                 QPointF(cx, box.top() + box.height() * 0.56))
+                painter.setPen(Qt.PenStyle.NoPen)
+                painter.setBrush(ink)
+                dot = box.width() * 0.07
+                painter.drawEllipse(QPointF(cx, box.top() + box.height() * 0.73), dot, dot)
+        else:
+            inner = box.adjusted(1, 1, -1, -1)
+            painter.setPen(QPen(color, 2))
+            painter.setBrush(QColor(TOKENS.accent_tint))
+            painter.drawEllipse(inner)
+            inset = inner.width() * 0.2
+            paint_icon(painter, "clock", inner.adjusted(inset, inset, -inset, -inset), color, stroke=2.4)
+
+
+class InfoChip(QFrame):
+    """A compact icon-and-text chip for supporting facts under a headline."""
+
+    def __init__(self, icon: str, label: QLabel | None = None, parent: QWidget | None = None):
+        super().__init__(parent)
+        self.setObjectName("infoChip")
+        layout = QHBoxLayout(self)
+        layout.setContentsMargins(11, 8, 12, 8)
+        layout.setSpacing(9)
+        self.icon = icon_label(icon, TOKENS.accent, 16)
+        self.label = label or QLabel()
+        if not self.label.objectName():
+            self.label.setObjectName("chipText")
+        self.label.setWordWrap(True)
+        layout.addWidget(self.icon, 0, Qt.AlignmentFlag.AlignTop)
+        layout.addWidget(self.label, 1, Qt.AlignmentFlag.AlignVCenter)
+        self._icon_name = icon
+
+    def set_tone(self, tone: str, icon: str | None = None) -> None:
+        color = {"warning": TOKENS.warning, "neutral": TOKENS.text_muted}.get(tone, TOKENS.accent)
+        self._icon_name = icon or self._icon_name
+        set_icon_label(self.icon, self._icon_name, color)
+        if self.property("tone") != tone:
+            self.setProperty("tone", tone)
+            self.style().unpolish(self)
+            self.style().polish(self)
+
+
+class RowButton(QPushButton):
+    """A full-width navigation row with a leading icon and trailing chevron."""
+
+    def __init__(self, text: str = "", icon: str | None = None, parent: QWidget | None = None,
+                 *, trailing: str = "chevron_right"):
+        super().__init__(text, parent)
+        self.setObjectName("rowButton")
+        self.trailing = trailing
+        self.setCursor(Qt.CursorShape.PointingHandCursor)
+        if icon:
+            self.setIcon(make_icon(icon, TOKENS.accent, 18, gap=ICON_GAP + 3))
+            self.setIconSize(QSize(18 + ICON_GAP + 3, 18))
+
+    def paintEvent(self, event) -> None:  # noqa: N802
+        super().paintEvent(event)
+        painter = QPainter(self)
+        size = 16
+        rect = QRectF(self.width() - 16 - size, (self.height() - size) / 2, size, size)
+        active = self.underMouse() or self.hasFocus()
+        paint_icon(painter, self.trailing, rect, TOKENS.accent if active else TOKENS.text_muted)
+
+
+class SegmentedTabBar(QTabBar):
+    """Full-width tabs that centre an icon and label together.
+
+    Painted directly so the selected tab matches the cards' teal treatment;
+    it is still a QTabBar, so arrow keys and screen readers behave natively.
+    """
+
+    HEIGHT = 46
+    GAP = 8
+
+    def __init__(self, parent: QWidget | None = None):
+        super().__init__(parent)
+        self.setObjectName("segmentedTabs")
+        self.setExpanding(True)
+        self.setDrawBase(False)
+        self.setUsesScrollButtons(False)
+        self.setElideMode(Qt.TextElideMode.ElideRight)
+        self.setMouseTracking(True)
+        self.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
+        self._icons: list[str] = []
+        self._hover = -1
+
+    def set_icons(self, names) -> None:
+        self._icons = list(names)
+        self.update()
+
+    def tabSizeHint(self, index: int) -> QSize:  # noqa: N802
+        text = self.fontMetrics().horizontalAdvance(self.tabText(index))
+        return QSize(18 + 9 + text + 48, self.HEIGHT)
+
+    def minimumTabSizeHint(self, index: int) -> QSize:  # noqa: N802
+        return QSize(96, self.HEIGHT)
+
+    def mouseMoveEvent(self, event) -> None:  # noqa: N802
+        hover = self.tabAt(event.position().toPoint())
+        if hover != self._hover:
+            self._hover = hover
+            self.update()
+        super().mouseMoveEvent(event)
+
+    def leaveEvent(self, event) -> None:  # noqa: N802
+        self._hover = -1
+        self.update()
+        super().leaveEvent(event)
+
+    def paintEvent(self, event) -> None:  # noqa: N802
+        painter = QPainter(self)
+        painter.setRenderHint(QPainter.RenderHint.Antialiasing, True)
+        metrics = self.fontMetrics()
+        last = self.count() - 1
+        for index in range(self.count()):
+            rect = QRectF(self.tabRect(index))
+            box = rect.adjusted(0.5 if index == 0 else self.GAP / 2, 0.5,
+                                -0.5 if index == last else -self.GAP / 2, -0.5)
+            selected = index == self.currentIndex()
+            gradient = QLinearGradient(box.topLeft(), box.bottomLeft())
+            if selected:
+                gradient.setColorAt(0, QColor("#143C3D"))
+                gradient.setColorAt(1, QColor("#0F2D31"))
+                border = TOKENS.accent if self.hasFocus() else "#2FB894"
+            elif index == self._hover:
+                gradient.setColorAt(0, QColor(TOKENS.surface_hover))
+                gradient.setColorAt(1, QColor(TOKENS.surface_raised))
+                border = "#3A5068"
+            else:
+                gradient.setColorAt(0, QColor("#122030"))
+                gradient.setColorAt(1, QColor("#0E1A27"))
+                border = TOKENS.border_strong
+            painter.setBrush(gradient)
+            painter.setPen(QPen(QColor(border), 1.6 if selected and self.hasFocus() else 1))
+            painter.drawRoundedRect(box, 11, 11)
+            text = metrics.elidedText(self.tabText(index), Qt.TextElideMode.ElideRight,
+                                      int(box.width() - 18 - 9 - 24))
+            has_icon = index < len(self._icons)
+            width = (18 + 9 if has_icon else 0) + metrics.horizontalAdvance(text)
+            x = box.center().x() - width / 2
+            if has_icon:
+                paint_icon(painter, self._icons[index], QRectF(x, box.center().y() - 9, 18, 18),
+                           TOKENS.accent if selected else TOKENS.text_muted)
+                x += 18 + 9
+            painter.setPen(QColor("#FFFFFF" if selected else TOKENS.text_soft))
+            painter.drawText(QRectF(x, box.top(), width + 4, box.height()),
+                             int(Qt.AlignmentFlag.AlignVCenter | Qt.AlignmentFlag.AlignLeft), text)
+
+
+class HeaderTile(QWidget):
+    """The dialog's icon tile: a tinted rounded square holding one line icon."""
+
+    def __init__(self, icon: str, size: int = 50):
+        super().__init__()
+        self.icon = icon
+        self.setFixedSize(size, size)
+
+    def paintEvent(self, event) -> None:  # noqa: N802
+        painter = QPainter(self)
+        painter.setRenderHint(QPainter.RenderHint.Antialiasing, True)
+        box = QRectF(self.rect()).adjusted(0.5, 0.5, -0.5, -0.5)
+        painter.setPen(QPen(QColor(TOKENS.accent_line), 1))
+        painter.setBrush(QColor(TOKENS.accent_tint))
+        painter.drawRoundedRect(box, 13, 13)
+        inset = box.width() * 0.26
+        paint_icon(painter, self.icon, box.adjusted(inset, inset, -inset, -inset), TOKENS.accent, stroke=2.2)
+
+
 class ProviderCard(QFrame):
     def __init__(self, state: ProviderViewState, schedule: ScheduleCard, parent: QWidget | None = None):
         super().__init__(parent)
@@ -317,6 +680,7 @@ class ProviderCard(QFrame):
         layout.addSpacing(2)
         self.sync_button = QPushButton(tr("Sync schedule"))
         self.sync_button.setObjectName("secondaryButton")
+        set_button_icon(self.sync_button, "refresh")
         self.sync_button.setToolTip(tr("Rechecks the reset clock for scheduling. Sends no model request."))
         self.sync_status = QLabel('')
         self.sync_status.setProperty("muted", True)
@@ -378,45 +742,58 @@ class ScheduleCard(QFrame):
         self.setObjectName("scheduleCard")
         self.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
         layout = QVBoxLayout(self)
-        layout.setContentsMargins(20, 16, 20, 16)
-        layout.setSpacing(9)
+        layout.setContentsMargins(24, 20, 24, 20)
+        layout.setSpacing(8)
 
-        header = QHBoxLayout()
-        name = QLabel(tr("Automation"))
-        name.setObjectName("providerName")
+        header, _name = card_header(tr("Automation"), "bolt")
         self.automation_toggle = ToggleSwitch()
         self.automation_toggle.setAccessibleName(tr("Keep my 5-hour windows ready"))
         self.automation_toggle.setToolTip(tr("Turn UsageLoop automation on or off"))
-        header.addWidget(name)
-        header.addStretch()
-        header.addWidget(self.automation_toggle)
+        header.addWidget(self.automation_toggle, 0, Qt.AlignmentFlag.AlignVCenter)
         layout.addLayout(header)
+        layout.addSpacing(4)
 
         self.mode_label = QLabel()
         self.mode_label.setObjectName("scheduleMode")
+        self.mode_label.setWordWrap(True)
         layout.addWidget(self.mode_label)
         self.detail_label = QLabel()
         self.detail_label.setObjectName("detail")
         self.detail_label.setWordWrap(True)
         layout.addWidget(self.detail_label)
+        layout.addSpacing(6)
         layout.addStretch(1)
 
         next_title = QLabel(tr("NEXT ACTION"))
         next_title.setObjectName("eyebrow")
         layout.addWidget(next_title)
+        next_row = QHBoxLayout()
+        next_row.setSpacing(10)
+        self.next_icon = icon_label("calendar", TOKENS.accent, 20)
+        # Three pixels taller than the icon so it centres on the first text line.
+        self.next_icon.setFixedSize(20, 23)
+        self.next_icon.setAlignment(Qt.AlignmentFlag.AlignBottom | Qt.AlignmentFlag.AlignHCenter)
+        next_row.addWidget(self.next_icon, 0, Qt.AlignmentFlag.AlignTop)
         self.next_label = QLabel()
         self.next_label.setObjectName("scheduleNext")
         self.next_label.setWordWrap(True)
-        layout.addWidget(self.next_label)
+        self.next_label.setAlignment(Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignTop)
+        next_row.addWidget(self.next_label, 1)
+        layout.addLayout(next_row)
+        layout.addSpacing(6)
         self.pause_button = QPushButton(tr("Pause until tomorrow"))
         self.pause_button.setObjectName("secondaryButton")
+        set_button_icon(self.pause_button, "pause")
         self.manage_button = QPushButton(tr("Manage schedule"))
         self.manage_button.setObjectName("secondaryButton")
+        set_button_icon(self.manage_button, "calendar")
         self.history_button = QPushButton(tr("Recent starts"))
         self.history_button.setObjectName("secondaryButton")
+        set_button_icon(self.history_button, "history")
         self.history_button.setToolTip(tr("See which window starts were confirmed, not sent, or left uncertain."))
         self.actions = QGridLayout()
-        self.actions.setSpacing(8)
+        self.actions.setHorizontalSpacing(8)
+        self.actions.setVerticalSpacing(10)
         self.actions.setColumnStretch(0, 1)
         self.actions.setColumnStretch(1, 1)
         self.actions.addWidget(self.manage_button, 0, 0)
@@ -431,8 +808,61 @@ class ScheduleCard(QFrame):
     def fit_wrapped_text(self) -> None:
         margins = self.layout().contentsMargins()
         width = max(1, self.width() - margins.left() - margins.right())
-        for label in (self.detail_label, self.next_label, self.last_action_label):
-            label.setMinimumHeight(max(0, label.heightForWidth(width)))
+        # QLabel.heightForWidth never answers below the label's own minimum
+        # height, so clear it first; otherwise a narrow window leaves the card
+        # permanently too tall once it widens again.
+        for label, available in ((self.mode_label, width), (self.detail_label, width),
+                                 (self.last_action_label, width),
+                                 # The next action sits beside its 20 px icon and 10 px gap.
+                                 (self.next_label, max(1, width - 30))):
+            label.setMinimumHeight(0)
+            label.setMinimumHeight(max(0, label.heightForWidth(available)))
+        self._fit_actions(width)
+
+    def _fit_actions(self, width: int) -> None:
+        """Keep every action label whole as the card narrows.
+
+        Two dashboard columns at 1024 px leave each button about 210 px, which
+        longer French and Portuguese labels need on their own. The icons go
+        first, together; if the labels still cannot share a row (a larger UI
+        font, wider system fonts), the buttons stack in one column. Both steps
+        undo themselves as soon as there is room.
+        """
+        sync = getattr(self, "_sync_action", None)
+        if sync is None:
+            # ProviderCard adds its Sync button to this grid after construction.
+            own = (self.manage_button, self.history_button, self.pause_button)
+            found = [self.actions.itemAt(index).widget() for index in range(self.actions.count())]
+            sync = self._sync_action = next(
+                (widget for widget in found if isinstance(widget, QPushButton) and widget not in own), None)
+        buttons = [self.manage_button, self.history_button, sync, self.pause_button]
+        buttons = [button for button in buttons if isinstance(button, QPushButton)]
+
+        def text_width(button: QPushButton) -> int:
+            if button.isHidden():
+                return 0
+            icon = 0 if button.property("iconHidden") else button_icon_width(button)
+            return button.sizeHint().width() - icon
+
+        # Row-major pairs: the first column holds every other button.
+        left = max((text_width(button) for button in buttons[0::2]), default=0)
+        right = max((text_width(button) for button in buttons[1::2]), default=0)
+        icon = max((button_icon_width(button) for button in buttons), default=0)
+        spacing = self.actions.horizontalSpacing()
+        for button in buttons:
+            set_button_icon_hidden(button, left + right + 2 * icon + spacing > width)
+        self._stack_actions(left + right + spacing > width, buttons)
+
+    def _stack_actions(self, stacked: bool, buttons: list[QPushButton]) -> None:
+        if getattr(self, "_actions_stacked", False) == stacked:
+            return
+        self._actions_stacked = stacked
+        for button in buttons:
+            self.actions.removeWidget(button)
+        for index, button in enumerate(buttons):
+            row, column = (index, 0) if stacked else divmod(index, 2)
+            self.actions.addWidget(button, row, column)
+        self.actions.setColumnStretch(1, 0 if stacked else 1)
 
     def resizeEvent(self, event) -> None:
         super().resizeEvent(event)
@@ -686,16 +1116,14 @@ def _automatic_action_copy(state: ProviderViewState, *, now: float) -> str:
 
 
 def _metric_bar(name: str) -> QProgressBar:
-    bar = QProgressBar()
+    bar = MeterBar(8)
     bar.setObjectName(name)
-    bar.setRange(0, 100)
-    bar.setTextVisible(False)
-    bar.setFixedHeight(6)
     return bar
 
 
 def make_surface_card(
-    title: str, description: str | None = None, *, parent: QWidget | None = None
+    title: str, description: str | None = None, *, icon: str | None = None,
+    parent: QWidget | None = None,
 ) -> tuple[QFrame, QVBoxLayout]:
     card = QFrame(parent)
     card.setObjectName("surfaceCard")
@@ -704,7 +1132,15 @@ def make_surface_card(
     layout.setSpacing(10)
     title_label = QLabel(tr(title))
     title_label.setObjectName("sectionTitle")
-    layout.addWidget(title_label)
+    if icon:
+        # A widget rather than a bare layout, so every item in the card stays a
+        # widget that layout checks can measure.
+        header_widget = QWidget()
+        header, _ = card_header(title_label, icon, icon_size=19)
+        header_widget.setLayout(header)
+        layout.addWidget(header_widget)
+    else:
+        layout.addWidget(title_label)
     if description:
         description_label = QLabel(tr(description))
         description_label.setProperty("muted", True)

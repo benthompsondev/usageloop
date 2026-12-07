@@ -507,5 +507,70 @@ class FooterTests(unittest.TestCase):
         self.assertLess(self.footer.height(), 60)
 
 
+class DashboardFitTests(unittest.TestCase):
+    """Cards restack or drop decoration instead of clipping their text."""
+
+    def setUp(self):
+        import tempfile
+        from pathlib import Path
+
+        self._dir = tempfile.TemporaryDirectory()
+        self.addCleanup(self._dir.cleanup)
+        self.app, self.window = build_window(Path(self._dir.name))
+        self.addCleanup(self.window.close)
+
+    def settle(self, width, height):
+        self.window.resize(width, height)
+        self.window.show()
+        for _ in range(3):
+            self.window.layout().activate()
+            for _ in range(4):
+                self.app.processEvents()
+
+    def test_schedule_actions_keep_their_full_labels(self):
+        """Longer labels once clipped in the 2x2 grid at 1024 px."""
+        card = self.window.schedule_card
+        for width, height in (*SUPPORTED_SIZES, (720, 560)):
+            with self.subTest(size=f"{width}x{height}"):
+                self.settle(width, height)
+                for button in card.findChildren(QPushButton):
+                    if button.isVisible():
+                        self.assertGreaterEqual(button.width(), button.sizeHint().width(), button.text())
+
+    def test_hero_settles_instead_of_flipping_between_layouts(self):
+        """A countdown near the limit used to stack and unstack on alternate passes."""
+        from PySide6.QtWidgets import QBoxLayout
+        from sentinel.usage_snapshot import UsageCards
+
+        cards = UsageCards()
+        value = cards.metrics["five_hour"][1]
+        value.setText("82%")
+        cards.countdown.setText("Reset in 3h 42m")
+        cards.countdown.show()
+        full = QFont(cards.countdown.font())
+        full.setPixelSize(cards.COUNTDOWN_PX)
+        side_by_side = (value.sizeHint().width() + QFontMetrics(full).horizontalAdvance(cards.countdown.text())
+                        + cards.HERO_ROW_SPACING * 2 + 1 + 24)
+        margins = cards.hero.layout().contentsMargins()
+        # Just too narrow side by side, but wide enough under the stacked spacing.
+        cards.hero.resize(side_by_side - 10 + margins.left() + margins.right(), 300)
+        directions = []
+        for _ in range(3):
+            cards.fit_hero()
+            directions.append(cards.value_row.direction())
+        self.assertEqual([QBoxLayout.Direction.TopToBottom] * 3, directions)
+
+    def test_mini_view_grows_for_wrapped_lines(self):
+        self.window.show_mini_usage()
+        mini = self.window.mini_usage_window
+        self.addCleanup(mini.close)
+        mini.status.setText("A reading that wraps across several lines in a longer language. " * 3)
+        mini.resize(mini.minimumWidth() + 20, mini.height())
+        for _ in range(4):
+            self.app.processEvents()
+        self.assertGreaterEqual(mini.height(), mini.layout().totalHeightForWidth(mini.width()))
+        self.assertGreaterEqual(mini.status.height(), mini.status.heightForWidth(mini.status.width()))
+
+
 if __name__ == "__main__":
     unittest.main()

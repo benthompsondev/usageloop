@@ -9,27 +9,35 @@ from .i18n import current_language
 
 @dataclass(frozen=True)
 class ThemeTokens:
-    background: str = "#0A111C"
-    background_deep: str = "#070D16"
-    surface: str = "#101B29"
-    surface_sunken: str = "#0C1522"
-    surface_raised: str = "#16222F"
-    surface_hover: str = "#1B283A"
-    border: str = "#253449"
-    border_strong: str = "#33465E"
+    background: str = "#0A121D"
+    background_deep: str = "#070E17"
+    background_glow: str = "#0D1F29"
+    surface: str = "#0F1B29"
+    surface_end: str = "#0C1723"
+    surface_sunken: str = "#0A1520"
+    surface_raised: str = "#132233"
+    surface_hover: str = "#182A3D"
+    border: str = "#1E2E41"
+    border_strong: str = "#2A3D53"
     text: str = "#EDF3FA"
     text_soft: str = "#C2CEDC"
     text_muted: str = "#8B99AA"
     text_faint: str = "#6B7A8C"
     accent: str = "#22D3A1"
+    accent_bright: str = "#34E5B3"
     accent_deep: str = "#10B981"
-    accent_hover: str = "#22D3A1"
-    accent_ink: str = "#04150E"
+    accent_hover: str = "#3BE2B4"
+    accent_ink: str = "#03140D"
+    accent_tint: str = "#10292E"
+    accent_line: str = "#1F5A54"
+    hero_border: str = "#25675F"
+    track: str = "#1A2A3B"
     info: str = "#74C4FF"
     warning: str = "#F1D38A"
+    warning_deep: str = "#E0A93B"
     error: str = "#FFB4AE"
     radius_small: int = 8
-    radius: int = 12
+    radius: int = 14
     radius_large: int = 16
     space_1: int = 4
     space_2: int = 8
@@ -50,16 +58,33 @@ def desktop_stylesheet(tokens: ThemeTokens = TOKENS) -> str:
         '"Microsoft YaHei UI", "Noto Sans CJK SC", "Noto Sans SC", "Segoe UI"'
         if current_language() == "zh_CN" else
         '"Yu Gothic UI", "Noto Sans CJK JP", "Noto Sans JP", "Meiryo", "Segoe UI"'
-        if current_language() == "ja" else '"Segoe UI Variable", "Segoe UI"'
+        if current_language() == "ja" else '"Segoe UI Variable Text", "Segoe UI Variable", "Segoe UI"'
     )
+    card = f"""
+        background: qlineargradient(x1:0, y1:0, x2:1, y2:1,
+            stop:0 {tokens.surface}, stop:1 {tokens.surface_end});
+        border: 1px solid {tokens.border};
+        border-radius: {tokens.radius}px;
+    """
     return f"""
     QWidget {{
         color: {tokens.text};
         font-family: {font_family};
         font-size: 14px;
     }}
-    QMainWindow, QWidget#appRoot, QScrollArea, QScrollArea > QWidget > QWidget {{
-        background: {tokens.background};
+    QMainWindow, QDialog#appRoot {{ background: {tokens.background}; }}
+    QWidget#appRoot {{
+        background: qlineargradient(x1:0, y1:0, x2:0.35, y2:1,
+            stop:0 {tokens.background_glow}, stop:0.38 {tokens.background},
+            stop:1 {tokens.background_deep});
+    }}
+    QDialog#appRoot {{
+        background: qlineargradient(x1:1, y1:0, x2:0.55, y2:0.6,
+            stop:0 #0E2229, stop:0.5 {tokens.background}, stop:1 {tokens.background});
+    }}
+    QScrollArea, QScrollArea > QWidget > QWidget, QWidget#pageSurface,
+    QStackedWidget, QTabWidget > QStackedWidget, QTabWidget > QStackedWidget > QWidget {{
+        background: transparent;
     }}
     QScrollArea {{ border: 0; }}
     QScrollBar:vertical {{
@@ -68,107 +93,127 @@ def desktop_stylesheet(tokens: ThemeTokens = TOKENS) -> str:
     QScrollBar::handle:vertical {{
         background: {tokens.border_strong}; border-radius: 5px; min-height: 32px;
     }}
+    QScrollBar::handle:vertical:hover {{ background: #3A5068; }}
     QScrollBar::add-line:vertical, QScrollBar::sub-line:vertical {{ height: 0; }}
+    QScrollBar::add-page:vertical, QScrollBar::sub-page:vertical {{ background: transparent; }}
+
     QFrame#appHeader {{
-        background: {tokens.background_deep};
+        background: qlineargradient(x1:0, y1:0, x2:1, y2:0.4,
+            stop:0 {tokens.background_deep}, stop:0.48 #09141E, stop:0.6 #0E2028,
+            stop:0.7 #0A1720, stop:1 {tokens.background_deep});
         border-bottom: 1px solid {tokens.border};
     }}
-    QLabel#brandMark {{
-        background: {tokens.accent}; color: {tokens.accent_ink};
-        border-radius: 11px; font-size: 15px; font-weight: 800;
-    }}
-    QLabel#appName {{ font-size: 19px; font-weight: 750; color: {tokens.text}; }}
+    QLabel#appName {{ font-size: 19px; font-weight: 700; color: {tokens.text}; }}
     QLabel#appPurpose, QLabel#muted, QLabel[muted="true"] {{ color: {tokens.text_muted}; }}
+    QLabel#appPurpose {{ font-size: 14px; }}
     QPushButton#navButton {{
         background: transparent; border: 1px solid transparent;
-        border-radius: {tokens.radius_small}px; color: {tokens.text_muted};
-        padding: 8px 13px; font-weight: 650;
+        border-radius: 10px; color: {tokens.text_soft};
+        padding: 8px 14px; font-size: 13px; font-weight: 600;
     }}
-    QPushButton#navButton:hover {{ background: {tokens.surface}; color: {tokens.text}; }}
-    QPushButton#navButton:focus {{ border: 1px solid {tokens.accent}; }}
+    QPushButton#navButton:hover {{ background: {tokens.surface_raised}; color: {tokens.text}; }}
+    QPushButton#navButton:focus {{ border: 1px solid #8FA6BD; }}
     QPushButton#navButton[active="true"] {{
-        background: {tokens.surface_raised}; color: {tokens.accent};
-        border: 1px solid {tokens.border_strong};
+        background: qlineargradient(x1:0, y1:0, x2:0, y2:1, stop:0 #12312F, stop:1 #0E2427);
+        color: {tokens.accent}; border: 1px solid #2A8F78;
     }}
-    QLabel#pageTitle {{ font-size: 29px; font-weight: 780; color: {tokens.text}; }}
+    QPushButton#navButton[active="true"]:focus {{ border: 1px solid {tokens.accent_hover}; }}
+    QLabel#pageTitle {{ font-size: 29px; font-weight: 700; color: {tokens.text}; }}
     QLabel#pageIntro {{ font-size: 14px; color: {tokens.text_muted}; }}
+    QLabel#dialogTitle {{ font-size: 27px; font-weight: 700; color: {tokens.text}; }}
+
     QFrame#surfaceCard, QFrame#providerCard, QFrame#scheduleCard,
-    QFrame#overallStatusCard, QFrame#weeklySafetyCard {{
-        background: qlineargradient(x1:0, y1:0, x2:1, y2:1,
-            stop:0 {tokens.surface}, stop:1 #0E1926);
-        border: 1px solid {tokens.border};
-        border-radius: {tokens.radius}px;
-    }}
+    QFrame#weeklySafetyCard, QFrame#allowanceCard, QFrame#metricPanel,
+    QFrame#chartPanel {{ {card} }}
     QFrame#overallStatusCard {{
         background: qlineargradient(x1:0, y1:0, x2:1, y2:0,
-            stop:0 #132734, stop:1 {tokens.surface_raised});
-        border: 1px solid {tokens.border_strong};
-    }}
-    QLabel#overallIcon {{
-        background: transparent; border: 0;
-        font-size: 20px; font-weight: 800;
-    }}
-    QLabel#overallIcon[tone="success"] {{ color: {tokens.accent}; }}
-    QLabel#overallIcon[tone="info"] {{ color: {tokens.accent}; }}
-    QLabel#overallIcon[tone="warning"] {{ color: {tokens.warning}; }}
-    QLabel#overallIcon[tone="error"] {{ color: {tokens.error}; }}
-    QLabel#overallTitle {{ font-size: 18px; font-weight: 760; color: {tokens.text}; }}
-    QLabel#eyebrow {{
-        color: {tokens.accent}; font-size: 11px; font-weight: 800;
-    }}
-    QLabel#sectionTitle {{ font-size: 17px; font-weight: 720; color: {tokens.text}; }}
-    QLabel#providerName {{ font-size: 18px; font-weight: 740; color: {tokens.text}; }}
-    QLabel#countdown {{ font-size: 29px; font-weight: 780; color: {tokens.text}; }}
-    QFrame#windowHero {{
-        background: qlineargradient(x1:0, y1:0, x2:1, y2:1, stop:0 #103139, stop:0.62 #10242F, stop:1 {tokens.surface});
-        border: 1px solid #27766F; border-radius: {tokens.radius}px;
-    }}
-    QFrame#allowanceCard {{
-        background: {tokens.surface}; border: 1px solid {tokens.border}; border-radius: {tokens.radius}px;
-    }}
-    QFrame#snapshotHeader {{
-        background: qlineargradient(x1:0, y1:0, x2:1, y2:0, stop:0 #103139, stop:1 {tokens.surface});
+            stop:0 #0F2128, stop:0.5 {tokens.surface}, stop:1 {tokens.surface_end});
         border: 1px solid {tokens.border_strong}; border-radius: {tokens.radius}px;
     }}
-    QLabel#windowRemaining {{ font-size: 32px; font-weight: 800; color: {tokens.text}; }}
-    QLabel#windowCountdown {{ font-size: 23px; font-weight: 750; color: {tokens.text}; }}
-    QLabel#windowResetSource[confirmed="true"] {{ color: {tokens.accent}; }}
-    QLabel#windowPace, QLabel#resetGuidance {{
-        color: {tokens.text_soft}; background: #142F35; border: 1px solid #245552;
-        border-radius: 7px; padding: 7px 9px;
+    QFrame#windowHero {{
+        background: qlineargradient(x1:0, y1:0, x2:1, y2:1,
+            stop:0 #10343A, stop:0.42 #0F2632, stop:1 {tokens.surface_end});
+        border: 1px solid {tokens.hero_border}; border-radius: {tokens.radius}px;
     }}
-    QLabel#snapshotAmount {{ font-size: 19px; font-weight: 770; color: {tokens.text}; }}
-    QLabel#weeklyValue {{ font-size: 23px; font-weight: 780; color: {tokens.text}; }}
-    QFrame#usageMetric {{ background: {tokens.surface_raised}; border: 1px solid {tokens.border}; border-radius: 9px; }}
-    QLabel#scheduleMode {{ font-size: 26px; font-weight: 770; color: {tokens.text}; }}
-    QLabel#scheduleNext {{ font-size: 17px; font-weight: 700; color: {tokens.accent}; }}
-    QLabel#lastAction {{ color: {tokens.text_muted}; font-size: 12px; padding: 0 4px; }}
+    QFrame#verticalRule {{ background: #2A4152; border: 0; }}
+    QFrame#cardRule {{ background: {tokens.border}; border: 0; max-height: 1px; }}
+    QFrame#footerRule {{ background: {tokens.border}; border: 0; }}
+
+    QLabel#overallTitle {{ font-size: 18px; font-weight: 700; color: {tokens.text}; }}
+    QLabel#overallSummary {{ font-size: 14px; color: {tokens.text_muted}; }}
+    QLabel#eyebrow {{
+        color: {tokens.accent}; font-size: 12px; font-weight: 700;
+    }}
+    QLabel#sectionTitle {{ font-size: 16px; font-weight: 650; color: {tokens.text}; }}
+    QLabel#cardTitle {{ font-size: 17px; font-weight: 650; color: {tokens.text}; }}
+    QLabel#providerName {{ font-size: 17px; font-weight: 650; color: {tokens.text}; }}
+    QLabel#countdown {{ font-size: 28px; font-weight: 700; color: {tokens.text}; }}
+    QLabel#windowRemaining {{ font-size: 54px; font-weight: 700; color: {tokens.text_faint}; }}
+    QLabel#miniRemaining {{ font-size: 20px; font-weight: 650; color: {tokens.text_soft}; }}
+    QLabel#windowCountdown {{ font-size: 27px; font-weight: 700; color: {tokens.text}; }}
+    QLabel#windowCountdown[compact="true"] {{ font-size: 22px; }}
+    QLabel#heroMeta {{ font-size: 14px; color: {tokens.text_muted}; }}
+    QFrame#infoChip {{
+        background: #0E1F2A; border: 1px solid #22394B; border-radius: 9px;
+    }}
+    QFrame#infoChip[tone="success"], QFrame#infoChip[tone="accent"] {{
+        background: #0F2A2D; border: 1px solid #22524B;
+    }}
+    QFrame#infoChip[tone="warning"] {{
+        background: #2A2416; border: 1px solid #5A4A26;
+    }}
+    QLabel#chipText {{ color: {tokens.text_soft}; font-size: 13px; }}
+    QLabel#windowPace {{ color: {tokens.text_soft}; font-size: 13px; }}
+    QLabel#windowResetSource {{ color: {tokens.text_soft}; font-size: 13px; }}
+    QLabel#resetGuidance {{ color: {tokens.text_soft}; font-size: 13px; }}
+    QLabel#snapshotAmount {{ font-size: 23px; font-weight: 700; color: {tokens.text}; }}
+    QLabel#metricValue {{ font-size: 24px; font-weight: 700; color: {tokens.text}; }}
+    QLabel#metricCaption {{ font-size: 13px; color: {tokens.text_muted}; }}
+    QLabel#weeklyValue {{ font-size: 24px; font-weight: 700; color: {tokens.text}; }}
+    QLabel#bankedCount {{ font-size: 28px; font-weight: 700; color: {tokens.text}; }}
+    QLabel#bankedCount[empty="true"] {{ font-size: 20px; font-weight: 650; color: {tokens.text_soft}; }}
+    QFrame#usageMetric {{
+        background: {tokens.surface_raised}; border: 1px solid {tokens.border};
+        border-radius: 12px;
+    }}
+    QFrame#resetCard {{
+        background: qlineargradient(x1:0, y1:0, x2:1, y2:1,
+            stop:0 {tokens.surface}, stop:1 {tokens.surface_end});
+        border: 1px solid {tokens.border}; border-radius: 12px;
+    }}
+    QFrame#resetCard[tone="warning"] {{ border: 1px solid #5A4A26; }}
+    QFrame#resetCard[tone="info"] {{ border: 1px solid #22524B; }}
+    QLabel#resetExpiry {{ font-size: 16px; font-weight: 650; color: {tokens.text}; }}
+    QLabel#scheduleMode {{ font-size: 26px; font-weight: 700; color: {tokens.text}; }}
+    QLabel#scheduleNext {{ font-size: 17px; font-weight: 650; color: {tokens.accent}; }}
+    QLabel#lastAction {{ color: {tokens.text_muted}; font-size: 12px; }}
     QLabel#secondaryMetric {{ color: {tokens.text_soft}; font-size: 13px; }}
-    QLabel#detail {{ color: {tokens.text_muted}; line-height: 1.4; }}
+    QLabel#detail {{ color: {tokens.text_muted}; font-size: 14px; }}
     QLabel#statusPill {{
-        border-radius: 10px; padding: 4px 9px; font-size: 10px; font-weight: 800;
+        border-radius: 10px; padding: 4px 10px; font-size: 12px; font-weight: 650;
     }}
     QLabel#statusPill[tone="success"] {{
-        color: {tokens.accent}; background: #22D3A11C; border: 1px solid #22D3A155;
+        color: {tokens.accent}; background: #10292E; border: 1px solid #22524B;
     }}
     QLabel#statusPill[tone="warning"] {{
-        color: {tokens.warning}; background: #E3B34118; border: 1px solid #E3B34155;
+        color: {tokens.warning}; background: #2A2416; border: 1px solid #5A4A26;
     }}
     QLabel#statusPill[tone="error"] {{
-        color: {tokens.error}; background: #F8514918; border: 1px solid #F8514955;
+        color: {tokens.error}; background: #2C1A1E; border: 1px solid #6A3438;
     }}
     QLabel#statusPill[tone="info"] {{
-        color: {tokens.info}; background: #1E9FFF18; border: 1px solid #1E9FFF55;
+        color: {tokens.accent}; background: #10292E; border: 1px solid #22524B;
     }}
     QLabel#statusPill[tone="neutral"] {{
-        color: {tokens.text_muted}; background: {tokens.surface_sunken};
-        border: 1px solid {tokens.border};
+        color: {tokens.text_soft}; background: {tokens.surface_raised};
+        border: 1px solid {tokens.border_strong};
     }}
     QCheckBox#automationToggle {{
-        spacing: 13px; font-size: 17px; font-weight: 720; color: {tokens.text};
+        spacing: 13px; font-size: 17px; font-weight: 650; color: {tokens.text};
     }}
+    QCheckBox {{ spacing: 10px; }}
     QCheckBox::indicator {{
-        width: 38px; height: 22px; border-radius: 11px;
+        width: 18px; height: 18px; border-radius: 5px;
         background: {tokens.surface_sunken}; border: 1px solid {tokens.border_strong};
     }}
     QCheckBox::indicator:hover {{ border: 1px solid {tokens.text_muted}; }}
@@ -184,7 +229,7 @@ def desktop_stylesheet(tokens: ThemeTokens = TOKENS) -> str:
     QComboBox:hover, QTimeEdit:hover {{ border-color: {tokens.accent}; }}
     QComboBox:focus, QTimeEdit:focus {{ border: 1px solid {tokens.accent}; }}
     QTimeEdit {{
-        min-width: 152px; padding: 8px 38px 8px 12px; font-weight: 680;
+        min-width: 152px; padding: 8px 38px 8px 12px; font-weight: 650;
         selection-background-color: {tokens.accent_deep};
         selection-color: #F4FFFB;
     }}
@@ -220,9 +265,59 @@ def desktop_stylesheet(tokens: ThemeTokens = TOKENS) -> str:
     }}
     QPushButton {{
         background: {tokens.surface_raised}; color: {tokens.text_soft};
-        border: 1px solid {tokens.border_strong}; border-radius: {tokens.radius_small}px;
-        padding: 9px 14px; font-weight: 650;
+        border: 1px solid {tokens.border_strong}; border-radius: 10px;
+        padding: 9px 15px; font-weight: 600;
     }}
+    QPushButton:hover {{ background: {tokens.surface_hover}; color: {tokens.text}; }}
+    QPushButton:focus {{ border: 1px solid {tokens.accent}; }}
+    QPushButton:disabled {{ color: {tokens.text_faint}; background: {tokens.surface_sunken}; }}
+    QPushButton#primaryButton {{
+        background: qlineargradient(x1:0, y1:0, x2:1, y2:1,
+            stop:0 {tokens.accent_bright}, stop:1 #17C292);
+        color: {tokens.accent_ink}; border: 1px solid #4AEBC0;
+        padding: 9px 18px; font-weight: 650;
+    }}
+    QPushButton#primaryButton:hover {{
+        background: qlineargradient(x1:0, y1:0, x2:1, y2:1,
+            stop:0 #52EDC1, stop:1 {tokens.accent});
+    }}
+    QPushButton#primaryButton:pressed {{ background: {tokens.accent_deep}; }}
+    QPushButton#primaryButton:focus {{ border: 1px solid #E8FFF6; }}
+    QPushButton#primaryButton:disabled {{
+        background: #15322E; color: #5F8C80; border: 1px solid #1F4A42;
+    }}
+    QPushButton#secondaryButton {{
+        background: qlineargradient(x1:0, y1:0, x2:0, y2:1,
+            stop:0 #142436, stop:1 #101D2C);
+        border: 1px solid {tokens.border_strong};
+        border-radius: 10px; color: {tokens.text}; padding: 9px 14px;
+    }}
+    QPushButton#secondaryButton:hover {{
+        border-color: {tokens.accent}; color: {tokens.accent_hover};
+        background: {tokens.surface_hover};
+    }}
+    QPushButton#secondaryButton:pressed {{ background: #0F2A2D; }}
+    QPushButton#secondaryButton:focus {{ border: 1px solid {tokens.accent}; }}
+    QPushButton#secondaryButton:disabled {{ color: {tokens.text_faint}; border-color: {tokens.border}; }}
+    QPushButton#ghostButton {{
+        background: transparent; border: 1px solid transparent; border-radius: 8px;
+        color: {tokens.accent}; padding: 5px 8px; font-weight: 600; font-size: 13px;
+    }}
+    QPushButton#ghostButton:hover {{ background: {tokens.accent_tint}; border-color: {tokens.accent_line}; }}
+    QPushButton#ghostButton:focus {{ border: 1px solid {tokens.accent}; }}
+    QPushButton#rowButton {{
+        background: {tokens.surface_raised}; border: 1px solid {tokens.border_strong};
+        border-radius: 12px; color: {tokens.text}; padding: 12px 40px 12px 14px;
+        text-align: left; font-weight: 600;
+    }}
+    QPushButton#rowButton:hover {{ border-color: {tokens.accent}; background: {tokens.surface_hover}; }}
+    QPushButton#rowButton:focus {{ border: 1px solid {tokens.accent}; }}
+    QPushButton#linkButton {{
+        background: {tokens.surface_sunken}; color: {tokens.text_soft};
+        border: 1px solid {tokens.border}; text-align: left;
+    }}
+    QPushButton#linkButton:hover {{ color: {tokens.accent}; border-color: {tokens.accent_deep}; }}
+
     QTabWidget::pane {{ border: 0; }}
     QTabBar::tab {{
         background: {tokens.surface}; color: {tokens.text_soft}; border: 1px solid {tokens.border};
@@ -232,60 +327,42 @@ def desktop_stylesheet(tokens: ThemeTokens = TOKENS) -> str:
         background: #153538; border-color: #278C80; color: {tokens.accent}; font-weight: 700;
     }}
     QTabBar::tab:hover:!selected {{ background: {tokens.surface_raised}; }}
-    QProgressBar#activityBar {{ border: 0; border-radius: 4px; background: {tokens.surface_raised}; }}
-    QProgressBar#activityBar::chunk {{ background: {tokens.accent}; border-radius: 4px; }}
     QTabBar::tab:focus {{ border: 1px solid {tokens.accent}; }}
-    QPushButton:hover {{ background: {tokens.surface_hover}; color: {tokens.text}; }}
-    QPushButton:focus {{ border: 1px solid {tokens.accent}; }}
-    QPushButton:disabled {{ color: {tokens.text_faint}; background: {tokens.surface_sunken}; }}
-    QPushButton#primaryButton {{
-        background: {tokens.accent_deep}; color: #E8FFF0; border: 1px solid {tokens.accent};
-    }}
-    QPushButton#primaryButton:hover {{ background: {tokens.accent_hover}; }}
-    QPushButton#secondaryButton {{
-        background: {tokens.surface_raised}; border: 1px solid {tokens.border_strong};
-        border-radius: 8px; color: {tokens.text}; padding: 8px 14px;
-    }}
-    QPushButton#secondaryButton:hover {{ border-color: {tokens.accent}; color: {tokens.accent}; }}
-    QPushButton#secondaryButton:disabled {{ color: {tokens.text_muted}; border-color: {tokens.border}; }}
-    QPushButton#linkButton {{
-        background: {tokens.surface_sunken}; color: {tokens.text_soft};
-        border: 1px solid {tokens.border}; text-align: left;
-    }}
-    QPushButton#linkButton:hover {{ color: {tokens.accent}; border-color: {tokens.accent_deep}; }}
+    QTabBar#segmentedTabs {{ background: transparent; font-size: 15px; font-weight: 600; }}
+
     QFrame#settingRow {{
         background: {tokens.surface_sunken}; border: 1px solid {tokens.border};
-        border-radius: {tokens.radius_small}px;
+        border-radius: 10px;
     }}
     QFrame#weeklySchedulePanel {{
         background: transparent; border: 0;
     }}
     QFrame#weeklyGroupCard, QFrame#weeklyPreviewCard, QFrame#aboutActions {{
         background: {tokens.surface_raised}; border: 1px solid {tokens.border_strong};
-        border-radius: {tokens.radius_small}px;
+        border-radius: 10px;
     }}
     QLabel#weeklyGroupTitle {{
-        color: {tokens.text}; font-size: 14px; font-weight: 750;
+        color: {tokens.text}; font-size: 14px; font-weight: 650;
     }}
     QFrame#weeklyDayRow, QFrame#weeklyPreviewMetric, QFrame#aboutStep {{
         background: {tokens.surface_sunken}; border: 1px solid {tokens.border};
-        border-radius: {tokens.radius_small}px;
+        border-radius: 10px;
     }}
-    QLabel#weeklyDayLabel {{ color: {tokens.text_soft}; font-weight: 680; }}
+    QLabel#weeklyDayLabel {{ color: {tokens.text_soft}; font-weight: 600; }}
     QFrame#weeklyPreviewCard {{ border-left: 3px solid {tokens.accent}; }}
     QLabel#weeklyPreviewLabel {{ color: {tokens.text_muted}; font-size: 12px; }}
-    QLabel#weeklyPreviewValue {{ color: {tokens.accent}; font-size: 19px; font-weight: 760; }}
+    QLabel#weeklyPreviewValue {{ color: {tokens.accent}; font-size: 19px; font-weight: 700; }}
     QFrame#aboutHero {{
         background: qlineargradient(x1:0, y1:0, x2:1, y2:1,
-            stop:0 {tokens.surface}, stop:1 #0D1B29);
-        border: 1px solid {tokens.border_strong}; border-radius: {tokens.radius_large}px;
+            stop:0 #10343A, stop:0.45 #0F2632, stop:1 {tokens.surface_end});
+        border: 1px solid {tokens.hero_border}; border-radius: {tokens.radius_large}px;
     }}
-    QLabel#aboutProductTitle {{ font-size: 24px; font-weight: 780; color: {tokens.text}; }}
+    QLabel#aboutProductTitle {{ font-size: 24px; font-weight: 700; color: {tokens.text}; }}
     QLabel#aboutStepNumber {{
-        color: {tokens.accent}; background: #22D3A112; border: 1px solid #22D3A155;
-        border-radius: 14px; font-weight: 800;
+        color: {tokens.accent}; background: {tokens.accent_tint}; border: 1px solid {tokens.accent_line};
+        border-radius: 14px; font-weight: 700;
     }}
-    QLabel#aboutStepTitle {{ color: {tokens.text}; font-weight: 720; }}
+    QLabel#aboutStepTitle {{ color: {tokens.text}; font-weight: 650; }}
     QLabel#diagnosticValue {{
         color: {tokens.text_muted}; font-family: "Cascadia Mono", Consolas;
         font-size: 12px; background: {tokens.surface_sunken};
@@ -299,9 +376,6 @@ def desktop_stylesheet(tokens: ThemeTokens = TOKENS) -> str:
     QFrame#providerCard[tone="warning"] {{ border-left: 3px solid {tokens.warning}; }}
     QFrame#providerCard[tone="error"] {{ border-left: 3px solid {tokens.error}; }}
     QFrame#providerCard[tone="info"] {{ border-left: 3px solid {tokens.info}; }}
-    QFrame#cardRule {{
-        background: {tokens.border}; border: 0; max-height: 1px;
-    }}
     QFrame#appHeader QWidget#brandBlock, QFrame#appHeader QWidget#headerControls {{
         background: transparent;
     }}
@@ -313,11 +387,11 @@ def desktop_stylesheet(tokens: ThemeTokens = TOKENS) -> str:
         background: {tokens.surface_raised}; border: 1px solid {tokens.border_strong};
         border-radius: {tokens.radius_small}px;
     }}
-    QLabel#healthLabel {{ font-size: 14px; font-weight: 700; color: {tokens.text}; }}
+    QLabel#healthLabel {{ font-size: 14px; font-weight: 650; color: {tokens.text}; }}
     QLabel#healthDetail {{ font-size: 12px; color: {tokens.text_muted}; }}
     QPushButton#disclosureToggle {{
         background: transparent; border: 0; color: {tokens.text_muted};
-        padding: 4px 2px; font-weight: 650; text-align: left;
+        padding: 4px 2px; font-weight: 600; text-align: left;
     }}
     QPushButton#disclosureToggle:hover {{ color: {tokens.text}; }}
     QPushButton#disclosureToggle:checked {{ color: {tokens.accent}; }}
@@ -327,28 +401,22 @@ def desktop_stylesheet(tokens: ThemeTokens = TOKENS) -> str:
     }}
     QLabel#footerPromise {{ color: {tokens.text_faint}; font-size: 12px; }}
     QLabel#footerVersion {{ color: {tokens.text_faint}; font-size: 12px; }}
-    QLabel#wordmarkPrimary {{ font-size: 21px; font-weight: 800; color: {tokens.text}; }}
-    QLabel#wordmarkAccent {{ font-size: 21px; font-weight: 800; color: {tokens.accent}; }}
-    QLabel#wordmarkQualifier {{ font-size: 12px; font-weight: 650; color: {tokens.text_muted}; }}
-    QLabel#metricLabel {{ color: {tokens.text_soft}; font-size: 12px; font-weight: 650; }}
-    QProgressBar#usageBar, QProgressBar#weeklyBar {{
-        background: {tokens.surface_sunken}; border: 0; border-radius: 3px;
-    }}
-    QProgressBar#usageBar::chunk {{ background: {tokens.accent}; border-radius: 3px; }}
-    QProgressBar#weeklyBar::chunk {{ background: {tokens.accent}; border-radius: 3px; }}
-    QProgressBar#weeklyBar[low="true"]::chunk {{ background: {tokens.warning}; }}
+    QLabel#wordmarkPrimary {{ font-size: 23px; font-weight: 700; color: {tokens.text}; }}
+    QLabel#wordmarkAccent {{ font-size: 23px; font-weight: 700; color: {tokens.accent}; }}
+    QLabel#wordmarkQualifier {{ font-size: 16px; font-weight: 500; color: {tokens.text_soft}; }}
+    QLabel#metricLabel {{ color: {tokens.text_soft}; font-size: 12px; font-weight: 600; }}
     QLabel#trustChip {{
-        color: {tokens.accent}; background: {tokens.surface_sunken};
-        border: 1px solid {tokens.accent_deep}; border-radius: {tokens.radius_small}px;
-        padding: 6px 11px; font-size: 11px; font-weight: 700;
+        color: {tokens.accent}; background: transparent;
+        border: 1px solid #2A8F78; border-radius: {tokens.radius_small}px;
+        padding: 6px 12px; font-size: 12px; font-weight: 650;
     }}
     QLabel#previewTag {{
-        color: {tokens.accent}; background: #22D3A114; border: 1px solid #22D3A140;
-        border-radius: 9px; padding: 3px 8px; font-size: 10px; font-weight: 800;
+        color: {tokens.accent}; background: {tokens.accent_tint}; border: 1px solid {tokens.accent_line};
+        border-radius: 9px; padding: 3px 8px; font-size: 11px; font-weight: 700;
     }}
     QToolTip {{
         background: {tokens.surface_raised}; color: {tokens.text};
-        border: 1px solid {tokens.border_strong}; padding: 5px;
+        border: 1px solid {tokens.border_strong}; padding: 6px;
     }}
     QMessageBox {{ background: {tokens.background}; }}
     """
