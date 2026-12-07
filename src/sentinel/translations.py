@@ -1,7 +1,7 @@
 """Simplified Chinese display catalogue; English source text is the key."""
 
 ZH_CN = {
-    "Codex reports these token totals. Recent days may arrive late, and earlier totals can change. Your allowance is shown separately.": "这些令牌总数由 Codex 提供。近期数据可能延迟，历史总数也可能调整。用量额度另行显示。",
+    "Codex totals can arrive late or change after a check.": "Codex 的统计数据可能延迟，也可能在检查后更新。",
     "Date (UTC)": "日期（UTC）",
     "Open Codex Settings → Usage & billing → Usage limit resets.": "打开 Codex 设置 → 用量和账单 → 用量限制重置。",
     "Usage pace · {0}": "用量节奏 · {0}",

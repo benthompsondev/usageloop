@@ -654,7 +654,6 @@ class UsageSnapshotDialog(QDialog):
         self.tabs.currentChanged.connect(self._show_actions)
         self._show_actions(self.ALLOWANCE_TAB)
         self._sync_tab_bar(self.ALLOWANCE_TAB)
-        self.finished.connect(self._discard_activity_view)
         self.present(now=time.time())
 
     @staticmethod
@@ -676,7 +675,7 @@ class UsageSnapshotDialog(QDialog):
         self.refresh_button.setVisible(index != self.ACTIVITY_TAB)
         self.activity_button.setVisible(index == self.ACTIVITY_TAB)
         if index != self.ACTIVITY_TAB:
-            self._discard_activity_view()
+            self.discard_activity()
 
     def set_reading(self, reading: bool) -> None:
         for button in (self.refresh_button, self.activity_button):
@@ -732,10 +731,8 @@ class UsageSnapshotDialog(QDialog):
         page, layout = _scroll_page()
         intro = QHBoxLayout()
         intro.setSpacing(16)
-        intro.addWidget(_wrap(
-            tr("Codex reports these token totals. Recent days may arrive late, and earlier totals can change. Your allowance is shown separately."),
-            muted=True,
-        ), 1)
+        self.activity_note = _wrap(tr("Codex totals can arrive late or change after a check."), muted=True)
+        intro.addWidget(self.activity_note, 1)
         self.activity_range = QComboBox()
         self.activity_range.setAccessibleName(tr("Activity date range"))
         self.activity_range.addItem(tr("Last 7 days"), 7)
@@ -815,18 +812,23 @@ class UsageSnapshotDialog(QDialog):
         return page
 
     def start_activity_read(self) -> None:
+        # The runtime can now be signed into a different account.
+        self.discard_activity()
         self._activity_view_waiting = True
 
-    def finish_activity_read(self, activity: TokenActivity | None) -> None:
+    def finish_activity_read(self, activity: TokenActivity | None) -> bool:
         self.set_reading(False)
         if not self._activity_view_waiting:
-            return
+            return False
         self._activity_view_waiting = False
         self.set_activity(activity)
-        if activity is None:
-            self.set_status(tr("Couldn’t load Codex activity."))
+        return True
 
-    def _discard_activity_view(self) -> None:
+    def hideEvent(self, event) -> None:
+        self.discard_activity()
+        super().hideEvent(event)
+
+    def discard_activity(self) -> None:
         self._activity_view_waiting = False
         if self.activity is not None:
             self.set_activity(None)

@@ -1,7 +1,7 @@
 """Generated translations; native review is pending. English source keys are stable."""
 
 MESSAGES = {
-    "Codex reports these token totals. Recent days may arrive late, and earlier totals can change. Your allowance is shown separately.": "トークンの合計は Codex から取得します。最近のデータは遅れて届くことがあり、過去の合計が変更される場合もあります。利用枠は別に表示されます。",
+    "Codex totals can arrive late or change after a check.": "Codex の集計は、反映が遅れたり確認後に変わったりすることがあります。",
     "Date (UTC)": "日付（UTC）",
     "Open Codex Settings → Usage & billing → Usage limit resets.": "Codex の設定 → 使用量と請求 → 利用上限のリセットを開きます。",
     "Usage pace · {0}": "利用ペース · {0}",

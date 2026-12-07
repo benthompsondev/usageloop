@@ -1,7 +1,7 @@
 """Generated translations; native review is pending. English source keys are stable."""
 
 MESSAGES = {
-    "Codex reports these token totals. Recent days may arrive late, and earlier totals can change. Your allowance is shown separately.": "O Codex informa esses totais de tokens. Os dados recentes podem demorar e os totais anteriores podem mudar. Sua cota é exibida separadamente.",
+    "Codex totals can arrive late or change after a check.": "Os totais do Codex podem demorar ou mudar após uma consulta.",
     "Date (UTC)": "Data (UTC)",
     "Open Codex Settings → Usage & billing → Usage limit resets.": "Abra Configurações do Codex → Uso e faturamento → Redefinições do limite de uso.",
     "Usage pace · {0}": "Ritmo de uso · {0}",

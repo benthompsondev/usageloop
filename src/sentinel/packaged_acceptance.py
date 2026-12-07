@@ -22,6 +22,7 @@ from .desktop import MainWindow
 from .diagnostics import ConnectionStatus
 from .history import SafeHistory
 from .product import PRODUCT
+from .transport import TransportTimeoutError
 from .monitoring import normalize_activity, MonitoringSnapshot, normalize_monitoring
 from .updates import HostArtifact, UpdateCheckResult, parse_release
 
@@ -251,9 +252,39 @@ def run_ui_acceptance(app: QApplication, output: Path) -> int:
                     require(all(snapshot.activity_grid.itemAt(index).widget().isVisible()
                                 for index in range(snapshot.activity_grid.count())),
                             "Daily activity rows did not become visible")
+                    received_label = i18n.tr("Last successful check: {0}").partition("{0}")[0]
+                    require(snapshot.activity_status.text().startswith(received_label),
+                            "Activity check time did not render")
+                    require(snapshot.activity_note.isVisible() and snapshot.activity_note.text() ==
+                            i18n.tr("Codex totals can arrive late or change after a check."),
+                            "Codex data freshness note is missing")
+                    require(snapshot.activity_note.height() >=
+                            snapshot.activity_note.heightForWidth(snapshot.activity_note.width()),
+                            "Codex data freshness note is clipped")
                     require(snapshot.grab().save(str(target / "token-activity.png")), "Token activity capture failed")
                     snapshot.activity_range.setCurrentIndex(snapshot.activity_range.findData(14))
                     require(snapshot.activity_grid.count() == 42, "Fourteen-day activity did not render")
+                    snapshot.activity_button.click()
+                    require(snapshot.activity is None and not snapshot.activity_button.isEnabled(),
+                            "Manual refresh kept a previous account reading")
+                    snapshot.close()
+                    window.show_usage_snapshot(tab=snapshot.ACTIVITY_TAB, refresh=False)
+                    require(window.thread_pool.waitForDone(5_000), "Closed-view activity read did not finish")
+                    app.processEvents()
+                    require(snapshot.activity is None and snapshot.activity_button.isEnabled(),
+                            "An old activity read entered a reopened view")
+                    with patch.object(provider, "read_token_activity", side_effect=TransportTimeoutError()):
+                        snapshot.activity_button.click()
+                        require(window.thread_pool.waitForDone(5_000), "Failed activity read did not finish")
+                        app.processEvents()
+                    require(snapshot.activity is None and snapshot.read_status.text() ==
+                            i18n.tr("Couldn’t load Codex activity.") and snapshot.activity_button.isEnabled(),
+                            "Failed activity read did not clear the view or allow retry")
+                    snapshot.activity_button.click()
+                    require(window.thread_pool.waitForDone(5_000), "Activity retry did not finish")
+                    app.processEvents()
+                    require(snapshot.activity_grid.count() == 42 and snapshot.read_status.isHidden(),
+                            "Activity retry did not restore results")
                     snapshot.close()
                     window.show_mini_usage()
                     mini = window.mini_usage_window
@@ -313,7 +344,7 @@ def run_ui_acceptance(app: QApplication, output: Path) -> int:
                     report["languages"].append({"language": language, "pages": 3,
                         "sizes": [[720, 560], [1366, 768]], "manual_update": True,
                         "language_saved_without_settings_changes": True, "usage_snapshot": True,
-                        "connection_check": True,
+                        "connection_check": True, "activity_refresh": True,
                         "japanese_glyphs": len(glyphs) if glyphs else None})
                     window.force_close = True
                     window.close()
