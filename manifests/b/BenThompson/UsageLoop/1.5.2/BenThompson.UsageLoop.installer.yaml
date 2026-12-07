@@ -1,0 +1,20 @@
+# yaml-language-server: $schema=https://aka.ms/winget-manifest.installer.1.28.0.schema.json
+PackageIdentifier: BenThompson.UsageLoop
+PackageVersion: 1.5.2
+InstallerType: inno
+Scope: user
+UpgradeBehavior: install
+InstallerSwitches:
+  Silent: /VERYSILENT /SUPPRESSMSGBOXES /NORESTART
+  SilentWithProgress: /SILENT /SUPPRESSMSGBOXES /NORESTART
+Installers:
+  - Architecture: x64
+    InstallerUrl: https://github.com/benthompsondev/usageloop/releases/download/v1.5.2/UsageLoop-Setup.exe
+    InstallerSha256: 7F30DF380AABD1514E4E4DED1EBD2644A062BD067390CBD02911AFF4C56E42B4
+    AppsAndFeaturesEntries:
+      - DisplayName: UsageLoop
+        Publisher: UsageLoop
+        ProductCode: '{907EA79E-18FD-4A38-BBD0-35FF22D0BD82}_is1'
+        InstallerType: inno
+ManifestType: installer
+ManifestVersion: 1.28.0

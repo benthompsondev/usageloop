@@ -1,0 +1,21 @@
+# yaml-language-server: $schema=https://aka.ms/winget-manifest.defaultLocale.1.28.0.schema.json
+PackageIdentifier: BenThompson.UsageLoop
+PackageVersion: 1.5.2
+PackageLocale: en-US
+Publisher: UsageLoop
+PublisherUrl: https://github.com/benthompsondev
+PublisherSupportUrl: https://github.com/benthompsondev/usageloop/issues
+PackageName: UsageLoop
+PackageUrl: https://benthompsondev.github.io/usageloop/
+License: MIT
+LicenseUrl: https://github.com/benthompsondev/usageloop/blob/v1.5.2/LICENSE
+ShortDescription: Schedule your next five-hour Codex window and see your remaining allowance.
+Description: UsageLoop schedules the next five-hour Codex window and keeps windows rolling during the day. It also shows your allowance, reset countdown, and banked reset deadlines. Requires an installed, signed-in Codex app or CLI. Each automatic start uses a small request from your existing allowance. The Windows installer is unsigned.
+Tags:
+  - codex
+  - codex-scheduler
+  - usage-monitor
+  - system-tray
+ReleaseNotesUrl: https://github.com/benthompsondev/usageloop/releases/tag/v1.5.2
+ManifestType: defaultLocale
+ManifestVersion: 1.28.0

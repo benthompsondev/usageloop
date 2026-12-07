@@ -1,0 +1,79 @@
+name: WinGet manifest acceptance
+on:
+  push:
+    branches: [codex/winget-acceptance]
+permissions:
+  contents: read
+jobs:
+  windows:
+    runs-on: windows-2025
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Prepare WinGet in the disposable runner
+        shell: powershell
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $ProgressPreference = 'SilentlyContinue'
+          $appInstaller = Get-AppxPackage -Name Microsoft.DesktopAppInstaller
+          if (-not $appInstaller -or [version]$appInstaller.Version -lt [version]'1.28') {
+            Install-PackageProvider -Name NuGet -Force | Out-Null
+            Install-Module Microsoft.WinGet.Client -Repository PSGallery -Force -Scope CurrentUser
+            Repair-WinGetPackageManager -AllUsers
+            $appInstaller = Get-AppxPackage -Name Microsoft.DesktopAppInstaller
+          }
+          if (-not $appInstaller) { throw 'App Installer is unavailable on the runner.' }
+          $winget = Join-Path $appInstaller.InstallLocation 'winget.exe'
+          "WINGET_TEST_EXE=$winget" >> $env:GITHUB_ENV
+          & $winget --version
+          if ($LASTEXITCODE) { throw 'Cannot start WinGet.' }
+          & $winget settings --enable LocalManifestFiles
+          if ($LASTEXITCODE) { throw 'Cannot enable test manifests on the disposable runner.' }
+      - name: Verify fresh installation and in-place upgrade from v1.5.1
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $ProgressPreference = 'SilentlyContinue'
+          $manifest = Join-Path $PWD 'manifests/b/BenThompson/UsageLoop/1.5.2'
+          $win = $env:WINGET_TEST_EXE
+          $arp = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\{907EA79E-18FD-4A38-BBD0-35FF22D0BD82}_is1'
+          $state = Join-Path $env:LOCALAPPDATA 'UsageLoop'
+          $exe = Join-Path $env:LOCALAPPDATA 'Programs\UsageLoop\UsageLoop.exe'
+          if ((Test-Path $arp) -or (Test-Path $exe) -or (Test-Path $state)) {
+            throw 'This test needs an empty runner profile.'
+          }
+          function Confirm-Version([string]$Version) {
+            $installed = Get-ItemProperty -LiteralPath $arp
+            if ($installed.DisplayVersion -ne $Version -or $installed.Publisher -ne 'UsageLoop' -or
+                (Get-Item -LiteralPath $exe).VersionInfo.ProductVersion -ne $Version) {
+              throw "Unexpected installer registration for $Version"
+            }
+          }
+          & $win validate --manifest $manifest --disable-interactivity
+          if ($LASTEXITCODE) { throw 'WinGet manifest validation failed.' }
+          & $win install --manifest $manifest --scope user --architecture x64 --silent --disable-interactivity
+          if ($LASTEXITCODE) { throw "WinGet fresh install failed: $LASTEXITCODE" }
+          Confirm-Version '1.5.2'
+          $uninstaller = Join-Path (Get-ItemProperty -LiteralPath $arp).InstallLocation 'unins000.exe'
+          $uninstall = Start-Process -FilePath $uninstaller -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART' -Wait -PassThru
+          if ($uninstall.ExitCode -or (Test-Path $arp) -or (Test-Path $exe)) { throw 'Fresh install cleanup failed.' }
+          $old = Join-Path $env:RUNNER_TEMP 'UsageLoop-v1.5.1.exe'
+          Invoke-WebRequest 'https://github.com/benthompsondev/usageloop/releases/download/v1.5.1/UsageLoop-Setup.exe' -OutFile $old
+          if ((Get-FileHash -LiteralPath $old).Hash -ne '89285FE70CD6B1047767197DFF0717E77449E0F1586141D9495B6623D28C37BF') {
+            throw 'v1.5.1 installer hash mismatch.'
+          }
+          $prior = Start-Process -FilePath $old -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART' -Wait -PassThru
+          if ($prior.ExitCode) { throw 'Prior install failed.' }
+          Confirm-Version '1.5.1'
+          New-Item -ItemType Directory -Force -Path $state | Out-Null
+          $settings = Join-Path $state 'app-state.json'
+          $history = Join-Path $state 'sentinel.jsonl'
+          '{"settings":{"automation_enabled":false,"schedule_mode":"daily","daily_start_hour":6}}' | Set-Content -LiteralPath $settings
+          '{"event":"error","category":"winget_acceptance_fixture"}' | Set-Content -LiteralPath $history
+          $before = @(Get-FileHash -LiteralPath $settings,$history).Hash -join ' '
+          & $win upgrade --manifest $manifest --scope user --architecture x64 --disable-interactivity
+          if ($LASTEXITCODE) { throw "WinGet upgrade failed: $LASTEXITCODE" }
+          Confirm-Version '1.5.2'
+          $after = @(Get-FileHash -LiteralPath $settings,$history).Hash -join ' '
+          if ($before -ne $after) { throw 'WinGet upgrade changed settings or history.' }
+          Write-Output 'Fresh WinGet install and upgrade passed. ARP identity, user scope, settings and history verified.'
