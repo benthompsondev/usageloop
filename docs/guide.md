@@ -113,7 +113,7 @@ It checks whether UsageLoop can open the local Codex runtime and read
 allowance. It also tells you when to check sign-in, update Codex, or try again.
 
 [See the reset details](screenshots/1.5.1/banked-resets.png) ·
-[See Codex activity](screenshots/1.5.1/activity.png) ·
+[See Codex activity](screenshots/1.5.3/activity.png) ·
 [Read the v1.5.2 notes](1.5.2-release-notes.md)
 
 ## Interface language

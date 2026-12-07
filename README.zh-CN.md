@@ -5,7 +5,7 @@
 **[下载 Windows 安装程序][windows]** · **[下载 Linux x86_64 压缩包][linux]** ·
 [安装](#安装) · [English](README.md)
 
-![UsageLoop 简体中文概览，显示五小时额度、重置倒计时和已存重置，使用模拟数据](docs/screenshots/1.5.2/dashboard-zh.png)
+![UsageLoop 简体中文概览，显示五小时额度、重置倒计时和已存重置，使用模拟数据](docs/screenshots/1.5.3/dashboard-zh.png)
 
 电脑保持唤醒、UsageLoop 正在运行且 Codex 已登录时，安全检查通过后可在你离开电脑期间启动下一个窗口。每次自动启动会从现有订阅额度中发送一次小请求。
 

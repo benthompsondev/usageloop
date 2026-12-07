@@ -106,7 +106,7 @@ class ProductMetadata:
 PRODUCT = ProductMetadata(
     display_name="UsageLoop",
     tagline="Check usage. Plan your next window.",
-    version="1.5.2",
+    version="1.5.3",
     github_owner="benthompsondev",
     github_repo="usageloop",
     executable_name="UsageLoop.exe",

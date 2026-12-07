@@ -7,7 +7,7 @@ through the day with a weekly routine.
 **[Download for Windows][windows]** · **[Download for Linux x86_64][linux]** ·
 [Install](#install) · [简体中文](README.zh-CN.md)
 
-![UsageLoop Dashboard showing remaining Codex allowance, the live five-hour reset countdown, two banked resets and an upcoming automatic start](docs/screenshots/1.5.2/dashboard.png)
+![UsageLoop Dashboard showing remaining Codex allowance, the live five-hour reset countdown, two banked resets and an upcoming automatic start](docs/screenshots/1.5.3/dashboard.png)
 
 *UsageLoop on Windows with sample data.*
 
