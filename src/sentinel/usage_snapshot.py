@@ -524,6 +524,9 @@ class UsageSnapshotDialog(QDialog):
         self.tabs = QTabWidget()
         self.tabs.setObjectName("snapshotTabs")
         self.tabs.tabBar().hide()
+        # The stack forwards focus to its hidden bar, which would trap Tab on
+        # the segmented bar above. Keyboard focus belongs to that bar instead.
+        self.tabs.setFocusPolicy(Qt.FocusPolicy.NoFocus)
         overview, overview_layout = _scroll_page()
         self.allowance_rows = {}
         self.allowance_left: dict[str, QLabel] = {}

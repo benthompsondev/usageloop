@@ -19,6 +19,7 @@ from PySide6.QtWidgets import (
     QDateTimeEdit,
     QLabel,
     QMessageBox,
+    QPushButton,
     QStackedWidget,
     QStyle,
     QStyleOptionSpinBox,
@@ -422,6 +423,25 @@ class DesktopTests(unittest.TestCase):
         self.assertEqual((0, 0, 0), (provider.action_calls, provider.sync_calls, provider.probe_calls))
         self.assertEqual(before, window.controller.store.path.read_bytes())
         self.assertEqual(state, window.controller.states["codex"])
+
+    def test_tab_moves_from_the_snapshot_tabs_into_the_page(self):
+        state = ProviderViewState.waiting("codex", "Codex", installed=True, runtime_identity="runtime:1")
+        window, _provider = self.make_window(state)
+        window.thread_pool = FakeThreadPool()
+        window.refresh_usage_button.click()
+        window.thread_pool.run_next()
+        window.usage_cards.reset_details_button.click()
+        dialog = window.usage_snapshot
+        self.addCleanup(dialog.close)
+        dialog.activateWindow()
+        dialog.tab_bar.setFocus(Qt.FocusReason.TabFocusReason)
+        QApplication.instance().processEvents()
+        reached = []
+        for _ in range(12):
+            QTest.keyClick(QApplication.focusWidget() or dialog, Qt.Key.Key_Tab)
+            reached.append(QApplication.focusWidget())
+        self.assertIsNot(dialog.tab_bar, reached[0])
+        self.assertIn("Close", [w.text() for w in reached if isinstance(w, QPushButton)])
 
     def test_mini_view_shares_one_read_and_leaves_the_verified_clock_independent(self):
         state = ProviderViewState.waiting(
