@@ -63,9 +63,26 @@ jobs:
           }
           & $win validate --manifest $manifest --disable-interactivity
           if ($LASTEXITCODE) { throw 'WinGet manifest validation failed.' }
-          & $win install --manifest $manifest --scope user --architecture x64 --silent --disable-interactivity
-          if ($LASTEXITCODE) { throw "WinGet fresh install failed: $LASTEXITCODE" }
+          $installLog = Join-Path $env:RUNNER_TEMP 'winget-usageloop-inno.log'
+          $installArgs = @('install', '--manifest', ('"{0}"' -f $manifest), '--scope', 'user',
+            '--architecture', 'x64', '--silent', '--disable-interactivity', '--log',
+            ('"{0}"' -f $installLog), '--verbose-logs')
+          $install = Start-Process -FilePath $win -ArgumentList $installArgs -NoNewWindow -PassThru
+          if (-not $install.WaitForExit(90000)) {
+            Write-Output "Inno Setup log exists: $(Test-Path -LiteralPath $installLog)"
+            if (Test-Path -LiteralPath $installLog) { Get-Content -LiteralPath $installLog -Tail 12 }
+            Get-Process -Name 'UsageLoop*','smartscreen','consent','winget' -ErrorAction SilentlyContinue |
+              Select-Object ProcessName,SessionId,MainWindowTitle | Format-Table -AutoSize
+            $logPath = Join-Path $env:LOCALAPPDATA 'Packages\Microsoft.DesktopAppInstaller_8wekyb3d8bbwe\LocalState\DiagOutputDir'
+            $cliLog = Get-ChildItem -LiteralPath $logPath -Filter 'WinGet-*.log' -ErrorAction SilentlyContinue |
+              Sort-Object LastWriteTime -Descending | Select-Object -First 1
+            if ($cliLog) { Get-Content -LiteralPath $cliLog.FullName -Tail 16 }
+            Stop-Process -Id $install.Id -ErrorAction SilentlyContinue
+            throw 'WinGet did not complete the fresh install within 90 seconds.'
+          }
+          if ($install.ExitCode) { throw "WinGet fresh install failed: $($install.ExitCode)" }
           Confirm-Version '1.5.2'
+          Write-Output 'Fresh WinGet install and per-user registration verified.'
           $uninstaller = Join-Path (Get-ItemProperty -LiteralPath $arp).InstallLocation 'unins000.exe'
           $uninstall = Start-Process -FilePath $uninstaller -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART' -Wait -PassThru
           if ($uninstall.ExitCode -or (Test-Path $arp) -or (Test-Path $exe)) { throw 'Fresh install cleanup failed.' }
