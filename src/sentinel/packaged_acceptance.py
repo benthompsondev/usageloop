@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 from dataclasses import asdict
+from datetime import datetime, timedelta, timezone
 import json
 import os
 from pathlib import Path
@@ -58,17 +59,29 @@ class SyntheticProvider:
         return normalize_monitoring({
             "rateLimits": {
                 "limitId": "codex", "planType": "plus",
-                "primary": {"usedPercent": 18, "windowDurationMins": 300, "resetsAt": now + 3600},
+                "primary": {"usedPercent": 18, "windowDurationMins": 300, "resetsAt": self.state.reset_at},
                 "secondary": {"usedPercent": 90, "windowDurationMins": 10080, "resetsAt": now + 86400},
             },
             "rateLimitResetCredits": {"availableCount": 2, "credits": [
-                {"id": "fixture", "status": "available", "resetType": "codexRateLimits",
+                {"id": "fixture-soon", "status": "available", "resetType": "codexRateLimits",
                  "grantedAt": now - 86400, "expiresAt": now + 18000},
+                {"id": "fixture-later", "status": "available", "resetType": "codexRateLimits",
+                 "grantedAt": now - 86400, "expiresAt": now + 8 * 86400},
             ]},
         }, now)
 
     def read_token_activity(self, _runtime_identity: str):
-        return normalize_activity({"summary": {"lifetimeTokens": 500}, "dailyUsageBuckets": []}, time.time())
+        now = time.time()
+        today = datetime.fromtimestamp(now, timezone.utc).date()
+        samples = [(6, 730_000), (5, 5_420_000), (4, 1_200_000),
+                   (2, 2_640_000), (1, 0), (0, 820_000)]
+        return normalize_activity({
+            "summary": {"lifetimeTokens": 42_420_000},
+            "dailyUsageBuckets": [
+                {"startDate": (today - timedelta(days=offset)).isoformat(), "tokens": amount}
+                for offset, amount in samples
+            ],
+        }, now)
 
     def __getattr__(self, name):
         raise RuntimeError(f"Acceptance must not perform provider operation: {name}")
@@ -183,6 +196,8 @@ def run_ui_acceptance(app: QApplication, output: Path) -> int:
                             "Five-hour allowance missing from dashboard")
                     require(window.usage_cards.countdown.text() and window.usage_cards.pace.text(),
                             "Reported countdown or usage pace missing")
+                    window.resize(1366, 900)
+                    app.processEvents()
                     require(window.grab().save(str(target / "dashboard-usage.png")), "Usage dashboard capture failed")
                     window.usage_cards.reset_details_button.click()
                     snapshot = window.usage_snapshot
@@ -203,6 +218,9 @@ def run_ui_acceptance(app: QApplication, output: Path) -> int:
                     require(window.thread_pool.waitForDone(5_000), "Token activity did not finish")
                     app.processEvents()
                     require(snapshot.activity_grid.count() == 21, "Seven-day activity did not render")
+                    require(snapshot.activity_values[1].text() == i18n.tr("{0} of {1}").format(
+                        i18n.ui_locale().toString(6), i18n.ui_locale().toString(7)),
+                        "Activity missing-data count is incorrect")
                     require(snapshot.grab().save(str(target / "token-activity.png")), "Token activity capture failed")
                     snapshot.activity_range.setCurrentIndex(snapshot.activity_range.findData(14))
                     require(snapshot.activity_grid.count() == 42, "Fourteen-day activity did not render")
@@ -242,6 +260,12 @@ def run_ui_acceptance(app: QApplication, output: Path) -> int:
                     QTimer.singleShot(0, cancel_confirmation)
                     require(not window.update_panel._confirm_install(PRODUCT.version), "Confirmation did not cancel")
                     require(captured == [True], "Actual install confirmation was not captured")
+                    window.show_page(1)
+                    window.schedule_mode.setCurrentIndex(window.schedule_mode.findData("weekly"))
+                    app.processEvents()
+                    require(window.weekly_schedule_panel.isVisible()
+                            and window.weekly_schedule_panel.grab().save(str(target / "weekly-schedule.png")),
+                            "Weekly schedule capture failed")
                     glyphs = None
                     if language == "ja" and QFontDatabase.families():
                         layout = QTextLayout("日本語 設定 更新 開始を確認できません", window.font())
