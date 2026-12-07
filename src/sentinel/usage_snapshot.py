@@ -486,6 +486,7 @@ class UsageSnapshotDialog(QDialog):
         super().__init__(parent)
         self.snapshot: MonitoringSnapshot | None = None
         self.activity: TokenActivity | None = None
+        self._activity_view_waiting = False
         self.interval_minutes = 0
         self.reset_rows: list[tuple[BankedReset, QLabel, StatusPill, QLabel]] = []
         self.reset_cards: list[tuple[QFrame, QLabel]] = []
@@ -653,7 +654,6 @@ class UsageSnapshotDialog(QDialog):
         self.tabs.currentChanged.connect(self._show_actions)
         self._show_actions(self.ALLOWANCE_TAB)
         self._sync_tab_bar(self.ALLOWANCE_TAB)
-        self.finished.connect(lambda: self.set_activity(None))
         self.present(now=time.time())
 
     @staticmethod
@@ -674,6 +674,8 @@ class UsageSnapshotDialog(QDialog):
         self.activity_status.setVisible(index == self.ACTIVITY_TAB)
         self.refresh_button.setVisible(index != self.ACTIVITY_TAB)
         self.activity_button.setVisible(index == self.ACTIVITY_TAB)
+        if index != self.ACTIVITY_TAB:
+            self.discard_activity()
 
     def set_reading(self, reading: bool) -> None:
         for button in (self.refresh_button, self.activity_button):
@@ -729,7 +731,8 @@ class UsageSnapshotDialog(QDialog):
         page, layout = _scroll_page()
         intro = QHBoxLayout()
         intro.setSpacing(16)
-        intro.addWidget(_wrap(tr("Compare how much text Codex processed each day. Your allowance is shown separately."), muted=True), 1)
+        self.activity_note = _wrap(tr("Codex totals can arrive late or change after a check."), muted=True)
+        intro.addWidget(self.activity_note, 1)
         self.activity_range = QComboBox()
         self.activity_range.setAccessibleName(tr("Activity date range"))
         self.activity_range.addItem(tr("Last 7 days"), 7)
@@ -808,9 +811,30 @@ class UsageSnapshotDialog(QDialog):
         self._render_activity()
         return page
 
+    def start_activity_read(self) -> None:
+        # The runtime can now be signed into a different account.
+        self.discard_activity()
+        self._activity_view_waiting = True
+
+    def finish_activity_read(self, activity: TokenActivity | None) -> bool:
+        self.set_reading(False)
+        if not self._activity_view_waiting:
+            return False
+        self._activity_view_waiting = False
+        self.set_activity(activity)
+        return True
+
+    def hideEvent(self, event) -> None:
+        self.discard_activity()
+        super().hideEvent(event)
+
+    def discard_activity(self) -> None:
+        self._activity_view_waiting = False
+        if self.activity is not None:
+            self.set_activity(None)
+
     def set_activity(self, activity: TokenActivity | None) -> None:
         self.activity = activity
-        self.set_reading(False)
         self.activity_button.setText(tr("Refresh activity" if activity else "Load activity"))
         set_button_icon(self.activity_button, "refresh" if activity else "bar_chart")
         self._render_activity()
@@ -818,7 +842,7 @@ class UsageSnapshotDialog(QDialog):
     def _render_activity(self) -> None:
         activity = self.activity
         self.activity_status.setText(
-            tr("Last checked: {0}").format(activity_time(activity.observed_at))
+            tr("Last successful check: {0}").format(activity_time(activity.observed_at))
             if activity else tr("Not checked")
         )
         lifetime = activity.lifetime_tokens if activity else None

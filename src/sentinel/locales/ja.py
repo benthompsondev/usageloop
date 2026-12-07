@@ -1,7 +1,7 @@
 """Generated translations; native review is pending. English source keys are stable."""
 
 MESSAGES = {
-    "Compare how much text Codex processed each day. Your allowance is shown separately.": "Codex が処理したテキスト量を日ごとに比べられます。利用枠は別に表示されます。",
+    "Codex totals can arrive late or change after a check.": "Codex の集計は、反映が遅れたり確認後に変わったりすることがあります。",
     "Date (UTC)": "日付（UTC）",
     "Open Codex Settings → Usage & billing → Usage limit resets.": "Codex の設定 → 使用量と請求 → 利用上限のリセットを開きます。",
     "Usage pace · {0}": "利用ペース · {0}",
@@ -143,6 +143,7 @@ MESSAGES = {
     "Not reported": "報告なし",
     "Not checked": "未確認",
     "Last checked: {0}": "前回の取得：{0}",
+    "Last successful check: {0}": "前回取得できた日時：{0}",
     "Reset time passed. Refresh for current usage.": "リセット時刻を過ぎました。最新の使用量に更新してください。",
     "Reset: {0}": "リセット：{0}",
     "Codex changed. Refresh usage to check again.": "Codex が変更されました。使用量を更新して確認してください。",

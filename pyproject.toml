@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "usageloop"
-version = "1.5.2"
+version = "1.5.3"
 description = "Local Codex usage monitor and window scheduler for Windows and Linux"
 readme = "README.md"
 requires-python = ">=3.11"

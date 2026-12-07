@@ -1403,6 +1403,8 @@ class MainWindow(QMainWindow):
             return
         self.refresh_clock()
         self.usage_snapshot.set_snapshot(self.monitor_snapshot)
+        if self.active_operations.get("codex") == "activity":
+            self.usage_snapshot.set_reading(True)
         interval = self.controller.settings.monitoring.interval_minutes
         if refresh and (self.monitor_snapshot is None or not self.monitor_snapshot.is_fresh(time.time(), interval)):
             self._start_monitor_read("snapshot")
@@ -1428,6 +1430,8 @@ class MainWindow(QMainWindow):
         if action == "activity":
             self.monitor_identity = identity
             operation = provider.read_token_activity
+            if visible:
+                dialog.start_activity_read()
         else:
             interval = self.controller.settings.monitoring.interval_minutes
             self.monitor_next_read = time.monotonic() + interval * 60
@@ -1451,21 +1455,26 @@ class MainWindow(QMainWindow):
         self.monitor_next_read = 0.0
         if self.usage_snapshot is not None:
             self.usage_snapshot.set_snapshot(None)
-            self.usage_snapshot.set_activity(None)
+            self.usage_snapshot.discard_activity()
+            if self.active_operations.get("codex") == "activity":
+                self.usage_snapshot.set_reading(True)
 
     def _finish_monitor_read(self, provider_id: str, action: str, result: tuple) -> None:
         identity, data = result
         state = self.controller.states.get(provider_id)
         dialog = self.usage_snapshot
         if state is None or not state.installed or state.runtime_identity != identity:
+            show_status = dialog is not None and (
+                action == "snapshot" or dialog.finish_activity_read(None)
+            )
             self._clear_monitor_readings()
-            if dialog is not None:
+            if show_status:
                 dialog.set_status(tr("Codex changed. Refresh usage to check again."))
             return
         self.monitor_identity = identity
         if action == "activity":
             if dialog is not None:
-                dialog.set_activity(data)
+                dialog.finish_activity_read(data)
             return
         self.monitor_snapshot = data
         self.monitor_read_failed = False
@@ -1843,18 +1852,19 @@ class MainWindow(QMainWindow):
             self.refresh_clock()
             return
         if action in {"snapshot", "activity"}:
+            dialog = self.usage_snapshot
+            activity_failed_in_view = action == "activity" and dialog is not None and dialog.finish_activity_read(None)
             if category in {"auth_unavailable", "authentication_unavailable", "codex_runtime_changed"}:
                 self._clear_monitor_readings()
                 # Sign-in failures will be checked again on the normal cadence.
                 self.monitor_next_read = time.monotonic() + self.controller.settings.monitoring.interval_minutes * 60
             if action == "snapshot":
                 self.monitor_read_failed = True
-            if self.usage_snapshot is not None:
-                if action == "activity":
-                    self.usage_snapshot.set_activity(None)
-                    self.usage_snapshot.set_status(tr("Couldn’t load Codex activity."))
-                else:
-                    self.usage_snapshot.set_status(tr("Couldn’t refresh usage."), troubleshoot=True)
+            if dialog is not None:
+                if activity_failed_in_view:
+                    dialog.set_status(tr("Couldn’t load Codex activity."))
+                elif action == "snapshot":
+                    dialog.set_status(tr("Couldn’t refresh usage."), troubleshoot=True)
             self.refresh_clock()
             return
         if action == "probe":

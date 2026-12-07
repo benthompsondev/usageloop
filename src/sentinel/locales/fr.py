@@ -1,7 +1,7 @@
 """Generated translations; native review is pending. English source keys are stable."""
 
 MESSAGES = {
-    "Compare how much text Codex processed each day. Your allowance is shown separately.": "Comparez la quantité de texte traitée par Codex chaque jour. Le quota est affiché séparément.",
+    "Codex totals can arrive late or change after a check.": "Les totaux de Codex peuvent arriver en retard ou changer après une consultation.",
     "Date (UTC)": "Date (UTC)",
     "Open Codex Settings → Usage & billing → Usage limit resets.": "Ouvrez Réglages de Codex → Utilisation et facturation → Réinitialisations de la limite d’utilisation.",
     "Usage pace · {0}": "Rythme d’utilisation · {0}",
@@ -143,6 +143,7 @@ MESSAGES = {
     "Not reported": "Non communiqué",
     "Not checked": "Pas encore vérifié",
     "Last checked: {0}": "Dernière lecture : {0}",
+    "Last successful check: {0}": "Dernière consultation réussie : {0}",
     "Reset time passed. Refresh for current usage.": "L’heure de réinitialisation est passée. Actualisez pour voir le quota actuel.",
     "Reset: {0}": "Réinitialisation : {0}",
     "Codex changed. Refresh usage to check again.": "Codex a changé. Actualisez l’utilisation pour vérifier à nouveau.",

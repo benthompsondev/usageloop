@@ -1,5 +1,5 @@
 param(
-    [ValidateSet('fresh', '0.9.1', '1.0.0', '1.0.1', '1.0.2', '1.1.2', '1.1.3', '1.1.4', '1.2.0', '1.3.0', '1.3.2', '1.3.3', '1.3.8', '1.3.9', '1.4.0', '1.4.1', '1.5.1', 'recent-chain', 'legacy-chain', 'broken-registration')]
+    [ValidateSet('fresh', '0.9.1', '1.0.0', '1.0.1', '1.0.2', '1.1.2', '1.1.3', '1.1.4', '1.2.0', '1.3.0', '1.3.2', '1.3.3', '1.3.8', '1.3.9', '1.4.0', '1.4.1', '1.5.1', '1.5.2', 'recent-chain', 'legacy-chain', 'broken-registration')]
     [string]$Scenario = 'fresh',
     [string[]]$PreviousInstallers = @(),
     [switch]$SkipDesktopActivation
@@ -28,7 +28,7 @@ $shortcutDir = Join-Path $env:APPDATA "Microsoft\Windows\Start Menu\Programs\$($
 $shortcut = Join-Path $shortcutDir "$($product.display_name).lnk"
 $legacyStartMenu = Join-Path $env:APPDATA "Microsoft\Windows\Start Menu\Programs\$($product.legacy_install_folder)"
 $fixtureMarker = 'windows_install_acceptance_fixture'
-$verifyEnabledAutomation = $Scenario -in @('1.3.9', '1.4.0', '1.4.1', '1.5.1')
+$verifyEnabledAutomation = $Scenario -in @('1.3.9', '1.4.0', '1.4.1', '1.5.1', '1.5.2')
 $evidenceDir = Join-Path $repoRoot 'artifacts\install-acceptance'
 
 # This destructive acceptance test belongs on an empty disposable Windows user.
@@ -61,7 +61,7 @@ function Invoke-Installer([string]$Path) {
     $installedExe = Join-Path $registration.InstallLocation.TrimEnd('\') $product.executable_name
     $exeVersion = (Get-Item -LiteralPath $installedExe).VersionInfo.ProductVersion.Trim()
     Write-Output "Installed $version : executable=$exeVersion; DisplayVersion=$($registration.DisplayVersion)"
-    if ($Scenario -in @('1.1.2', '1.1.3', '1.4.1', '1.5.1', 'recent-chain') -and
+    if ($Scenario -in @('1.1.2', '1.1.3', '1.4.1', '1.5.1', '1.5.2', 'recent-chain') -and
         ($exeVersion -ne $version -or $registration.DisplayVersion -ne $version)) {
         throw "Version registration mismatch after installing $version. See $log."
     }

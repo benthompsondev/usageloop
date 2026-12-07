@@ -679,6 +679,139 @@ class DesktopTests(unittest.TestCase):
         self.assertEqual(0, dialog.activity_grid.count())
         self.assertEqual(before, window.controller.store.path.read_bytes())
 
+    def test_activity_discards_in_flight_results_from_a_closed_view(self):
+        state = ProviderViewState.waiting("codex", "Codex", installed=True, runtime_identity="runtime:1")
+        window, provider = self.make_window(state)
+        window.thread_pool = FakeThreadPool()
+        window.activity_dashboard_button.click()
+        dialog = window.usage_snapshot
+        self.addCleanup(dialog.close)
+
+        dialog.activity_button.click()
+        dialog.close()
+        window.activity_dashboard_button.click()
+        window.thread_pool.run_next()
+        self.assertEqual(["runtime:1"], provider.activity_reads)
+        self.assertIsNone(dialog.activity)
+        self.assertTrue(dialog.activity_button.isEnabled())
+
+        # The signed-in account can change even when the executable has not.
+        replacement = normalize_activity({"summary": {"lifetimeTokens": 42}}, 600)
+        with patch.object(provider, "read_token_activity", return_value=replacement) as read:
+            dialog.activity_button.click()
+            window.thread_pool.run_next()
+        read.assert_called_once_with("runtime:1")
+        self.assertIs(dialog.activity, replacement)
+
+    def test_runtime_invalidation_discards_activity_even_if_original_runtime_returns(self):
+        state = ProviderViewState.waiting("codex", "Codex", installed=True, runtime_identity="runtime:1")
+        replacement = ProviderViewState.waiting("codex", "Codex", installed=True, runtime_identity="runtime:2")
+        window, provider = self.make_window(state)
+        window.thread_pool = FakeThreadPool()
+        window.activity_dashboard_button.click()
+        dialog = window.usage_snapshot
+        self.addCleanup(dialog.close)
+
+        dialog.activity_button.click()
+        with patch.dict(window.controller.states, codex=replacement):
+            window.refresh_clock()
+        window.refresh_clock()
+        window.thread_pool.run_next()
+
+        self.assertEqual(["runtime:1"], provider.activity_reads)
+        self.assertIsNone(dialog.activity)
+        self.assertTrue(dialog.activity_button.isEnabled())
+
+    def test_open_activity_never_keeps_previous_account_values_during_manual_refresh(self):
+        state = ProviderViewState.waiting("codex", "Codex", installed=True, runtime_identity="runtime:1")
+        window, provider = self.make_window(state)
+        window.thread_pool = FakeThreadPool()
+        window.activity_dashboard_button.click()
+        dialog = window.usage_snapshot
+        self.addCleanup(dialog.close)
+
+        dialog.activity_button.click()
+        window.thread_pool.run_next()
+        self.assertEqual(100, dialog.activity.lifetime_tokens)
+
+        with patch.object(provider, "read_token_activity", side_effect=AuthenticationUnavailableError()):
+            dialog.activity_button.click()
+            self.assertIsNone(dialog.activity)
+            self.assertFalse(dialog.activity_button.isEnabled())
+            window.thread_pool.run_next()
+        self.assertIsNone(dialog.activity)
+        self.assertEqual("Couldn’t load Codex activity.", dialog.read_status.text())
+
+        replacement = normalize_activity({"summary": {"lifetimeTokens": 42}}, 600)
+        with patch.object(provider, "read_token_activity", return_value=replacement):
+            dialog.activity_button.click()
+            window.thread_pool.run_next()
+        self.assertIs(dialog.activity, replacement)
+
+    def test_manual_activity_refresh_replaces_delayed_and_revised_history(self):
+        state = ProviderViewState.waiting("codex", "Codex", installed=True, runtime_identity="runtime:1")
+        window, provider = self.make_window(state)
+        window.thread_pool = FakeThreadPool()
+        window.activity_dashboard_button.click()
+        dialog = window.usage_snapshot
+        self.addCleanup(dialog.close)
+
+        original = normalize_activity({
+            "summary": {"lifetimeTokens": 150},
+            "dailyUsageBuckets": [{"startDate": "1969-12-30", "tokens": 30},
+                                  {"startDate": "1969-12-31", "tokens": 50}],
+        }, 500)
+        revised = normalize_activity({
+            "summary": {"lifetimeTokens": 140},
+            "dailyUsageBuckets": [{"startDate": "1969-12-29", "tokens": 12},
+                                  {"startDate": "1969-12-31", "tokens": 20},
+                                  {"startDate": "1970-01-01", "tokens": 0}],
+        }, 900)
+        with patch.object(provider, "read_token_activity", side_effect=[original, revised]) as read:
+            dialog.activity_button.click()
+            window.thread_pool.run_next()
+            self.assertEqual("80", dialog.activity_values[0].text())
+            self.assertEqual("2 of 7", dialog.activity_values[1].text())
+            dialog.activity_button.click()
+            self.assertFalse(dialog.activity_button.isEnabled())
+            window.thread_pool.run_next()
+
+        self.assertEqual([("runtime:1",), ("runtime:1",)], [call.args for call in read.call_args_list])
+        self.assertIs(dialog.activity, revised)
+        self.assertEqual("32", dialog.activity_values[0].text())
+        self.assertEqual("3 of 7", dialog.activity_values[1].text())
+        self.assertEqual("Lifetime tokens: 140", dialog.activity_total.text())
+        values = dict(dialog.activity.days)
+        self.assertIsNone(values[datetime(1969, 12, 30).date()])
+        self.assertEqual(0, values[datetime(1970, 1, 1).date()])
+
+    def test_failed_activity_refresh_clears_results_and_allows_retry(self):
+        state = ProviderViewState.waiting("codex", "Codex", installed=True, runtime_identity="runtime:1")
+        window, provider = self.make_window(state)
+        window.thread_pool = FakeThreadPool()
+        window.activity_dashboard_button.click()
+        dialog = window.usage_snapshot
+        self.addCleanup(dialog.close)
+        reading = normalize_activity({"summary": {"lifetimeTokens": 42}}, 600)
+
+        with patch.object(provider, "read_token_activity", side_effect=[
+            reading, TransportTimeoutError(), reading
+        ]) as read:
+            dialog.activity_button.click()
+            window.thread_pool.run_next()
+            self.assertIs(dialog.activity, reading)
+            dialog.activity_button.click()
+            window.thread_pool.run_next()
+            self.assertIsNone(dialog.activity)
+            self.assertEqual("Not checked", dialog.activity_status.text())
+            self.assertEqual("Couldn’t load Codex activity.", dialog.read_status.text())
+            dialog.activity_button.click()
+            window.thread_pool.run_next()
+
+        self.assertEqual(3, read.call_count)
+        self.assertIs(dialog.activity, reading)
+        self.assertTrue(dialog.read_status.isHidden())
+
     def test_sign_out_clears_old_account_readings_then_accepts_new_read(self):
         state = ProviderViewState.waiting("codex", "Codex", installed=True, runtime_identity="runtime:1")
         window, provider = self.make_window(state)

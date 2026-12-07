@@ -24,6 +24,7 @@ class PackagedAcceptanceTests(unittest.TestCase):
             self.assertEqual({"en", "zh_CN", "es", "pt_BR", "fr", "ja"},
                              {entry["language"] for entry in report["languages"]})
             self.assertTrue(all(entry["usage_snapshot"] for entry in report["languages"]))
+            self.assertTrue(all(entry["activity_refresh"] for entry in report["languages"]))
             self.assertTrue(all(entry["connection_check"] for entry in report["languages"]))
             for entry in report["languages"]:
                 screenshots = {path.name for path in (Path(directory) / entry["language"]).glob("*.png")}
