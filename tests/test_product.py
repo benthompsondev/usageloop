@@ -201,6 +201,7 @@ class ProductMetadataTests(unittest.TestCase):
     def test_readme_opens_with_the_payoff_and_download_links(self) -> None:
         root = Path(__file__).resolve().parents[1]
         readme = (root / "README.md").read_text(encoding="utf-8")
+        guide = (root / "docs" / "guide.md").read_text(encoding="utf-8")
         example = (
             "Your current window ends at 1:00 AM. UsageLoop starts the next one at "
             "4:00 AM. When you sit down at 7:00 AM, that reset clock has already been "
@@ -209,24 +210,24 @@ class ProductMetadataTests(unittest.TestCase):
         )
 
         intro = readme.split("## ", 1)[0]
-        screenshot = intro.index("dashboard-1.5.0-preview.png")
-        for label in ("Download for Windows", "Download for Linux", "Install guide and checksums"):
+        screenshot = intro.index(f"screenshots/{PRODUCT.version}/dashboard.png")
+        for label in ("Download for Windows", "Download for Linux", "[Install]"):
             with self.subTest(label=label):
                 self.assertLess(intro.index(label), screenshot)
-        self.assertIn("schedule", readme.splitlines()[0])
-        self.assertIn("Refresh usage", intro)
-        self.assertIn("Background", intro)
-        self.assertIn(example, readme.replace("\n", " "))
+        self.assertIn("Codex usage monitor for Windows and Linux", intro)
+        self.assertIn("Refresh usage", readme)
+        self.assertIn("scheduling are optional", readme)
+        self.assertIn(example, guide.replace("\n", " "))
         for limit in ("existing allowance", "bypass a limit", "Windows installer is unsigned"):
-            self.assertIn(limit, " ".join(intro.split()))
-        self.assertEqual(1, readme.count("docs/screenshots/1.4.0/public/en-dashboard.png"))
-        self.assertIn("Consider starring the repository", readme)
+            self.assertIn(limit, " ".join(readme.split()))
+        self.assertEqual(1, readme.count("!["))
+        self.assertIn("docs/guide.md#install", readme)
 
     def test_readme_documents_every_schedule_mode_the_app_offers(self) -> None:
         """The README described only two modes for three releases after Weekly shipped."""
         root = Path(__file__).resolve().parents[1]
-        readme = (root / "README.md").read_text(encoding="utf-8")
-        flat = readme.replace("\n", " ")
+        guide = (root / "docs" / "guide.md").read_text(encoding="utf-8")
+        flat = guide.replace("\n", " ")
 
         self.assertIn("three local schedule choices", flat)
         for mode in (
@@ -235,10 +236,8 @@ class ProductMetadataTests(unittest.TestCase):
             "Weekly routine",
         ):
             self.assertIn(mode, flat)
-        self.assertIn("## Set your weekly routine", readme)
-        self.assertEqual(
-            1, readme.count("docs/screenshots/1.4.0/public/en-settings-weekly-expanded.png")
-        )
+        self.assertIn("## Set your weekly routine", guide)
+        self.assertIn(f"screenshots/{PRODUCT.version}/weekly.png", guide)
         for weekly_term in ("Apply Mon", "Customize individual days", "Next routine"):
             self.assertIn(weekly_term, flat)
 
@@ -247,19 +246,17 @@ class ProductMetadataTests(unittest.TestCase):
         root = Path(__file__).resolve().parents[1]
         index = (root / "docs" / "index.html").read_text(encoding="utf-8")
 
-        self.assertNotIn("quota tracker", index)
         hero = index[index.index('id="hero-title">'):index.index('id="download"')]
         self.assertIn("See your Codex allowance", hero)
-        self.assertIn("screenshots/dashboard-1.5.0-preview.png", hero)
-        self.assertIn("scheduled start uses a small request", hero)
+        self.assertIn(f"screenshots/{PRODUCT.version}/dashboard.png", hero)
+        self.assertIn('href="#download"', hero)
         self.assertIn('id="usage-snapshot"', index)
         self.assertLess(index.index('id="download"'), index.index('id="weekly"'))
-        self.assertIn('id="weekly"', index)
-        self.assertIn("screenshots/1.4.0/public/en-settings-weekly-expanded.png", index)
-        for weekly_term in ("Apply Mon", "Customize individual days", "Next routine"):
-            self.assertIn(weekly_term, index)
+        self.assertIn("different weekday and weekend times", index)
+        self.assertIn("scheduled start uses a small request", index)
         self.assertIn("cannot add quota or bypass a limit", index)
-        self.assertIn("The installer is currently unsigned.", index)
+        self.assertIn("The installer is currently unsigned", index)
+        self.assertIn(f'"softwareVersion": "{PRODUCT.version}"', index)
 
     def test_supporter_slots_stay_hidden_until_populated(self) -> None:
         root = Path(__file__).resolve().parents[1]

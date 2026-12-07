@@ -224,6 +224,10 @@ def run_ui_acceptance(app: QApplication, output: Path) -> int:
                     require(snapshot.activity_values[1].text() == i18n.tr("{0} of {1}").format(
                         i18n.ui_locale().toString(6), i18n.ui_locale().toString(7)),
                         "Activity missing-data count is incorrect")
+                    app.processEvents()
+                    require(all(snapshot.activity_grid.itemAt(index).widget().isVisible()
+                                for index in range(snapshot.activity_grid.count())),
+                            "Daily activity rows did not become visible")
                     require(snapshot.grab().save(str(target / "token-activity.png")), "Token activity capture failed")
                     snapshot.activity_range.setCurrentIndex(snapshot.activity_range.findData(14))
                     require(snapshot.activity_grid.count() == 42, "Fourteen-day activity did not render")

@@ -950,16 +950,16 @@ class DesktopTests(unittest.TestCase):
                     continue
                 self.assertEqual(control.accessibleName(), reported)
 
-    def test_readme_first_run_and_schedule_use_the_visible_mode_names(self):
+    def test_guide_first_run_and_schedule_use_the_visible_mode_names(self):
         window, _provider = self.make_window(
             ProviderViewState.waiting("codex", "Codex", installed=True)
         )
-        readme = (Path(__file__).resolve().parents[1] / "README.md").read_text(
+        guide = (Path(__file__).resolve().parents[1] / "docs" / "guide.md").read_text(
             encoding="utf-8"
         )
         sections = (
-            readme.split("Automation has three local schedule choices:", 1)[1].split("##", 1)[0],
-            readme.split("## First run", 1)[1].split("##", 1)[0],
+            guide.split("Automation has three local schedule choices:", 1)[1].split("##", 1)[0],
+            guide.split("## First run", 1)[1].split("##", 1)[0],
         )
         for section in sections:
             for index in range(window.schedule_mode.count()):

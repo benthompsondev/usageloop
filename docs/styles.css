@@ -137,12 +137,12 @@ footer {
 }
 
 .hero {
-  min-height: 680px;
+  min-height: 590px;
   display: grid;
-  grid-template-columns: minmax(0, 0.88fr) minmax(420px, 1.12fr);
+  grid-template-columns: minmax(0, 0.83fr) minmax(420px, 1.17fr);
   align-items: center;
-  gap: clamp(2.5rem, 6vw, 6rem);
-  padding: 5rem 0 6.5rem;
+  gap: clamp(2rem, 4vw, 4.5rem);
+  padding: 4rem 0 4.5rem;
 }
 
 .eyebrow {
@@ -226,18 +226,16 @@ h2 {
   border-radius: var(--radius);
   overflow: hidden;
   box-shadow: 0 30px 80px rgba(0, 0, 0, 0.38);
-  transform: perspective(1100px) rotateY(-2deg);
-  transition: border-color 150ms ease, transform 150ms ease;
+  transition: border-color 150ms ease;
 }
 
 .hero-shot:hover {
   border-color: var(--accent);
-  transform: perspective(1100px) rotateY(0);
 }
 
 .section {
   border-top: 1px solid var(--border);
-  padding: clamp(4.5rem, 9vw, 8rem) 0;
+  padding: clamp(3rem, 7vw, 6rem) 0;
 }
 
 .split,
@@ -657,7 +655,6 @@ footer p {
 
   .hero-shot {
     max-width: 760px;
-    transform: none;
   }
 
   .split,
@@ -706,7 +703,7 @@ footer p {
   }
 
   .hero {
-    padding: 3.5rem 0 5rem;
+    padding: 2.5rem 0 3rem;
   }
 
   .hero-actions .button {
@@ -730,7 +727,7 @@ footer p {
   }
 
   .section {
-    padding: 4.5rem 0;
+    padding: 3rem 0;
   }
 
   .lightbox[open] {
