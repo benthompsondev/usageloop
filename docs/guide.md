@@ -99,7 +99,8 @@ for a small movable window. It uses the latest Dashboard reading. Turn on
 
 Open **Codex activity** for recent daily token totals, the last seven days of
 reported usage, and the busiest reported day. Days missing data stay visible.
-Your subscription allowance has its own card.
+Your subscription allowance has its own card. **Last successful check** shows
+when UsageLoop heard back from Codex. Totals can arrive late or change after a check.
 
 Go to **Settings → Usage monitoring** if you want background refresh,
 low-allowance alerts, or reminders within seven days or one day of expiry.
@@ -114,7 +115,7 @@ allowance. It also tells you when to check sign-in, update Codex, or try again.
 
 [See the reset details](screenshots/1.5.1/banked-resets.png) ·
 [See Codex activity](screenshots/1.5.3/activity.png) ·
-[Read the v1.5.2 notes](1.5.2-release-notes.md)
+[Read the v1.5.3 notes](1.5.3-release-notes.md)
 
 ## Interface language
 
@@ -184,15 +185,15 @@ alone would report Codex as missing on a machine that clearly has it.
 
 Download the archive and matching checksum:
 
-- [UsageLoop-1.5.2-linux-x86_64.tar.gz](https://github.com/benthompsondev/usageloop/releases/download/v1.5.2/UsageLoop-1.5.2-linux-x86_64.tar.gz)
-- [UsageLoop-1.5.2-linux-x86_64.tar.gz.sha256](https://github.com/benthompsondev/usageloop/releases/download/v1.5.2/UsageLoop-1.5.2-linux-x86_64.tar.gz.sha256)
+- [UsageLoop-1.5.3-linux-x86_64.tar.gz](https://github.com/benthompsondev/usageloop/releases/download/v1.5.3/UsageLoop-1.5.3-linux-x86_64.tar.gz)
+- [UsageLoop-1.5.3-linux-x86_64.tar.gz.sha256](https://github.com/benthompsondev/usageloop/releases/download/v1.5.3/UsageLoop-1.5.3-linux-x86_64.tar.gz.sha256)
 
 From the folder containing both downloads:
 
 ```bash
-sha256sum -c UsageLoop-1.5.2-linux-x86_64.tar.gz.sha256
-tar -xzf UsageLoop-1.5.2-linux-x86_64.tar.gz
-cd UsageLoop-1.5.2-linux-x86_64
+sha256sum -c UsageLoop-1.5.3-linux-x86_64.tar.gz.sha256
+tar -xzf UsageLoop-1.5.3-linux-x86_64.tar.gz
+cd UsageLoop-1.5.3-linux-x86_64
 ./UsageLoop/UsageLoop
 ```
 
