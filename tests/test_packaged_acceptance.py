@@ -32,5 +32,6 @@ class PackagedAcceptanceTests(unittest.TestCase):
                     "about-1366x768.png", "about-720x560.png", "banked-resets.png", "confirmation.png",
                     "connection.png", "dashboard-1366x768.png", "dashboard-720x560.png", "dashboard-usage.png",
                     "mini-usage.png", "settings-1366x768.png", "settings-720x560.png", "token-activity.png",
+                    "schedule-1366x768.png", "schedule-720x560.png", "history-1366x768.png", "history-720x560.png",
                     "update-available.png", "usage-snapshot.png", "weekly-schedule.png",
                 }, screenshots, entry["language"])

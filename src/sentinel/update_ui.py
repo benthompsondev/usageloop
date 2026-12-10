@@ -243,6 +243,11 @@ class UpdatePanel(QFrame):
             if not isinstance(result, UpdateCheckResult):
                 self._operation_failed(action, tr("GitHub returned an unsupported release result."))
                 return
+            if result.status == "no_channel":
+                self.release = None
+                self._set_state("no_release", tr("This local build has no release channel."))
+                self.action_button.setText(tr("Check again"))
+                return
             if result.status == "no_release":
                 self.release = None
                 self._set_state(

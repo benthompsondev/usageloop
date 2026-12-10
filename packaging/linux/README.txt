@@ -1,4 +1,4 @@
-UsageLoop - Linux
+UsageLoop Dual - Linux
 
 Check your Codex allowance and see when it resets. Schedule your next
 five-hour window if you want.
@@ -19,7 +19,7 @@ Install for your user
 ---------------------
   ./install.sh
 
-That copies the app to ${XDG_DATA_HOME:-~/.local/share}/usageloop and adds a
+That copies the app to ${XDG_DATA_HOME:-~/.local/share}/usageloopdual and adds a
 launcher to your application menu. It needs no root and changes no system
 files or PATH. To remove it:
 
@@ -28,10 +28,10 @@ files or PATH. To remove it:
 Where your data lives
 ---------------------
 Settings, schedule, and start history:
-  ${XDG_STATE_HOME:-~/.local/state}/usageloop
+  ${XDG_STATE_HOME:-~/.local/state}/usageloopdual
 
 Optional autostart entry, written only if you turn the setting on:
-  ${XDG_CONFIG_HOME:-~/.config}/autostart/usageloop.desktop
+  ${XDG_CONFIG_HOME:-~/.config}/autostart/usageloopdual.desktop
 
 Uninstalling leaves your settings and history in place. Delete that state
 directory yourself if you want them gone.

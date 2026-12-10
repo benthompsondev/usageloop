@@ -245,6 +245,7 @@ def main() -> int:
                 save(window, args.output / f"dashboard-{width}x{height}.png", app)
                 window.show_page(1)
                 save(window, args.output / f"settings-{width}x{height}.png", app)
+                window.show_page(window.SCHEDULE_PAGE)
                 for mode in ("daily", "weekly"):
                     window.schedule_mode.setCurrentIndex(window.schedule_mode.findData(mode))
                     window.weekly_custom_days.toggle.setChecked(mode == "weekly")
@@ -384,6 +385,7 @@ def main() -> int:
         window.resize(1040, 720)
         window.show_page(1)
         save(window, args.output / "settings.png", app)
+        window.show_page(window.SCHEDULE_PAGE)
         window.schedule_mode.setCurrentIndex(window.schedule_mode.findData("daily"))
         window.daily_time.setTime(QTime(4, 0))
         window.refresh_clock(now=now)

@@ -90,6 +90,7 @@ class CodexProvider:
         version_reader: VersionReader | None = None,
         capability_probe: Callable[[], CompatibilityResult] | None = None,
         operation_runner: object | None = None,
+        automation_gate: Callable[[], bool] | None = None,
         now: Callable[[], float] = time.time,
     ):
         self.history = history or SafeHistory()
@@ -98,9 +99,21 @@ class CodexProvider:
         self._version = version_reader
         self._probe = capability_probe
         self._runner = operation_runner
+        self._automation_gate = automation_gate
         self._now = now
 
     def detect(self) -> ProviderViewState:
+        state = self._detect_ungated()
+        if self._automation_gate is not None and not self._automation_gate():
+            return replace(
+                state,
+                status="Needs attention",
+                automation_supported=False,
+                detail="Original UsageLoop is running. Dual Codex automatic starts are paused.",
+            )
+        return state
+
+    def _detect_ungated(self) -> ProviderViewState:
         runtime = None
         try:
             if self._find is None:

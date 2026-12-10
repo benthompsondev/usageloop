@@ -320,7 +320,7 @@ class ManagedInstallTests(unittest.TestCase):
     def test_the_prefix_follows_xdg_data_home(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
             with mock.patch.dict(os.environ, {"XDG_DATA_HOME": directory}):
-                self.assertEqual(Path(directory) / "usageloop", default_install_prefix())
+                self.assertEqual(Path(directory) / PRODUCT.app_data_folder.lower(), default_install_prefix())
 
 
 if __name__ == "__main__":

@@ -17,12 +17,12 @@ Usage: install-linux.sh [--uninstall] [--prefix DIR] [--data-home DIR]
                        [--wait-for-pid PID] [--relaunch]
 
 Installs the bundle sitting beside this script into
-  ${XDG_DATA_HOME:-~/.local/share}/usageloop
+  ${XDG_DATA_HOME:-~/.local/share}/usageloopdual
 and adds a launcher to
   ${XDG_DATA_HOME:-~/.local/share}/applications
 
 --uninstall removes both, plus the autostart entry. It leaves your settings and
-start history in ${XDG_STATE_HOME:-~/.local/state}/usageloop untouched.
+start history in ${XDG_STATE_HOME:-~/.local/state}/usageloopdual untouched.
 
 --data-home decides where the launcher and icon go, and defaults to
 XDG_DATA_HOME. Pass it with --prefix so the two cannot point at different
@@ -37,7 +37,7 @@ USAGE
 
 data_home="${XDG_DATA_HOME:-$HOME/.local/share}"
 config_home="${XDG_CONFIG_HOME:-$HOME/.config}"
-prefix="$data_home/usageloop"
+prefix=""
 uninstall=0
 wait_for_pid=""
 relaunch=0
@@ -56,15 +56,16 @@ done
 
 # Computed after parsing, so --data-home decides where the launcher lands
 # rather than whatever XDG_DATA_HOME the caller happened to inherit.
-launcher="$data_home/applications/usageloop.desktop"
-autostart="$config_home/autostart/usageloop.desktop"
+prefix="${prefix:-$data_home/usageloopdual}"
+launcher="$data_home/applications/usageloopdual.desktop"
+autostart="$config_home/autostart/usageloopdual.desktop"
 
 if [[ "$uninstall" == "1" ]]; then
   rm -rf "$prefix"
   rm -f "$launcher" "$autostart"
   command -v update-desktop-database >/dev/null 2>&1 &&
     update-desktop-database "$data_home/applications" >/dev/null 2>&1 || true
-  echo "Removed UsageLoop. Your settings and history remain in ${XDG_STATE_HOME:-$HOME/.local/state}/usageloop."
+  echo "Removed UsageLoop Dual. Your settings and history remain in ${XDG_STATE_HOME:-$HOME/.local/state}/usageloopdual."
   exit 0
 fi
 
@@ -116,15 +117,15 @@ trap - EXIT
 
 mkdir -p "$data_home/applications" "$data_home/icons/hicolor/256x256/apps"
 [[ -f "$prefix/_internal/usageloop.png" ]] &&
-  cp -f "$prefix/_internal/usageloop.png" "$data_home/icons/hicolor/256x256/apps/usageloop.png"
+  cp -f "$prefix/_internal/usageloop.png" "$data_home/icons/hicolor/256x256/apps/usageloopdual.png"
 
 cat > "$launcher" <<DESKTOP
 [Desktop Entry]
 Type=Application
-Name=UsageLoop
+Name=UsageLoop Dual
 Comment=Check your Codex allowance and reset times.
 Exec="$prefix/UsageLoop"
-Icon=usageloop
+Icon=usageloopdual
 Terminal=false
 Categories=Utility;
 StartupWMClass=UsageLoop

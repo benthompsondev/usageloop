@@ -295,7 +295,10 @@ class GitHubReleaseUpdater:
         )
 
     def check(self) -> UpdateCheckResult:
-        request = self._request(self.product.release_api_url)
+        url = self.product.release_api_url
+        if not url:
+            return UpdateCheckResult("no_channel")
+        request = self._request(url)
         try:
             with self._open(request, CHECK_TIMEOUT_SECONDS) as response:
                 raw = response.read(MAX_RELEASE_BYTES + 1)

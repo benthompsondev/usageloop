@@ -1,4 +1,5 @@
 from pathlib import Path
+from dataclasses import replace
 import re
 import unittest
 
@@ -7,44 +8,37 @@ from sentinel.product import PRODUCT
 
 class ProductMetadataTests(unittest.TestCase):
     def test_public_identity_is_centralized(self) -> None:
-        self.assertEqual("UsageLoop", PRODUCT.display_name)
-        self.assertEqual("UsageLoop", PRODUCT.publisher)
-        self.assertEqual("Check usage. Plan your next window.", PRODUCT.tagline)
-        self.assertEqual("UsageLoop.exe", PRODUCT.executable_name)
+        self.assertEqual("UsageLoop Dual", PRODUCT.display_name)
+        self.assertEqual("UsageLoop Dual", PRODUCT.publisher)
+        self.assertEqual("Keep Codex and Antigravity windows ready.", PRODUCT.tagline)
+        self.assertEqual("UsageLoopDual.exe", PRODUCT.executable_name)
         self.assertEqual("usageloop.ico", PRODUCT.icon_filename)
-        self.assertEqual("UsageLoop", PRODUCT.dist_folder_name)
+        self.assertEqual("UsageLoopDual", PRODUCT.dist_folder_name)
 
-    def test_release_lookup_keeps_the_published_repository_slug(self) -> None:
-        """Renaming the repository would break every installed copy's updater."""
-        self.assertEqual("benthompsondev", PRODUCT.github_owner)
-        self.assertEqual("usageloop", PRODUCT.github_repo)
+    def test_release_lookup_requires_a_configured_repository_owner(self) -> None:
+        self.assertIsNone(PRODUCT.github_owner)
+        self.assertEqual("usageloop-dual", PRODUCT.github_repo)
+        self.assertEqual("", PRODUCT.release_api_url)
+        self.assertEqual("", PRODUCT.releases_url)
+        published = replace(PRODUCT, github_owner="fixture-owner")
         self.assertEqual(
-            "https://api.github.com/repos/benthompsondev/usageloop/releases/latest",
-            PRODUCT.release_api_url,
+            "https://api.github.com/repos/fixture-owner/usageloop-dual/releases/latest",
+            published.release_api_url,
         )
         self.assertEqual(
-            "https://github.com/benthompsondev/usageloop/releases/latest",
-            PRODUCT.releases_url,
-        )
-        self.assertEqual(
-            "https://github.com/benthompsondev/usageloop/issues/new?template=bug_report.yml",
-            PRODUCT.bug_report_url,
-        )
-        self.assertEqual(
-            "https://github.com/benthompsondev/usageloop/issues/new?template=feature_request.yml",
-            PRODUCT.feature_request_url,
+            "https://github.com/fixture-owner/usageloop-dual/releases/latest",
+            published.releases_url,
         )
 
     def test_release_assets_are_named_from_the_product(self) -> None:
-        self.assertEqual("UsageLoop-Setup.exe", PRODUCT.installer_filename)
+        self.assertEqual("UsageLoopDual-Setup.exe", PRODUCT.installer_filename)
         self.assertEqual(
             f"{PRODUCT.installer_filename}.sha256", PRODUCT.checksum_filename
         )
 
-    def test_legacy_state_folder_is_recorded_for_migration(self) -> None:
-        self.assertEqual("UsageLoop", PRODUCT.app_data_folder)
-        self.assertEqual("CodexWindowSentinel", PRODUCT.legacy_app_data_folder)
-        self.assertNotEqual(PRODUCT.app_data_folder, PRODUCT.legacy_app_data_folder)
+    def test_state_directory_is_separate_from_the_original_product(self) -> None:
+        self.assertEqual("UsageLoopDual", PRODUCT.app_data_folder)
+        self.assertIsNone(PRODUCT.legacy_app_data_folder)
 
     def test_python_and_package_versions_match(self) -> None:
         root = Path(__file__).resolve().parents[1]
@@ -52,7 +46,7 @@ class ProductMetadataTests(unittest.TestCase):
         match = re.search(r'^version = "([^"]+)"$', pyproject, re.MULTILINE)
         self.assertIsNotNone(match)
         self.assertEqual(PRODUCT.version, match.group(1))
-        self.assertIn('name = "usageloop"', pyproject)
+        self.assertIn('name = "usageloop-dual"', pyproject)
 
     def test_windows_package_reads_product_metadata_and_emits_checksum(self) -> None:
         root = Path(__file__).resolve().parents[1]
@@ -79,7 +73,7 @@ class ProductMetadataTests(unittest.TestCase):
             encoding="utf-8"
         )
 
-        self.assertEqual("{{907EA79E-18FD-4A38-BBD0-35FF22D0BD82}", PRODUCT.app_id)
+        self.assertEqual("{{BFAAEF9F-23BA-4BBD-BC68-F164A03EC9DA}", PRODUCT.app_id)
         self.assertIn("DefaultDirName={localappdata}\\Programs\\{#AppName}", installer)
         self.assertIn("UsePreviousAppDir=no", installer)
         self.assertIn("UsePreviousGroup=no", installer)
@@ -198,30 +192,17 @@ class ProductMetadataTests(unittest.TestCase):
             2, workflow.count("'recent-chain' { @('1.1.2', '1.1.3', '1.1.4') }")
         )
 
-    def test_readme_opens_with_the_payoff_and_download_links(self) -> None:
+    def test_readme_documents_source_launch_and_upstream_reference(self) -> None:
         root = Path(__file__).resolve().parents[1]
         readme = (root / "README.md").read_text(encoding="utf-8")
-        guide = (root / "docs" / "guide.md").read_text(encoding="utf-8")
-        example = (
-            "Your current window ends at 1:00 AM. UsageLoop starts the next one at "
-            "4:00 AM. When you sit down at 7:00 AM, that reset clock has already been "
-            "running for three hours, so your next full reset arrives around 9:00 AM "
-            "instead of noon."
-        )
-
-        intro = readme.split("## ", 1)[0]
-        screenshot = intro.index(f"screenshots/{PRODUCT.version}/dashboard.png")
-        for label in ("Download for Windows", "Download for Linux", "[Install]"):
-            with self.subTest(label=label):
-                self.assertLess(intro.index(label), screenshot)
-        self.assertIn("Codex window scheduler and usage companion for Windows and Linux", intro)
-        self.assertIn("Refresh usage", readme)
-        self.assertIn("scheduling are optional", readme)
-        self.assertIn(example, guide.replace("\n", " "))
-        for limit in ("existing allowance", "bypass a limit", "Windows installer is unsigned"):
-            self.assertIn(limit, " ".join(readme.split()))
-        self.assertEqual(1, readme.count("!["))
-        self.assertIn("docs/guide.md#install", readme)
+        self.assertIn(f"UsageLoop Dual {PRODUCT.version}", readme)
+        self.assertIn("-m sentinel.app", readme)
+        self.assertIn("Refresh all usage", readme)
+        self.assertIn("No Windows installer has been published for Dual", readme)
+        historical = "docs/screenshots/1.5.3/dashboard.png"
+        self.assertIn(historical, readme)
+        self.assertTrue((root / historical).is_file())
+        self.assertIn("upstream UsageLoop v1.5.3", readme)
 
     def test_readme_documents_every_schedule_mode_the_app_offers(self) -> None:
         """The README described only two modes for three releases after Weekly shipped."""
@@ -241,14 +222,16 @@ class ProductMetadataTests(unittest.TestCase):
         for weekly_term in ("Apply Mon", "Customize individual days", "Next routine"):
             self.assertIn(weekly_term, flat)
 
-    def test_pages_site_reflects_the_current_product(self) -> None:
+    def test_pages_site_labels_its_upstream_content(self) -> None:
         """Keep the monitoring entry point and the full scheduling explanation."""
         root = Path(__file__).resolve().parents[1]
         index = (root / "docs" / "index.html").read_text(encoding="utf-8")
 
         hero = index[index.index('id="hero-title">'):index.index('id="download"')]
         self.assertIn("Keep your Codex windows rolling", hero)
-        self.assertIn(f"screenshots/{PRODUCT.version}/dashboard.png", hero)
+        self.assertIn("screenshots/1.5.3/dashboard.png", hero)
+        self.assertIn(f"UsageLoop Dual {PRODUCT.version}", index)
+        self.assertIn("Downloads on this page are for upstream UsageLoop", index)
         self.assertIn('href="#download"', hero)
         self.assertIn('id="usage-snapshot"', index)
         self.assertLess(index.index('id="download"'), index.index('id="weekly"'))
@@ -256,7 +239,7 @@ class ProductMetadataTests(unittest.TestCase):
         self.assertIn("scheduled start uses a small request", index)
         self.assertIn("cannot add quota, bypass a limit, or reset an active window", index)
         self.assertIn("The installer is currently unsigned", index)
-        self.assertIn(f'"softwareVersion": "{PRODUCT.version}"', index)
+        self.assertIn('"softwareVersion": "1.5.3"', index)
 
     def test_supporter_slots_stay_hidden_until_populated(self) -> None:
         root = Path(__file__).resolve().parents[1]
@@ -294,7 +277,7 @@ class PackagingMetadataTests(unittest.TestCase):
         self.assertEqual(PRODUCT.dist_folder_name, data["dist_folder_name"])
         self.assertEqual(PRODUCT.executable_name, data["executable_name"])
         self.assertEqual(
-            "{907EA79E-18FD-4A38-BBD0-35FF22D0BD82}", data["app_id_guid"]
+            "{BFAAEF9F-23BA-4BBD-BC68-F164A03EC9DA}", data["app_id_guid"]
         )
         self.assertNotIn("claude_status_helper_name", data)
 

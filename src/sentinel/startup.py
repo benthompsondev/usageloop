@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import os
 from pathlib import Path
+from subprocess import list2cmdline
 from typing import Protocol
 
 from .host import is_linux, xdg_config_home
@@ -18,7 +19,8 @@ else:  # The registry module does not exist off Windows.
 
 _RUN_KEY = r"Software\Microsoft\Windows\CurrentVersion\Run"
 _VALUE_NAME = PRODUCT.display_name
-_AUTOSTART_FILENAME = "usageloop.desktop"
+_XDG_APP_NAME = PRODUCT.app_data_folder.lower()
+_AUTOSTART_FILENAME = f"{_XDG_APP_NAME}.desktop"
 
 
 class StartupRegistration(Protocol):
@@ -31,15 +33,16 @@ class StartupRegistration(Protocol):
 
 
 class WindowsStartupManager:
-    def __init__(self, executable: str, *, registry=None):
+    def __init__(self, executable: str, *, arguments: tuple[str, ...] = (), registry=None):
         self.executable = executable
+        self.arguments = arguments
         self.registry = _winreg if registry is None else registry
         if self.registry is None:
             raise OSError("Windows startup registration is unavailable here.")
 
     @property
     def command(self) -> str:
-        return f'"{self.executable}" --background'
+        return f'"{self.executable}" {list2cmdline((*self.arguments, "--background"))}'
 
     def is_enabled(self) -> bool:
         value = self._registered_command()
@@ -100,8 +103,9 @@ class XdgStartupManager:
     the same reconciler Windows uses.
     """
 
-    def __init__(self, executable: str, *, config_home: Path | None = None):
+    def __init__(self, executable: str, *, arguments: tuple[str, ...] = (), config_home: Path | None = None):
         self.executable = str(Path(executable).resolve())
+        self.arguments = arguments
         self.config_home = config_home or xdg_config_home()
         self.path = self.config_home / "autostart" / _AUTOSTART_FILENAME
 
@@ -109,8 +113,11 @@ class XdgStartupManager:
     def command(self) -> str:
         # Desktop-entry Exec quoting: a quoted argument escapes backslash and
         # the quote character itself. A path with spaces stays one argument.
-        escaped = self.executable.replace("\\", "\\\\").replace('"', '\\"')
-        return f'"{escaped}" --background'
+        escaped = [
+            item.replace("\\", "\\\\").replace('"', '\\"').replace("%", "%%")
+            for item in (self.executable, *self.arguments)
+        ]
+        return " ".join(f'"{item}"' for item in escaped) + " --background"
 
     @property
     def content(self) -> str:
@@ -120,7 +127,7 @@ class XdgStartupManager:
             f"Name={PRODUCT.display_name}\n"
             f"Comment={PRODUCT.tagline}\n"
             f"Exec={self.command}\n"
-            "Icon=usageloop\n"
+            f"Icon={_XDG_APP_NAME}\n"
             "Terminal=false\n"
             "Hidden=false\n"
             "X-GNOME-Autostart-enabled=true\n"
@@ -150,10 +157,10 @@ class XdgStartupManager:
         self.path.unlink(missing_ok=True)
 
 
-def create_startup_manager(executable: str) -> StartupRegistration:
+def create_startup_manager(executable: str, *, arguments: tuple[str, ...] = ()) -> StartupRegistration:
     if is_linux():
-        return XdgStartupManager(executable)
-    return WindowsStartupManager(executable)
+        return XdgStartupManager(executable, arguments=arguments)
+    return WindowsStartupManager(executable, arguments=arguments)
 
 
 #: Existing Windows call sites and tests keep this public name.

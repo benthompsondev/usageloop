@@ -113,7 +113,7 @@ class ApplicationController:
                     same_evidence = _provider_evidence(state) == _provider_evidence(previous)
                     state = replace(
                         state,
-                        last_action=previous.last_action,
+                        last_action=state.last_action or previous.last_action,
                         automation_blocked_until=previous.automation_blocked_until,
                         compatibility_incident_id=previous.compatibility_incident_id,
                         compatibility_failure_category=previous.compatibility_failure_category,
@@ -153,6 +153,7 @@ class ApplicationController:
                         runtime_version=state.runtime_version,
                         runtime_discovery=state.runtime_discovery,
                         runtime_discovery_warning=state.runtime_discovery_warning,
+                        last_action=previous.last_action or state.last_action,
                         automation_supported=(
                             previous.automation_supported
                             if previous.compatibility_incident_id else state.automation_supported
@@ -199,12 +200,38 @@ class ApplicationController:
                                 compatible_runtime_identities=compatible)
         self._save()
 
+    def provider_enabled(self, provider_id: str) -> bool:
+        return self.settings.agy_automation_enabled if provider_id == "agy" else self.settings.automation_enabled
+
     def set_automation_enabled(self, enabled: bool) -> bool:
         candidate = replace(
             self.settings,
             automation_enabled=bool(enabled),
             first_run_complete=True,
-            automation_paused_until=(self.settings.automation_paused_until if enabled else None),
+            automation_paused_until=(
+                self.settings.automation_paused_until
+                if bool(enabled) or self.settings.agy_automation_enabled
+                else None
+            ),
+        )
+        previous_states = self.states
+        if not enabled:
+            self._stop_compatibility_retries()
+        if self._save_settings(candidate):
+            return True
+        self.states = previous_states
+        return False
+
+    def set_agy_automation_enabled(self, enabled: bool) -> bool:
+        candidate = replace(
+            self.settings,
+            agy_automation_enabled=bool(enabled),
+            first_run_complete=True,
+            automation_paused_until=(
+                self.settings.automation_paused_until
+                if bool(enabled) or self.settings.automation_enabled
+                else None
+            ),
         )
         previous_states = self.states
         if not enabled:
@@ -215,7 +242,7 @@ class ApplicationController:
         return False
 
     def pause_until_tomorrow(self, *, now: float) -> bool:
-        if not self.settings.automation_enabled or self.settings.pause_active(now):
+        if not self.settings.any_automation_enabled() or self.settings.pause_active(now):
             return False
         target = self.settings.tomorrow_first_start(now)
         if target is None:
@@ -297,7 +324,7 @@ class ApplicationController:
         checked = self.settings.checked_runtime_identities or {}
         return {
             provider_id: automation_decision(
-                self.settings.automation_enabled,
+                self.provider_enabled(provider_id),
                 state,
                 now=now,
                 compatible_runtime_identity=compatible.get(provider_id),
@@ -342,6 +369,7 @@ class ApplicationController:
                 runtime_version=detected.runtime_version,
                 runtime_discovery=detected.runtime_discovery,
                 runtime_discovery_warning=detected.runtime_discovery_warning,
+                last_action=current.last_action or detected.last_action,
             )
             if with_runtime_details != current:
                 self.states[provider_id] = with_runtime_details
@@ -355,7 +383,7 @@ class ApplicationController:
                 self.states[provider_id] = replace(
                     detected,
                     automation_blocked_until=current.automation_blocked_until,
-                    last_action=current.last_action,
+                    last_action=detected.last_action or current.last_action,
                     recovery_signature=(
                         current.recovery_signature if same_evidence else None
                     ),
@@ -397,7 +425,7 @@ class ApplicationController:
         origin = failure_origin or state.compatibility_failure_origin
         retryable = _can_recover(category, result.failure_stage, origin)
         next_retry = None
-        if (not opportunity and not result.compatible and retryable and self.settings.automation_enabled
+        if (not opportunity and not result.compatible and retryable and self.provider_enabled(provider_id)
                 and not self.settings.pause_active(current_time)
                 and attempts <= len(COMPATIBILITY_RETRY_DELAYS)
                 and current_time < started + COMPATIBILITY_EPISODE_SECONDS):
@@ -407,7 +435,7 @@ class ApplicationController:
         detail = result.detail
         if next_retry is not None:
             detail = "Codex is temporarily unavailable. UsageLoop is retrying read-only checks."
-        elif (not result.compatible and retryable and self.settings.automation_enabled
+        elif (not result.compatible and retryable and self.provider_enabled(provider_id)
               and not self.settings.pause_active(current_time) and attempts > 1):
             detail = "Codex did not reconnect in the retry window. Recheck it when ready."
         checked = dict(self.settings.checked_runtime_identities or {})
@@ -467,7 +495,7 @@ class ApplicationController:
         return False
 
     def expire_compatibility(self, *, now: float) -> list[str]:
-        if not self.settings.automation_enabled or self.settings.pause_active(now):
+        if not self.settings.any_automation_enabled() or self.settings.pause_active(now):
             return []
         exhausted: list[str] = []
         for provider_id, state in list(self.states.items()):
@@ -488,7 +516,7 @@ class ApplicationController:
     def claim_recovery_opportunity(self, provider_id: str, *, now: float) -> bool:
         state = self.states[provider_id]
         if (
-            self.persistence_error is not None or not self.settings.automation_enabled
+            self.persistence_error is not None or not self.provider_enabled(provider_id)
             or self.settings.pause_active(now) or not state.installed
             or state.compatibility_incident_id is None or state.compatibility_next_retry_at is not None
             or state.compatibility_started_at is None
@@ -516,7 +544,7 @@ class ApplicationController:
 
     def record_blocked_opportunity(self, provider_id: str, *, now: float) -> bool:
         state = self.states[provider_id]
-        if (not self.settings.automation_enabled or self.settings.pause_active(now)
+        if (not self.provider_enabled(provider_id) or self.settings.pause_active(now)
                 or state.compatibility_incident_id is None or state.reset_at is None):
             return False
         try:
@@ -693,6 +721,11 @@ def _has_new_usage(previous: ProviderViewState, detected: ProviderViewState) -> 
     # Older versions saved these known, safe outcomes as stranded cached states.
     return (
         (detected.quota_state == "EXHAUSTED" and previous.quota_state is None)
+        or (
+            detected.provider_id == "agy"
+            and previous.quota_state == "ACTIVE"
+            and detected.quota_state != "ACTIVE"
+        )
         or (
             previous.status == "Needs attention"
             and previous.last_action == "Trigger Not Sent"

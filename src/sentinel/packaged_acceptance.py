@@ -102,18 +102,19 @@ class SyntheticUpdater:
         artifact = HostArtifact.for_host(PRODUCT.version)
         self.notes = ("Update notes keep wrapped sentences together.",
                       "The update panel shows the published changes.")
+        release_url = "https://github.com/fixture/usageloop-dual/releases/latest"
         self.release = parse_release({
             "tag_name": PRODUCT.version,
-            "html_url": PRODUCT.releases_url,
+            "html_url": release_url,
             "body": ("A sample introduction.\n\n## Update summary\n"
                      "- **Update notes** keep wrapped\n  sentences together.\n"
                      "- The update panel shows the [published changes](https://example.invalid).\n"
                      "## Other details\n- Quit from the tray."),
             "assets": [
-                {"name": name, "browser_download_url": f"{PRODUCT.releases_url}/{name}"}
+                {"name": name, "browser_download_url": f"{release_url}/{name}"}
                 for name in (artifact.payload_name, artifact.checksum_name)
             ],
-        }, installed_version="1.4.1")
+        }, installed_version="0.0.0")
 
     def check(self):
         self.checks += 1
@@ -165,24 +166,30 @@ def run_ui_acceptance(app: QApplication, output: Path) -> int:
                     for width, height in ((720, 560), (1366, 768)):
                         window.resize(width, height)
                         window.show()
-                        for page, name in enumerate(("dashboard", "settings", "about")):
-                            window.nav_buttons[page].click()
+                        for nav, (page, name) in enumerate(zip(
+                            window.NAV_PAGES, ("dashboard", "schedule", "history", "settings", "about")
+                        )):
+                            window.nav_buttons[nav].click()
                             for _ in range(4):
                                 app.processEvents()
                             require(window.pages.currentIndex() == page, "Navigation failed")
                             require(window.size().width() == width, "Window exceeded supported width")
-                            if page == 1:
+                            if page == window.SETTINGS_PAGE:
                                 require(window.language_choice.currentData() == language, "Language selection mismatch")
                                 def row_y(control):
                                     return control.mapTo(window, QPoint()).y()
                                 require(max(row_y(window.automation_toggle), row_y(window.startup_toggle))
-                                        < row_y(window.schedule_mode) < row_y(window.language_choice)
+                                        < row_y(window.language_choice)
                                         < row_y(window.monitoring_options.interval), "Settings order changed")
-                            if page == 2:
+                            if page == window.SCHEDULE_PAGE:
+                                require(window.schedule_mode.isVisible(), "Schedule editor not visible")
+                            if page == window.HISTORY_PAGE:
+                                require(window.history_tabs.count() == 2, "Provider histories missing")
+                            if page == window.ABOUT_PAGE:
                                 require(window.update_panel.isVisible(), "Updates missing from About")
                                 require(window.update_panel.action_button.isVisible(), "Update action missing")
                             require(window.grab().save(str(target / f"{name}-{width}x{height}.png")), "Capture failed")
-                    window.nav_buttons[1].click()
+                    window.nav_buttons[window.NAV_PAGES.index(window.SETTINGS_PAGE)].click()
                     state_before_connection = store.path.read_bytes()
                     window.connection_button.click()
                     require(window.thread_pool.waitForDone(5_000), "Connection check did not finish")
@@ -293,7 +300,7 @@ def run_ui_acceptance(app: QApplication, output: Path) -> int:
                     app.processEvents()
                     require(mini.grab().save(str(target / "mini-usage.png")), "Mini view capture failed")
                     mini.close()
-                    window.nav_buttons[2].click()
+                    window.nav_buttons[window.NAV_PAGES.index(window.ABOUT_PAGE)].click()
                     require(updater.checks == 0, "Updater checked without a click")
                     window.update_panel.action_button.click()
                     deadline = time.monotonic() + 5
@@ -327,7 +334,7 @@ def run_ui_acceptance(app: QApplication, output: Path) -> int:
                     QTimer.singleShot(0, cancel_confirmation)
                     require(not window.update_panel._confirm_install(PRODUCT.version), "Confirmation did not cancel")
                     require(captured == [True], "Actual install confirmation was not captured")
-                    window.show_page(1)
+                    window.show_page(window.SCHEDULE_PAGE)
                     window.schedule_mode.setCurrentIndex(window.schedule_mode.findData("weekly"))
                     app.processEvents()
                     require(window.weekly_schedule_panel.isVisible()
@@ -341,7 +348,7 @@ def run_ui_acceptance(app: QApplication, output: Path) -> int:
                         layout.endLayout()
                         glyphs = [glyph for run in layout.glyphRuns() for glyph in run.glyphIndexes()]
                         require(bool(glyphs) and all(glyphs), "Japanese glyphs missing")
-                    report["languages"].append({"language": language, "pages": 3,
+                    report["languages"].append({"language": language, "pages": window.pages.count(),
                         "sizes": [[720, 560], [1366, 768]], "manual_update": True,
                         "language_saved_without_settings_changes": True, "usage_snapshot": True,
                         "connection_check": True, "activity_refresh": True,

@@ -18,6 +18,7 @@ from PySide6.QtWidgets import QApplication, QFrame, QLabel, QPushButton, QSizePo
 from sentinel.app_controller import ApplicationController
 from sentinel.app_state import AppStateStore, ProviderViewState
 from sentinel.desktop import MainWindow
+from sentinel.product import PRODUCT
 from sentinel.ui_components import ElidingLabel
 
 
@@ -163,21 +164,14 @@ class HeaderContainmentTests(unittest.TestCase):
                 self.assertGreaterEqual(controls.width(), controls.sizeHint().width())
 
     def test_header_parts_fit_inside_the_narrowest_supported_window(self):
-        """The wordmark and controls do not shrink, so together they must fit.
-
-        Everything else in the header elides or hides. If these two fixed pieces
-        plus the side margins ever exceed the narrowest supported width, the
-        header has to clip something no matter how the layout is written.
-        """
-        narrowest = min(width for width, _height in SUPPORTED_SIZES)
-        fixed = (
-            self.window.brand_block.minimumSizeHint().width()
-            + self.window.header_controls.sizeHint().width()
-            + self.window.HEADER_SIDE_MARGIN * 2
-        )
-        self.assertLess(fixed, narrowest)
+        self.settle(*min(SUPPORTED_SIZES))
+        self.assertEqual([], self.overflowing_children())
+        for button in self.window.nav_buttons:
+            self.assertGreaterEqual(button.width(), button.sizeHint().width(), button.text())
 
     def test_header_minimum_does_not_force_a_wide_window(self):
+        self.settle(720, 560)
+        self.assertEqual(720, self.window.width())
         self.assertLessEqual(self.header.minimumSizeHint().width(), 1024)
         self.assertLessEqual(self.window.minimumSizeHint().width(), 1024)
 
@@ -342,6 +336,7 @@ class SettingsSurfaceTests(unittest.TestCase):
                     )
 
     def test_weekly_editor_fits_supported_settings_widths(self):
+        self.window.show_page(self.window.SCHEDULE_PAGE)
         self.window.schedule_mode.setCurrentIndex(
             self.window.schedule_mode.findData("weekly")
         )
@@ -355,7 +350,7 @@ class SettingsSurfaceTests(unittest.TestCase):
                 self.assertTrue(self.window.weekly_schedule_panel.isVisible())
                 self.assertLessEqual(
                     self.window.weekly_schedule_panel.width(),
-                    self.window.pages.widget(1).viewport().width(),
+                    self.window.pages.widget(self.window.SCHEDULE_PAGE).viewport().width(),
                 )
                 for card in self.window.weekly_group_cards:
                     self.assertGreaterEqual(card.width(), 240)
@@ -372,6 +367,7 @@ class SettingsSurfaceTests(unittest.TestCase):
                     )
 
     def test_weekly_primary_controls_are_not_hidden_behind_custom_day_editors(self):
+        self.window.show_page(self.window.SCHEDULE_PAGE)
         self.window.schedule_mode.setCurrentIndex(
             self.window.schedule_mode.findData("weekly")
         )
@@ -430,7 +426,7 @@ class LinuxSettingsSurfaceTests(unittest.TestCase):
 
     def test_startup_control_is_named_for_the_linux_session(self):
         self.assertEqual(
-            "Start UsageLoop with Linux", self.window.startup_toggle.accessibleName()
+            f"Start {PRODUCT.display_name} with Linux", self.window.startup_toggle.accessibleName()
         )
 
     def test_settings_does_not_overflow_the_smallest_supported_width(self):
@@ -497,8 +493,6 @@ class FooterTests(unittest.TestCase):
 
     def test_footer_carries_the_version(self):
         self.settle(1366, 768)
-        from sentinel.product import PRODUCT
-
         texts = [label.text() for label in self.footer.findChildren(QLabel)]
         self.assertTrue(any(PRODUCT.version in text for text in texts))
 

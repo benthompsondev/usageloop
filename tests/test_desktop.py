@@ -5,7 +5,8 @@ from pathlib import Path
 import subprocess
 import tempfile
 import unittest
-from unittest.mock import patch
+from dataclasses import replace
+from unittest.mock import Mock, patch
 from datetime import datetime
 from zoneinfo import ZoneInfo
 
@@ -20,7 +21,6 @@ from PySide6.QtWidgets import (
     QLabel,
     QMessageBox,
     QPushButton,
-    QStackedWidget,
     QStyle,
     QStyleOptionSpinBox,
 )
@@ -259,7 +259,7 @@ class DesktopTests(unittest.TestCase):
 
         self.assertFalse(window.controller.settings.automation_enabled)
         self.assertFalse(window.automation_toggle.isChecked())
-        self.assertEqual("UsageLoop needs attention", window.overall_title.text())
+        self.assertEqual("UsageLoop Dual needs attention", window.overall_title.text())
         self.assertIn("Local state: Needs attention", window.diagnostic_text.text())
         warning.assert_called_once()
         self.assertEqual(0, provider.action_calls)
@@ -296,7 +296,7 @@ class DesktopTests(unittest.TestCase):
         self.assertEqual([], window.thread_pool.workers)
         self.assertNotIn("codex", window.active_operations)
         self.assertEqual(0, provider.action_calls)
-        self.assertEqual("UsageLoop needs attention", window.overall_title.text())
+        self.assertEqual("UsageLoop Dual needs attention", window.overall_title.text())
 
     def test_packaged_entrypoint_runs_as_a_script(self) -> None:
         repo_root = Path(__file__).resolve().parents[1]
@@ -367,7 +367,7 @@ class DesktopTests(unittest.TestCase):
         self.assertTrue(window.recheck_dashboard_button.isHidden())
         self.assertLessEqual(window.minimumSizeHint().width(), 1366)
         self.assertLessEqual(window.minimumSizeHint().height(), 768)
-        self.assertEqual(3, window.findChild(QStackedWidget).count())
+        self.assertEqual(5, window.pages.count())
 
     def test_dashboard_recheck_appears_after_a_failed_check(self):
         state = ProviderViewState.waiting(
@@ -382,7 +382,7 @@ class DesktopTests(unittest.TestCase):
         self.assertFalse(window.recheck_dashboard_button.isHidden())
         self.assertEqual(0, provider.action_calls)
         self.assertEqual(
-            ["Dashboard", "Settings", "About"],
+            ["Dashboard", "Schedule", "Run history", "Settings", "About"],
             [button.text() for button in window.nav_buttons],
         )
         self.assertIn("Reads allowance", window.refresh_usage_button.toolTip())
@@ -423,6 +423,54 @@ class DesktopTests(unittest.TestCase):
         self.assertEqual((0, 0, 0), (provider.action_calls, provider.sync_calls, provider.probe_calls))
         self.assertEqual(before, window.controller.store.path.read_bytes())
         self.assertEqual(state, window.controller.states["codex"])
+
+    def test_dual_overview_keeps_refreshes_and_automation_controls_provider_scoped(self):
+        temporary = tempfile.TemporaryDirectory()
+        self.addCleanup(temporary.cleanup)
+        codex = FakeProvider(ProviderViewState.waiting(
+            "codex", "Codex", installed=True, runtime_identity="runtime:1",
+        ).with_reset(18_000, verified_at=500))
+        agy = FakeProvider(ProviderViewState.waiting(
+            "agy", "Antigravity", installed=True, runtime_identity="agy:1",
+        ).with_reset(12_000, verified_at=500))
+        agy.read_usage_snapshot = Mock(return_value=MonitoringSnapshot(QuotaSnapshot(
+            500, (QuotaWindow("agy-gemini", "primary", 50, 300, 12_000, None),
+                  QuotaWindow("agy-gemini", "secondary", 40, 10080, 900_000, None)),
+        )))
+        store = AppStateStore(Path(temporary.name) / "state.json")
+        controller = ApplicationController([codex, agy], store)
+        controller.start()
+        window = MainWindow(controller, controller.providers, FakeStartup(), confirm_enable=lambda: True)
+        self.addCleanup(window.close)
+        window.clock_timer.stop()
+        window.automation_timer.stop()
+        window.thread_pool = FakeThreadPool()
+        original_state = store.path.read_bytes()
+
+        window.refresh_usage_button.click()
+        self.assertEqual({"codex": "snapshot", "agy": "snapshot"}, window.active_operations)
+        window.thread_pool.run_next()
+        window.thread_pool.run_next()
+        window.refresh_clock(now=600)
+        self.assertEqual(original_state, store.path.read_bytes())
+        self.assertEqual(["runtime:1"], codex.snapshot_reads)
+        agy.read_usage_snapshot.assert_called_once_with("agy:1")
+        self.assertEqual(78, window.usage_cards.metrics["five_hour"][2].value())
+        agy_usage = window.overview_cards["agy"].usage
+        self.assertEqual(50, agy_usage.metrics["five_hour"][2].value())
+        self.assertEqual(60, agy_usage.metrics["weekly"][2].value())
+        self.assertEqual("Not reported", agy_usage.reset_count.text())
+        self.assertIn("Antigravity", window.combined_window.bar.accessibleName())
+        self.assertEqual(63, window.combined_window.bar.value())
+
+        window.overview_cards["agy"].automation_toggle.click()
+        self.assertTrue(store.load().agy_automation_enabled)
+        self.assertFalse(store.load().automation_enabled)
+        self.assertTrue(window.agy_automation_toggle.isChecked())
+        self.assertTrue(window.dashboard_agy_automation_toggle.isChecked())
+        window.dashboard_agy_automation_toggle.click()
+        self.assertFalse(window.overview_cards["agy"].automation_toggle.isChecked())
+        self.assertFalse(store.load().agy_automation_enabled)
 
     def test_tab_moves_from_the_snapshot_tabs_into_the_page(self):
         state = ProviderViewState.waiting("codex", "Codex", installed=True, runtime_identity="runtime:1")
@@ -602,7 +650,7 @@ class DesktopTests(unittest.TestCase):
 
         window.monitor_notifications_available = True
         window.test_alert_button.click()
-        self.assertEqual("UsageLoop test alert", alert_events[0][0])
+        self.assertEqual("UsageLoop Dual test alert", alert_events[0][0])
         self.assertIn("Test requested", window.test_alert_feedback.text())
         self.assertEqual([], window.thread_pool.workers)
         self.assertEqual([], provider.connection_reads)
@@ -1017,7 +1065,7 @@ class DesktopTests(unittest.TestCase):
         self.assertEqual(30, window.controller.settings.daily_start_minute)
         self.assertEqual("At 6:30 AM each day", window.schedule_card.mode_label.text())
         self.assertIn("Your current window ends", window.daily_schedule_example.text())
-        self.assertIn("UsageLoop will start the next one", window.daily_schedule_example.text())
+        self.assertIn("UsageLoop Dual will start the next one", window.daily_schedule_example.text())
         self.assertIn("6:30 AM", window.daily_schedule_example.text())
         self.assertEqual(0, provider.probe_calls)
         self.assertEqual(0, provider.action_calls)
@@ -1038,7 +1086,7 @@ class DesktopTests(unittest.TestCase):
         self.assertEqual("Start time", window.daily_time_title.text())
         self.assertIn(
             "Choose continuous rollover, one daily start time, or a weekly routine.",
-            [label.text() for label in window.pages.widget(1).findChildren(QLabel)],
+            [label.text() for label in window.pages.widget(window.SCHEDULE_PAGE).findChildren(QLabel)],
         )
 
     def test_settings_primary_controls_have_accessible_names(self):
@@ -1051,7 +1099,7 @@ class DesktopTests(unittest.TestCase):
             window.automation_toggle.accessibleName(),
         )
         self.assertEqual(
-            f"Start UsageLoop with {platform_label()}",
+            f"Start {PRODUCT.display_name} with {platform_label()}",
             window.startup_toggle.accessibleName(),
         )
         self.assertEqual(
@@ -1231,7 +1279,7 @@ class DesktopTests(unittest.TestCase):
             ProviderViewState.waiting("codex", "Codex", installed=True)
         )
         window.schedule_mode.setCurrentIndex(window.schedule_mode.findData("weekly"))
-        window.show_page(1)
+        window.show_page(window.SCHEDULE_PAGE)
         editor = window.weekday_quick_time
         window.show()
         editor.setFocus()
@@ -1493,9 +1541,11 @@ class DesktopTests(unittest.TestCase):
         self.assertEqual(0, provider.action_calls)
 
     def test_about_has_plain_product_explanation_and_star_link(self):
-        window, _provider = self.make_window(
-            ProviderViewState.waiting("codex", "Codex", installed=True)
-        )
+        published = replace(PRODUCT, github_owner="fixture-owner")
+        with patch("sentinel.desktop.PRODUCT", published):
+            window, _provider = self.make_window(
+                ProviderViewState.waiting("codex", "Codex", installed=True)
+            )
         self.assertIn(
             "If Codex reports a 5-hour window",
             window.about_description.text(),
@@ -1513,19 +1563,29 @@ class DesktopTests(unittest.TestCase):
             window.star_button.click()
 
         open_url.assert_called_once()
-        self.assertEqual(PRODUCT.github_url, open_url.call_args.args[0].toString())
+        self.assertEqual(published.github_url, open_url.call_args.args[0].toString())
 
-    def test_about_opens_the_two_centralized_feedback_forms(self):
+    def test_local_about_omits_links_to_unpublished_product(self):
         window, _provider = self.make_window(
             ProviderViewState.waiting("codex", "Codex", installed=True)
         )
+        self.assertEqual({}, window.about_link_buttons)
+        self.assertIn("This local build has no release channel.",
+                      [label.text() for label in window.pages.widget(window.ABOUT_PAGE).findChildren(QLabel)])
+
+    def test_about_opens_the_two_centralized_feedback_forms(self):
+        published = replace(PRODUCT, github_owner="fixture-owner")
+        with patch("sentinel.desktop.PRODUCT", published):
+            window, _provider = self.make_window(
+                ProviderViewState.waiting("codex", "Codex", installed=True)
+            )
 
         with patch.object(QDesktopServices, "openUrl", return_value=True) as open_url:
             window.about_link_buttons["Report a problem"].click()
             window.about_link_buttons["Request a feature"].click()
 
         self.assertEqual(
-            [PRODUCT.bug_report_url, PRODUCT.feature_request_url],
+            [published.bug_report_url, published.feature_request_url],
             [call.args[0].toString() for call in open_url.call_args_list],
         )
 
@@ -1671,7 +1731,7 @@ class DesktopTests(unittest.TestCase):
         window.thread_pool.workers[0].run()
         self.app.processEvents()
         window.refresh_clock(now=100)
-        self.assertEqual("UsageLoop stopped safely", window.overall_title.text())
+        self.assertEqual("UsageLoop Dual stopped safely", window.overall_title.text())
         self.assertFalse(window.recheck_dashboard_button.isHidden())
         self.assertEqual(0, provider.action_calls)
 
@@ -1877,7 +1937,7 @@ class DesktopTests(unittest.TestCase):
 
         window.refresh_clock(now=740)
 
-        self.assertEqual("UsageLoop · 3h 41m left", shell.tray.toolTip())
+        self.assertEqual("UsageLoop Dual · 3h 41m left", shell.tray.toolTip())
         self.assertEqual(0, provider.probe_calls)
         self.assertEqual(0, provider.action_calls)
         self.assertEqual(0, provider.sync_calls)
@@ -1910,13 +1970,13 @@ class TrayTooltipTests(unittest.TestCase):
         tooltip = tray_tooltip_text(
             self.settings(automation_enabled=False), self.state(), now=100
         )
-        self.assertEqual("UsageLoop · Automation off", tooltip)
+        self.assertEqual("UsageLoop Dual · Automation off", tooltip)
 
     def test_active_countdown(self):
         tooltip = tray_tooltip_text(
             self.settings(), self.state(status="Ready", reset_at=13_360), now=100
         )
-        self.assertEqual("UsageLoop · 3h 41m left", tooltip)
+        self.assertEqual("UsageLoop Dual · 3h 41m left", tooltip)
 
     def test_daily_next_start(self):
         reset = datetime(2026, 9, 1, 5, 0).timestamp()
@@ -1928,7 +1988,7 @@ class TrayTooltipTests(unittest.TestCase):
             self.state(reset_at=int(reset)),
             now=now,
         )
-        self.assertEqual("UsageLoop · Waiting for scheduled start tomorrow at 4:00 AM", tooltip)
+        self.assertEqual("UsageLoop Dual · Waiting for scheduled start tomorrow at 4:00 AM", tooltip)
 
     def test_weekly_overnight_pause_uses_next_first_start(self):
         reset = datetime(2026, 8, 30, 22, 0).timestamp()
@@ -1942,7 +2002,7 @@ class TrayTooltipTests(unittest.TestCase):
             now=now,
         )
 
-        self.assertEqual("UsageLoop · Overnight pause · first start today at 4:00 AM", tooltip)
+        self.assertEqual("UsageLoop Dual · Overnight pause · first start today at 4:00 AM", tooltip)
 
     def test_healthy_rollover_due_now_never_reports_status_unavailable(self):
         tooltip = tray_tooltip_text(
@@ -1954,7 +2014,7 @@ class TrayTooltipTests(unittest.TestCase):
             now=161,
         )
 
-        self.assertEqual("UsageLoop · Next window due now", tooltip)
+        self.assertEqual("UsageLoop Dual · Next window due now", tooltip)
         self.assertNotIn("Status unavailable", tooltip)
 
     def test_bootstrap_without_a_first_window_has_a_clear_tooltip(self):
@@ -1968,28 +2028,28 @@ class TrayTooltipTests(unittest.TestCase):
             now=100,
         )
 
-        self.assertEqual("UsageLoop · Waiting for first window", tooltip)
+        self.assertEqual("UsageLoop Dual · Waiting for first window", tooltip)
 
     def test_waiting_for_codex_status(self):
         tooltip = tray_tooltip_text(self.settings(), self.state(), now=100)
-        self.assertEqual("UsageLoop · Waiting for Codex status", tooltip)
+        self.assertEqual("UsageLoop Dual · Waiting for Codex status", tooltip)
 
     def test_no_cached_state_waits_for_codex_status(self):
         tooltip = tray_tooltip_text(self.settings(), None, now=100)
-        self.assertEqual("UsageLoop · Waiting for Codex status", tooltip)
+        self.assertEqual("UsageLoop Dual · Waiting for Codex status", tooltip)
 
     def test_needs_attention(self):
         tooltip = tray_tooltip_text(
             self.settings(), self.state(status="Needs attention"), now=100
         )
-        self.assertEqual("UsageLoop · Needs attention", tooltip)
+        self.assertEqual("UsageLoop Dual · Needs attention", tooltip)
 
     def test_unknown_or_degraded_state_is_consumer_safe(self):
         internal_status = "INTERNAL_DEGRADED_42"
         tooltip = tray_tooltip_text(
             self.settings(), self.state(status=internal_status), now=100
         )
-        self.assertEqual("UsageLoop · Status unavailable", tooltip)
+        self.assertEqual("UsageLoop Dual · Status unavailable", tooltip)
         self.assertNotIn(internal_status, tooltip)
         self.assertLessEqual(len(tooltip), 127)
 
@@ -2136,7 +2196,7 @@ class FirstRunStateMappingTests(unittest.TestCase):
 
         self.assertEqual(
             "Your previous window ended today at 5:09 AM. "
-            "UsageLoop will start the next one tomorrow at 4:00 AM.",
+            "UsageLoop Dual will start the next one tomorrow at 4:00 AM.",
             copy,
         )
 
@@ -2151,7 +2211,7 @@ class FirstRunStateMappingTests(unittest.TestCase):
 
         self.assertEqual(
             "Your current window ends today at 1:30 PM. "
-            "UsageLoop will start the next one tomorrow at 4:00 AM.",
+            "UsageLoop Dual will start the next one tomorrow at 4:00 AM.",
             copy,
         )
 
@@ -2166,7 +2226,7 @@ class FirstRunStateMappingTests(unittest.TestCase):
 
         self.assertEqual(
             "Your current window ends Thu, Sep 10 at 1:30 PM. "
-            "UsageLoop will start the next one Fri, Sep 11 at 4:00 AM.",
+            "UsageLoop Dual will start the next one Fri, Sep 11 at 4:00 AM.",
             copy,
         )
 
@@ -2181,7 +2241,7 @@ class FirstRunStateMappingTests(unittest.TestCase):
 
         self.assertEqual(
             "Your previous window ended today at 1:00 AM. "
-            "UsageLoop is due to start the next one now.",
+            "UsageLoop Dual is due to start the next one now.",
             copy,
         )
 

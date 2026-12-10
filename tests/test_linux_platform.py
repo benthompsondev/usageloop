@@ -268,7 +268,7 @@ class XdgAutostartTests(unittest.TestCase):
             manager.set_enabled(True)
 
             self.assertTrue(manager.is_enabled())
-            self.assertEqual(config_home / "autostart" / "usageloop.desktop", manager.path)
+            self.assertEqual(config_home / "autostart" / f"{PRODUCT.app_data_folder.lower()}.desktop", manager.path)
             content = manager.path.read_text(encoding="utf-8")
             self.assertIn("[Desktop Entry]", content)
             self.assertIn(f"Name={PRODUCT.display_name}", content)
@@ -288,7 +288,7 @@ class XdgAutostartTests(unittest.TestCase):
             )
             manager.set_enabled(True)
             entries = sorted(p.name for p in (config_home / "autostart").iterdir())
-        self.assertEqual(["usageloop.desktop"], entries)
+        self.assertEqual([f"{PRODUCT.app_data_folder.lower()}.desktop"], entries)
 
     def test_an_upgrade_that_moves_the_executable_is_repaired(self):
         with tempfile.TemporaryDirectory() as directory:

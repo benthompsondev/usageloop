@@ -95,6 +95,7 @@ class LocalizationTests(unittest.TestCase):
 
     def test_formatted_update_errors_are_translated_before_values_are_inserted(self):
         from urllib.error import HTTPError
+        from sentinel.product import PRODUCT
         from sentinel.updates import GitHubReleaseUpdater, UpdateError, parse_release
         from test_updates import release_payload
 
@@ -102,7 +103,7 @@ class LocalizationTests(unittest.TestCase):
             raise HTTPError("https://example.invalid", 503, "unavailable", {}, None)
 
         with self.assertRaises(UpdateError) as error:
-            GitHubReleaseUpdater(opener=unavailable).check()
+            GitHubReleaseUpdater(product=replace(PRODUCT, github_owner="fixture-owner"), opener=unavailable).check()
         self.assertIn("503", str(error.exception))
         self.assertNotIn("GitHub replied with", str(error.exception))
         for windows, platforms in ((True, ("windows",)), (False, ("linux",))):
@@ -122,7 +123,7 @@ class LocalizationTests(unittest.TestCase):
     def test_ui_and_language_choice_do_not_start_requests_or_modify_schedule(self):
         state = ProviderViewState.waiting("codex", "Codex", installed=True)
         window, provider = self.make_window(state)
-        self.assertEqual(["概览", "设置", "关于"], [button.text() for button in window.nav_buttons])
+        self.assertEqual(["概览", "启动计划", "运行记录", "设置", "关于"], [button.text() for button in window.nav_buttons])
         self.assertEqual("自动衔接五小时窗口", window.automation_title_label.text())
         self.assertEqual("查看 Codex 用量", window.overall_title.text())
         before = window.controller.store.load()
@@ -131,7 +132,7 @@ class LocalizationTests(unittest.TestCase):
         self.assertEqual(before, window.controller.store.load())
         self.assertEqual({}, window.active_operations)
         self.assertEqual((0, 0, 0), (provider.probe_calls, provider.action_calls, provider.sync_calls))
-        self.assertEqual("设置", window.nav_buttons[1].text())
+        self.assertEqual("设置", window.nav_buttons[window.NAV_PAGES.index(window.SETTINGS_PAGE)].text())
 
     def test_failed_preference_save_restores_previous_value(self):
         i18n.save_language("system")

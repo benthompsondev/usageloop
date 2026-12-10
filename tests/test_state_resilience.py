@@ -5,6 +5,7 @@ the product's safety promise, not a hypothetical.
 """
 
 import json
+from dataclasses import replace
 import os
 import tempfile
 import unittest
@@ -132,12 +133,27 @@ class CorruptProviderCacheTests(unittest.TestCase):
 class AppDataMigrationTests(unittest.TestCase):
     """The state folder carries the one-shot guards, so a rename must not lose it."""
 
+    def setUp(self):
+        self.legacy_folder = "UsageLoopDual-test-previous"
+
+    def _legacy_product(self):
+        return mock.patch("sentinel.app_state.PRODUCT", replace(PRODUCT, legacy_app_data_folder=self.legacy_folder))
+
+    def test_current_dual_ignores_original_product_state(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            original = Path(directory) / "UsageLoop"
+            original.mkdir()
+            (original / "history.jsonl").write_text("original", encoding="utf-8")
+            with mock.patch.dict(os.environ, {"LOCALAPPDATA": directory}):
+                self.assertEqual(Path(directory) / PRODUCT.app_data_folder, windows_app_data_root())
+            self.assertEqual("original", (original / "history.jsonl").read_text(encoding="utf-8"))
+
     def test_legacy_folder_is_migrated_when_the_new_name_is_free(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
-            legacy = Path(directory) / PRODUCT.legacy_app_data_folder
+            legacy = Path(directory) / self.legacy_folder
             legacy.mkdir()
             (legacy / "history.jsonl").write_text("guard", encoding="utf-8")
-            with mock.patch.dict(os.environ, {"LOCALAPPDATA": directory}):
+            with self._legacy_product(), mock.patch.dict(os.environ, {"LOCALAPPDATA": directory}):
                 root = windows_app_data_root()
             self.assertEqual(Path(directory) / PRODUCT.app_data_folder, root)
             self.assertEqual("guard", (root / "history.jsonl").read_text(encoding="utf-8"))
@@ -145,13 +161,13 @@ class AppDataMigrationTests(unittest.TestCase):
 
     def test_existing_new_folder_is_never_overwritten(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
-            legacy = Path(directory) / PRODUCT.legacy_app_data_folder
+            legacy = Path(directory) / self.legacy_folder
             legacy.mkdir()
             (legacy / "marker").write_text("old", encoding="utf-8")
             current = Path(directory) / PRODUCT.app_data_folder
             current.mkdir()
             (current / "marker").write_text("new", encoding="utf-8")
-            with mock.patch.dict(os.environ, {"LOCALAPPDATA": directory}):
+            with self._legacy_product(), mock.patch.dict(os.environ, {"LOCALAPPDATA": directory}):
                 root = windows_app_data_root()
             self.assertEqual(current, root)
             self.assertEqual("new", (root / "marker").read_text(encoding="utf-8"))
@@ -159,9 +175,9 @@ class AppDataMigrationTests(unittest.TestCase):
 
     def test_failed_migration_keeps_using_the_legacy_folder(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
-            legacy = Path(directory) / PRODUCT.legacy_app_data_folder
+            legacy = Path(directory) / self.legacy_folder
             legacy.mkdir()
-            with mock.patch.dict(os.environ, {"LOCALAPPDATA": directory}):
+            with self._legacy_product(), mock.patch.dict(os.environ, {"LOCALAPPDATA": directory}):
                 with mock.patch.object(Path, "rename", side_effect=OSError("locked")):
                     root = windows_app_data_root()
             # Falling back preserves the guards rather than silently starting fresh.

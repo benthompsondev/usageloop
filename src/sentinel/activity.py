@@ -53,7 +53,6 @@ def activity_time(timestamp: float) -> str:
 class RecentStartsDialog(QDialog):
     def __init__(self, history: SafeHistory | None, parent=None):
         super().__init__(parent)
-        self.history = history
         self.setWindowTitle(tr("Recent starts · UsageLoop"))
         self.setObjectName("appRoot")
         self.resize(660, 640)
@@ -76,9 +75,7 @@ class RecentStartsDialog(QDialog):
         heading.addLayout(titles, 1)
         root.addLayout(heading)
         root.addSpacing(8)
-        self.scroll = QScrollArea()
-        self.scroll.setWidgetResizable(True)
-        self.scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        self.scroll = RecentStartsList(history)
         root.addWidget(self.scroll, 1)
         note = QLabel(
             tr("Only UsageLoop start attempts appear here. Syncs, pauses, and time with the app closed "
@@ -108,6 +105,18 @@ class RecentStartsDialog(QDialog):
         actions.addWidget(close)
         root.addLayout(actions)
         self.refresh()
+
+    def refresh(self) -> None:
+        self.scroll.refresh()
+
+
+class RecentStartsList(QScrollArea):
+    def __init__(self, history: SafeHistory | None, provider_name: str = "Codex", parent=None):
+        super().__init__(parent)
+        self.history = history
+        self.provider_name = provider_name
+        self.setWidgetResizable(True)
+        self.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
 
     def refresh(self) -> None:
         content = QWidget()
@@ -141,6 +150,8 @@ class RecentStartsDialog(QDialog):
             pill.set_status(status, tone)
             header.addWidget(pill)
             body.addLayout(header)
+            if self.provider_name != "Codex":
+                detail = tr(detail.replace("Codex", "{0}")).format(self.provider_name)
             for text in (activity_time(attempt.created_at), detail):
                 label = QLabel(tr(text))
                 label.setWordWrap(True)
@@ -158,4 +169,4 @@ class RecentStartsDialog(QDialog):
                 body.addWidget(updated)
             layout.addWidget(card)
         layout.addStretch()
-        self.scroll.setWidget(content)
+        self.setWidget(content)

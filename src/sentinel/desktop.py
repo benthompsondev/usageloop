@@ -39,14 +39,15 @@ from PySide6.QtWidgets import (
     QSizePolicy,
     QStackedWidget,
     QSystemTrayIcon,
+    QTabWidget,
     QVBoxLayout,
     QWidget,
 )
 
-from .i18n import LANGUAGES, format_datetime, language_preference, save_language, tr
+from .i18n import LANGUAGES, format_datetime, language_preference, product_tr, save_language, tr
 
 from .app_controller import ApplicationController, detect_provider
-from .activity import RecentStartsDialog, activity_time
+from .activity import RecentStartsDialog, RecentStartsList, activity_time
 from .app_state import (
     AppSettings,
     ProviderViewState,
@@ -57,6 +58,7 @@ from .chain import WEEKLY_PROTECTION_PERCENT
 from .branding import make_app_icon, render_mark
 from .host import platform_label
 from .monitoring import MonitoringNoticeLog, MonitoringSettings, MonitoringSnapshot, monitor_notices
+from .overview import AGY_CYAN, CODEX_GREEN, CombinedWindow, DualUsageCard
 from .product import PRODUCT
 from .presentation import operational_presentation
 from .provider_runtime import ProviderOperationResult
@@ -77,7 +79,6 @@ from .ui_components import (
     ToggleSwitch,
     screen_ratio,
     set_button_icon,
-    vertical_rule,
     daily_schedule_example,
     make_surface_card,
     present_provider_state,
@@ -90,7 +91,7 @@ from .ui_theme import TOKENS, desktop_stylesheet
 from .update_ui import UpdatePanel
 from .updates import GitHubReleaseUpdater
 from .usage_snapshot import (
-    MiniUsageWindow, MonitoringOptions, UsageCards, UsageSnapshotDialog,
+    MiniUsageWindow, MonitoringOptions, UsageSnapshotDialog,
     advice_text, tray_allowance, tray_resets, window_label,
 )
 
@@ -152,7 +153,9 @@ def tray_tooltip_text(
 
 
 class MainWindow(QMainWindow):
-    PAGE_NAMES = ("Dashboard", "Settings", "About")
+    DASHBOARD_PAGE, SETTINGS_PAGE, ABOUT_PAGE, SCHEDULE_PAGE, HISTORY_PAGE = range(5)
+    NAV_PAGES = (DASHBOARD_PAGE, SCHEDULE_PAGE, HISTORY_PAGE, SETTINGS_PAGE, ABOUT_PAGE)
+    PAGE_NAMES = ("Dashboard", "Schedule", "Run history", "Settings", "About")
     tray_tooltip_changed = Signal(str)
     presentation_changed = Signal()
     notification_requested = Signal(str, str)
@@ -191,6 +194,8 @@ class MainWindow(QMainWindow):
         self.monitor_snapshot: MonitoringSnapshot | None = None
         self.mini_usage_window: MiniUsageWindow | None = None
         self.monitor_read_failed = False
+        self.agy_reading: tuple[str, MonitoringSnapshot] | None = None
+        self.agy_failed_identity: str | None = None
         self.monitor_identity: str | None = None
         self.monitor_next_read = 0.0
         self.monitor_notifications_available = False
@@ -200,7 +205,7 @@ class MainWindow(QMainWindow):
         self.setWindowTitle(PRODUCT.display_name)
         self.setWindowIcon(make_app_icon())
         self.setMinimumSize(720, 560)
-        self.resize(1040, 720)
+        self.resize(1200, 820)
         self.setStyleSheet(desktop_stylesheet())
 
         app_root = QWidget()
@@ -217,17 +222,24 @@ class MainWindow(QMainWindow):
         self.pages.addWidget(
             self._build_about(updater or GitHubReleaseUpdater(), confirm_install)
         )
+        self.pages.addWidget(self._build_schedule_page())
+        self.pages.addWidget(self._build_history_page())
         shell.addWidget(self.pages, 1)
         shell.addWidget(self._build_footer())
         self.setCentralWidget(app_root)
-        QWidget.setTabOrder(self.nav_buttons[2], self.update_panel.action_button)
+        QWidget.setTabOrder(self.nav_buttons[-1], self.update_panel.action_button)
         QWidget.setTabOrder(self.update_panel.action_button, self.update_panel.dismiss_button)
+        self._fit_header()
         self._fit_page_columns()
 
         self.automation_toggle.toggled.connect(self._automation_toggled)
         self.dashboard_automation_toggle.toggled.connect(
             self._automation_toggled
         )
+        self.overview_cards["codex"].automation_toggle.toggled.connect(self._automation_toggled)
+        for toggle in (self.agy_automation_toggle, self.dashboard_agy_automation_toggle,
+                       self.overview_cards["agy"].automation_toggle):
+            toggle.toggled.connect(self._agy_automation_toggled)
         self.schedule_card.pause_button.clicked.connect(self.toggle_temporary_pause)
         self.startup_toggle.toggled.connect(self._startup_toggled)
         self.schedule_mode.currentIndexChanged.connect(self._schedule_mode_changed)
@@ -284,6 +296,7 @@ class MainWindow(QMainWindow):
 
         brand = QWidget()
         brand.setObjectName("brandBlock")
+        brand.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Preferred)
         brand_layout = QHBoxLayout(brand)
         brand_layout.setContentsMargins(0, 0, 0, 0)
         brand_layout.setSpacing(14)
@@ -303,12 +316,13 @@ class MainWindow(QMainWindow):
         wordmark.setSpacing(0)
         first = QLabel('Usage')
         first.setObjectName("wordmarkPrimary")
-        second = QLabel('Loop')
+        second = QLabel('Loop Dual')
         second.setObjectName("wordmarkAccent")
+        self.wordmark_labels = (first, second)
         # The qualifier is shown whole or not at all (see _fit_header), so it
         # never sets the brand's floor. Its catalogue text carries leading
         # spaces as a spacer; the layout spacing does that job instead.
-        self.wordmark_qualifier = ElidingLabel(tr("  for Codex").strip())
+        self.wordmark_qualifier = ElidingLabel(tr("for Codex & Antigravity"))
         self.wordmark_qualifier.setObjectName("wordmarkQualifier")
         wordmark.addWidget(first, 0, Qt.AlignmentFlag.AlignBaseline)
         wordmark.addWidget(second, 0, Qt.AlignmentFlag.AlignBaseline)
@@ -339,7 +353,7 @@ class MainWindow(QMainWindow):
             button.setCursor(Qt.CursorShape.PointingHandCursor)
             button.setSizePolicy(QSizePolicy.Policy.Fixed, QSizePolicy.Policy.Fixed)
             button.clicked.connect(
-                lambda checked=False, page_index=index: self.show_page(page_index)
+                lambda checked=False, page_index=self.NAV_PAGES[index]: self.show_page(page_index)
             )
             self.nav_buttons.append(button)
             controls_layout.addWidget(button)
@@ -361,7 +375,7 @@ class MainWindow(QMainWindow):
         header.installEventFilter(self)
         return header
 
-    NAV_ICONS = ("home", "gear", "info")
+    NAV_ICONS = ("home", "calendar", "history", "gear", "info")
 
     #: What one navigation icon adds to its button: the 22 px icon box and Qt's 4 px gap.
     NAV_ICON_COST = 26
@@ -397,7 +411,8 @@ class MainWindow(QMainWindow):
             picker.setMinimumWidth(max(picker.minimumWidth(), text_width + picker.width() - contents.width() + 2))
         direction = (QBoxLayout.Direction.TopToBottom if self.width() < 1000
                      else QBoxLayout.Direction.LeftToRight)
-        for name in ("dashboard_columns", "dashboard_status_header", "settings_columns",
+        self._fit_overview_columns()
+        for name in ("settings_columns",
                      "weekly_group_columns", "about_columns", "about_support_columns"):
             layout = getattr(self, name, None)
             if layout is not None:
@@ -425,12 +440,21 @@ class MainWindow(QMainWindow):
         header = getattr(self, "header_widget", None)
         if header is None:
             return
-        available = header.width() - self.HEADER_SIDE_MARGIN * 2
+        available = self.width() - self.HEADER_SIDE_MARGIN * 2
+        compact = self.width() < 900
+        if getattr(self, "_compact_navigation", None) != compact:
+            self._compact_navigation = compact
+            for button in self.nav_buttons:
+                button.setProperty("compact", compact)
+                button.style().unpolish(button)
+                button.style().polish(button)
+                button.updateGeometry()
 
         # Measure rather than assume. A larger Windows UI font, or text scaling
         # for accessibility, makes the navigation far wider than it looks at the
         # default size, and a guessed floor silently stopped protecting the chip.
-        brand_floor = self.brand_block.minimumSizeHint().width()
+        brand_floor = 44 + self.brand_block.layout().spacing() + self.QUALIFIER_GAP
+        brand_floor += sum(label.sizeHint().width() for label in self.wordmark_labels)
         spacing = 6
         icons_hidden = getattr(self, "_nav_icons_hidden", False)
         nav_cost = sum(button.sizeHint().width() for button in self.nav_buttons)
@@ -441,24 +465,31 @@ class MainWindow(QMainWindow):
         if icons_hidden:
             nav_cost += self.NAV_ICON_COST * len(self.nav_buttons)
         # Costs are measured with icons, so the decision cannot flip-flop.
-        hide_icons = available < brand_floor + nav_cost
+        chip_cost = self.trust_chip.sizeHint().width() + spacing
+        stacked = available < brand_floor + nav_cost + chip_cost
+        inset = 9 if stacked else 14
+        header.layout().setContentsMargins(self.HEADER_SIDE_MARGIN, inset, self.HEADER_SIDE_MARGIN, inset)
+        header.layout().setDirection(QBoxLayout.Direction.TopToBottom if stacked
+                                     else QBoxLayout.Direction.LeftToRight)
+        header.layout().setAlignment(self.header_controls, Qt.AlignmentFlag.AlignRight if stacked
+                                     else Qt.AlignmentFlag.AlignVCenter)
+        hide_icons = available < nav_cost + chip_cost
         if hide_icons != icons_hidden:
             self._nav_icons_hidden = hide_icons
             self._paint_nav_icons(getattr(self, "_active_nav", 0))
         if hide_icons:
             nav_cost -= self.NAV_ICON_COST * len(self.nav_buttons)
-        chip_cost = self.trust_chip.sizeHint().width() + spacing
-
-        fits_with_chip = available >= brand_floor + nav_cost + chip_cost
+        fits_with_chip = available >= (0 if stacked else brand_floor) + nav_cost + chip_cost
         self.trust_chip.setVisible(fits_with_chip)
-        used = brand_floor + nav_cost + (chip_cost if fits_with_chip else 0)
+        used = brand_floor if stacked else brand_floor + nav_cost + (chip_cost if fits_with_chip else 0)
         qualifier_cost = self.wordmark_qualifier.sizeHint().width()
         fits_qualifier = available - used >= qualifier_cost
         self.wordmark_qualifier.setVisible(fits_qualifier)
         if fits_qualifier:
             used += qualifier_cost
         # The tagline is the first thing to go; it is decoration, not navigation.
-        self.tagline_label.setVisible(fits_qualifier and available - used >= 60)
+        self.tagline_label.setVisible(available - brand_floor >= 160 if stacked else
+                                      available - brand_floor - nav_cost - (chip_cost if fits_with_chip else 0) >= 125)
 
     def _build_footer(self) -> QWidget:
         """A quiet status strip so a tall window ends deliberately.
@@ -484,14 +515,14 @@ class MainWindow(QMainWindow):
         return footer
 
     def _page(
-        self, title: str, intro: str
+        self, title: str, intro: str, *, max_width: int = 1260
     ) -> tuple[QScrollArea, QVBoxLayout, QLabel]:
         scroll = QScrollArea()
         scroll.setWidgetResizable(True)
         scroll.setFrameShape(QFrame.Shape.NoFrame)
         scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
         content = QWidget()
-        content.setMaximumWidth(1260)
+        content.setMaximumWidth(max_width)
         content.setMinimumWidth(560)
         root = QVBoxLayout(content)
         root.setContentsMargins(36, 22, 36, 24)
@@ -514,92 +545,115 @@ class MainWindow(QMainWindow):
         return scroll, root, intro_label
 
     def _build_dashboard(self) -> QWidget:
-        page, root, _ = self._page(tr("Codex usage and schedule"), "")
-        self.dashboard_clarifier = QLabel(
-            tr("UsageLoop does not add quota or bypass limits. It uses one minimal request to start "
-            "your normal next window.")
-        )
-        self.dashboard_clarifier.setProperty("muted", True)
-        self.dashboard_clarifier.setWordWrap(True)
-        self.refresh_usage_button = QPushButton(tr("Refresh usage"))
-        self.refresh_usage_button.setObjectName("primaryButton")
-        set_button_icon(self.refresh_usage_button, "refresh")
-        self.refresh_usage_button.setToolTip(tr("Reads allowance and banked resets. Sends no model request."))
-        self.refresh_usage_button.clicked.connect(lambda: self._start_monitor_read("snapshot"))
-        overall = QFrame()
-        overall.setObjectName("overallStatusCard")
-        overall_layout = QHBoxLayout(overall)
-        overall_layout.setContentsMargins(24, 12, 16, 12)
-        overall_layout.setSpacing(16)
+        page, root, _ = self._page("5-hour quota overview", "", max_width=1700)
+        root.setContentsMargins(36, 22, 36, 18)
+        root.setSpacing(12)
+        title = root.takeAt(0).widget()
+        title.setObjectName("overviewTitle")
+        hero = QHBoxLayout()
+        hero.setSpacing(16)
+        copy = QVBoxLayout()
+        copy.setSpacing(6)
+        copy.addWidget(title)
+        status = QHBoxLayout()
+        status.setSpacing(6)
         self.overall_icon = StatusGlyph('✓')
         self.overall_icon.setObjectName("overallIcon")
         self.overall_icon.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        self.overall_icon.setFocusPolicy(Qt.FocusPolicy.NoFocus)
-        self.overall_icon.setFixedSize(30, 30)
-        overall_layout.addWidget(self.overall_icon, 0, Qt.AlignmentFlag.AlignVCenter)
-        overall_copy = QVBoxLayout()
-        overall_copy.setSpacing(3)
-        self.dashboard_status_header = QHBoxLayout()
-        self.dashboard_status_header.setSpacing(18)
+        self.overall_icon.setFixedSize(19, 19)
+        status.addWidget(self.overall_icon, 0, Qt.AlignmentFlag.AlignTop)
         self.overall_title = QLabel()
-        self.overall_title.setObjectName("overallTitle")
+        self.overall_title.setProperty("muted", True)
         self.overall_title.setWordWrap(True)
+        status.addWidget(self.overall_title, 0)
         self.overall_detail = QLabel()
         self.overall_detail.setProperty("muted", True)
         self.overall_detail.setWordWrap(True)
-        self.dashboard_status_header.addWidget(self.overall_title, 0, Qt.AlignmentFlag.AlignVCenter)
-        self.dashboard_status_rule = vertical_rule(26)
-        self.dashboard_status_header.addWidget(self.dashboard_status_rule, 0, Qt.AlignmentFlag.AlignVCenter)
+        status.addSpacing(7)
+        status.addWidget(self.overall_detail, 1)
+        copy.addLayout(status)
         self.dashboard_usage_summary = QLabel()
-        self.dashboard_usage_summary.setObjectName("overallSummary")
+        self.dashboard_usage_summary.setProperty("muted", True)
         self.dashboard_usage_summary.setWordWrap(True)
-        self.dashboard_usage_summary.hide()
-        self.dashboard_status_header.addWidget(self.dashboard_usage_summary, 1, Qt.AlignmentFlag.AlignVCenter)
-        overall_copy.addLayout(self.dashboard_status_header)
-        overall_copy.addWidget(self.overall_detail)
+        copy.addWidget(self.dashboard_usage_summary)
+        hero.addLayout(copy, 1)
+        self.refresh_usage_button = QPushButton(tr("Refresh all usage"))
+        self.refresh_usage_button.setObjectName("primaryButton")
+        self.refresh_usage_button.setProperty("overviewRefresh", True)
+        set_button_icon(self.refresh_usage_button, "refresh", color=TOKENS.accent_ink)
+        self.refresh_usage_button.setToolTip(tr("Reads allowance and banked resets. Sends no model request."))
+        self.refresh_usage_button.clicked.connect(self._refresh_all_usage)
+        hero.addWidget(self.refresh_usage_button, 0, Qt.AlignmentFlag.AlignVCenter)
+        root.addLayout(hero)
+        self.overview_recovery = QWidget()
+        recovery = QHBoxLayout(self.overview_recovery)
+        recovery.setContentsMargins(0, 0, 0, 0)
         self.connection_dashboard_button = QPushButton(tr("Check connection"))
         self.connection_dashboard_button.setObjectName("secondaryButton")
         set_button_icon(self.connection_dashboard_button, "plug")
         self.connection_dashboard_button.clicked.connect(self._open_connection_check)
-        self.connection_dashboard_button.hide()
-        overall_copy.addWidget(self.connection_dashboard_button, 0, Qt.AlignmentFlag.AlignLeft)
+        recovery.addWidget(self.connection_dashboard_button)
         self.recheck_dashboard_button = QPushButton(tr("Recheck Codex compatibility"))
         self.recheck_dashboard_button.setObjectName("secondaryButton")
         set_button_icon(self.recheck_dashboard_button, "refresh")
         self.recheck_dashboard_button.clicked.connect(self.recheck_compatibility)
-        overall_copy.addWidget(self.recheck_dashboard_button, 0, Qt.AlignmentFlag.AlignLeft)
-        overall_layout.addLayout(overall_copy, 1)
-        overall_layout.addWidget(self.refresh_usage_button, 0, Qt.AlignmentFlag.AlignVCenter)
-        root.addWidget(overall)
+        recovery.addWidget(self.recheck_dashboard_button)
+        recovery.addStretch()
+        root.addWidget(self.overview_recovery)
 
-        columns = QHBoxLayout()
-        self.dashboard_columns = columns
-        columns.setSpacing(18)
-        self.usage_cards = UsageCards()
+        self.combined_window = CombinedWindow()
+        root.addWidget(self.combined_window)
+
+        self.overview_grid = QGridLayout()
+        self.overview_grid.setHorizontalSpacing(16)
+        self.overview_grid.setVerticalSpacing(14)
+        self.overview_cards = {key: DualUsageCard(key) for key in ("codex", "agy")}
+        for provider_id, card in self.overview_cards.items():
+            card.detect_button.clicked.connect(
+                lambda checked=False, key=provider_id: self._start_monitor_read("snapshot", provider_id=key)
+            )
+        self.usage_cards = self.overview_cards["codex"].usage
         self.usage_cards.reset_details_button.clicked.connect(
-            lambda: self.show_usage_snapshot(tab=UsageSnapshotDialog.RESETS_TAB, refresh=False))
-        allowance_column = QVBoxLayout()
-        allowance_column.setSpacing(14)
-        allowance_column.addWidget(self.usage_cards.allowance)
-        # The last card in each column absorbs spare height, so the two
-        # columns finish on one line instead of leaving a ragged gap.
-        allowance_column.addWidget(self.usage_cards.banked, 1)
-        columns.addLayout(allowance_column, 11)
-
-        scheduling_column = QVBoxLayout()
-        scheduling_column.setSpacing(14)
-        self.schedule_card = ScheduleCard()
+            lambda: self.show_usage_snapshot(tab=UsageSnapshotDialog.RESETS_TAB, refresh=False)
+        )
+        self.schedule_card = ScheduleCard(codex_accent=CODEX_GREEN, agy_accent=AGY_CYAN)
         self.dashboard_automation_toggle = self.schedule_card.automation_toggle
-        self.schedule_card.manage_button.clicked.connect(lambda: self.show_page(1))
-        self.last_action_label = self.schedule_card.last_action_label
+        self.dashboard_agy_automation_toggle = self.schedule_card.agy_automation_toggle
+        self.schedule_card.manage_button.clicked.connect(lambda: self.show_page(self.SCHEDULE_PAGE))
         self.schedule_card.history_button.clicked.connect(self.show_recent_starts)
-        scheduling_column.addWidget(self.schedule_card)
+        self.schedule_card.sync_button.clicked.connect(self._sync_overview_schedules)
+        self.last_action_label = self.schedule_card.last_action_label
+        self.overview_columns = []
+        for heading, card in (
+            ("Codex usage and windows", self.overview_cards["codex"]),
+            ("Antigravity (AGY) usage and windows", self.overview_cards["agy"]),
+            ("Combined schedule and automation", self.schedule_card),
+        ):
+            column = QWidget()
+            body = QVBoxLayout(column)
+            body.setContentsMargins(0, 0, 0, 0)
+            body.setSpacing(8)
+            label = QLabel(tr(heading))
+            label.setObjectName("overviewColumnTitle")
+            label.setWordWrap(True)
+            body.addWidget(label)
+            body.addWidget(card, 1)
+            self.overview_columns.append(column)
+        root.addLayout(self.overview_grid)
+        root.addStretch(1)
+
+        self.dashboard_clarifier = QLabel(
+            tr("UsageLoop does not add quota or bypass limits. It uses one minimal request to start "
+               "your normal next window.")
+        )
+        self.dashboard_clarifier.setProperty("muted", True)
+        self.dashboard_clarifier.setWordWrap(True)
         self.schedule_details = QWidget()
         clock_details = QVBoxLayout(self.schedule_details)
         clock_details.setContentsMargins(0, 4, 0, 0)
         clock_details.setSpacing(10)
         for provider_id, state in self.controller.states.items():
-            card = ProviderCard(state, schedule=self.schedule_card)
+            card = ProviderCard(state)
             card.action_button.clicked.connect(
                 lambda checked=False, key=provider_id: self.start_bootstrap(key)
             )
@@ -611,6 +665,9 @@ class MainWindow(QMainWindow):
             )
             self.provider_cards[provider_id] = card
             clock_details.addWidget(card)
+            overview = self.overview_cards.get(provider_id)
+            if overview is not None:
+                overview.layout().insertWidget(overview.layout().count() - 2, card.action_button)
 
         weekly = QFrame()
         weekly.setObjectName("weeklySafetyCard")
@@ -641,22 +698,62 @@ class MainWindow(QMainWindow):
         clock_details.addWidget(weekly)
         clock_details.addWidget(self.dashboard_clarifier)
 
-        activity, activity_layout = make_surface_card(
-            tr("Codex activity"), tr("See which days you used Codex most."), icon="bar_chart",
-        )
-        activity_layout.setContentsMargins(24, 20, 24, 20)
-        self.activity_dashboard_button = QPushButton(tr("View activity"))
+        self.activity_dashboard_button = QPushButton(tr("View Codex activity"))
         self.activity_dashboard_button.setObjectName("secondaryButton")
         set_button_icon(self.activity_dashboard_button, "trend_up")
         self.activity_dashboard_button.clicked.connect(
-            lambda: self.show_usage_snapshot(tab=UsageSnapshotDialog.ACTIVITY_TAB, refresh=False))
-        activity_layout.addWidget(self.activity_dashboard_button, 0, Qt.AlignmentFlag.AlignLeft)
-        activity_layout.addStretch(1)
-        scheduling_column.addWidget(activity, 1)
-        columns.addLayout(scheduling_column, 9)
-        root.addLayout(columns)
+            lambda: self.show_usage_snapshot(tab=UsageSnapshotDialog.ACTIVITY_TAB, refresh=False)
+        )
+        return page
+
+    def _fit_overview_columns(self) -> None:
+        if not hasattr(self, "overview_grid"):
+            return
+        width = self.width()
+        count = 3 if width >= 1100 else 2 if width >= 840 else 1
+        if getattr(self, "_overview_column_count", None) == count:
+            return
+        self._overview_column_count = count
+        for column in self.overview_columns:
+            self.overview_grid.removeWidget(column)
+        for index in range(3):
+            self.overview_grid.setColumnStretch(index, int(index < count))
+        for index, column in enumerate(self.overview_columns):
+            row, slot = divmod(index, count)
+            span = 2 if count == 2 and index == 2 else 1
+            self.overview_grid.addWidget(column, row, slot, 1, span)
+
+    def _build_schedule_page(self) -> QWidget:
+        page, root, _ = self._page("Schedule", "Manage the shared schedule for Codex and Antigravity.")
+        root.addWidget(self.schedule_settings_card)
         root.addStretch(1)
         return page
+
+    def _build_history_page(self) -> QWidget:
+        page, root, _ = self._page("Run history", "Latest recorded start attempts for each provider.")
+        self.history_tabs = QTabWidget()
+        self.history_lists = {}
+        for provider_id, title in (("codex", "Codex"), ("agy", "Antigravity")):
+            history = getattr(self.providers.get(provider_id), "history", None)
+            records = RecentStartsList(history, title)
+            self.history_lists[provider_id] = records
+            self.history_tabs.addTab(records, title)
+        self.history_tabs.setMinimumHeight(340)
+        root.addWidget(self.history_tabs, 1)
+        actions = QHBoxLayout()
+        refresh = QPushButton(tr("Refresh history"))
+        refresh.setObjectName("secondaryButton")
+        set_button_icon(refresh, "refresh")
+        refresh.clicked.connect(self._refresh_history_page)
+        actions.addWidget(refresh)
+        actions.addWidget(self.activity_dashboard_button)
+        actions.addStretch()
+        root.addLayout(actions)
+        return page
+
+    def _refresh_history_page(self) -> None:
+        for records in self.history_lists.values():
+            records.refresh()
 
     def _language_changed(self, _index: int) -> None:
         try:
@@ -737,6 +834,25 @@ class MainWindow(QMainWindow):
         self.automation_toggle.setChecked(self.controller.settings.automation_enabled)
         automation_row_layout.addWidget(self.automation_toggle)
         automation_layout.addWidget(automation_row)
+
+        agy_automation_row = QFrame()
+        agy_automation_row.setObjectName("settingRow")
+        agy_row_layout = QHBoxLayout(agy_automation_row)
+        agy_row_layout.setContentsMargins(14, 12, 14, 12)
+        agy_copy = QVBoxLayout()
+        agy_title = QLabel(tr("Wake Antigravity Gemini windows"))
+        agy_title.setObjectName("secondaryMetric")
+        agy_hint = QLabel(tr("Uses gemini-4-hydrogen-medium only. Other Antigravity models are disabled."))
+        agy_hint.setProperty("muted", True)
+        agy_hint.setWordWrap(True)
+        agy_copy.addWidget(agy_title)
+        agy_copy.addWidget(agy_hint)
+        agy_row_layout.addLayout(agy_copy, 1)
+        self.agy_automation_toggle = ToggleSwitch()
+        self.agy_automation_toggle.setAccessibleName(tr("Antigravity automatic starts"))
+        self.agy_automation_toggle.setChecked(self.controller.settings.agy_automation_enabled)
+        agy_row_layout.addWidget(self.agy_automation_toggle)
+        automation_layout.addWidget(agy_automation_row)
 
         schedule_card, schedule_layout = make_surface_card(
             tr("Schedule"),
@@ -1012,7 +1128,12 @@ class MainWindow(QMainWindow):
         top_layout.addWidget(automation_card, 1)
         top_layout.addWidget(startup_card, 1)
         root.addWidget(self.settings_top_row)
-        root.addWidget(schedule_card)
+        self.schedule_settings_card = schedule_card
+        manage_schedule = QPushButton(tr("Manage schedule"))
+        manage_schedule.setObjectName("secondaryButton")
+        set_button_icon(manage_schedule, "calendar")
+        manage_schedule.clicked.connect(lambda: self.show_page(self.SCHEDULE_PAGE))
+        root.addWidget(manage_schedule, 0, Qt.AlignmentFlag.AlignLeft)
 
         root.addWidget(technical_card)
         root.addWidget(language_card)
@@ -1117,30 +1238,38 @@ class MainWindow(QMainWindow):
             (tr("Report a problem"), PRODUCT.bug_report_url),
             (tr("Request a feature"), PRODUCT.feature_request_url),
         ):
-            button = RowButton(tr(label), trailing="external")
+            if not url:
+                continue
+            button = RowButton(label, trailing="external")
             button.clicked.connect(
                 lambda checked=False, target=url: QDesktopServices.openUrl(QUrl(target))
             )
             self.about_link_buttons[label] = button
             actions.addWidget(button)
 
-        star_title = QLabel(tr("Finding UsageLoop useful?"))
-        star_title.setObjectName("secondaryMetric")
-        actions.addSpacing(6)
-        actions.addWidget(star_title)
-        self.star_description = QLabel(
-            tr("A GitHub star helps other Codex users discover the project and lets us know it’s worth "
-            "continuing to improve.")
-        )
-        self.star_description.setProperty("muted", True)
-        self.star_description.setWordWrap(True)
-        actions.addWidget(self.star_description)
-        self.star_button = QPushButton(tr("★ Open GitHub to star UsageLoop"))
-        self.star_button.setObjectName("primaryButton")
-        self.star_button.clicked.connect(
-            lambda checked=False: QDesktopServices.openUrl(QUrl(PRODUCT.github_url))
-        )
-        actions.addWidget(self.star_button)
+        if PRODUCT.github_url:
+            star_title = QLabel(tr("Finding UsageLoop useful?"))
+            star_title.setObjectName("secondaryMetric")
+            actions.addSpacing(6)
+            actions.addWidget(star_title)
+            self.star_description = QLabel(
+                tr("A GitHub star helps other Codex users discover the project and lets us know it’s worth "
+                "continuing to improve.")
+            )
+            self.star_description.setProperty("muted", True)
+            self.star_description.setWordWrap(True)
+            actions.addWidget(self.star_description)
+            self.star_button = QPushButton(tr("★ Open GitHub to star UsageLoop"))
+            self.star_button.setObjectName("primaryButton")
+            self.star_button.clicked.connect(
+                lambda checked=False, target=PRODUCT.github_url: QDesktopServices.openUrl(QUrl(target))
+            )
+            actions.addWidget(self.star_button)
+        else:
+            local_status = QLabel(tr("This local build has no release channel."))
+            local_status.setWordWrap(True)
+            local_status.setProperty("muted", True)
+            actions.addWidget(local_status)
         actions.addStretch()
         about_layout.addWidget(action_panel, 2)
         root.addWidget(about)
@@ -1187,17 +1316,20 @@ class MainWindow(QMainWindow):
         if not 0 <= index < self.pages.count():
             return
         self.pages.setCurrentIndex(index)
+        active = self.NAV_PAGES.index(index)
         for button_index, button in enumerate(self.nav_buttons):
-            button.setProperty("active", button_index == index)
+            button.setProperty("active", button_index == active)
             button.style().unpolish(button)
             button.style().polish(button)
-        self._paint_nav_icons(index)
-        if index == 1:
+        self._paint_nav_icons(active)
+        if index == self.SETTINGS_PAGE:
             self._update_diagnostics(now=time.time())
-        elif index == 2:
+        elif index == self.HISTORY_PAGE:
+            self._refresh_history_page()
+        elif index == self.ABOUT_PAGE:
             # A return visit must reveal the update action even after reading
             # the longer project and safety information further down About.
-            self.pages.widget(2).verticalScrollBar().setValue(0)
+            self.pages.widget(self.ABOUT_PAGE).verticalScrollBar().setValue(0)
 
     def _check_updates_for_model_support(self) -> None:
         self.show_page(2)
@@ -1206,34 +1338,41 @@ class MainWindow(QMainWindow):
     def refresh_clock(self, *, now: float | None = None) -> None:
         current = time.time() if now is None else now
         enabled = self.controller.settings.automation_enabled
+        agy_enabled = self.controller.settings.agy_automation_enabled
+        any_enabled = self.controller.settings.any_automation_enabled()
         paused = self.controller.settings.pause_active(current)
-        self._sync_automation_toggles(enabled)
+        self._sync_automation_toggles(enabled, agy_enabled)
         pause_button = self.schedule_card.pause_button
         pause_button.setVisible(
-            paused or (self.controller.settings.automation_enabled
+            paused or (any_enabled
                        and self.controller.settings.schedule_mode in {DAILY, WEEKLY})
         )
         pause_button.setText(tr("Resume automation" if paused else "Pause until tomorrow"))
         if pause_button.property("iconState") != paused:
             pause_button.setProperty("iconState", paused)
             set_button_icon(pause_button, "play" if paused else "pause")
-        pause_button.setEnabled(enabled and not self.active_operations)
+        pause_button.setEnabled(any_enabled and not self.active_operations)
         target = self.controller.settings.tomorrow_first_start(current)
         pause_button.setToolTip(
             tr("Wait for the current operation to finish." if self.active_operations else
             ("Return to your saved schedule." if paused else
              (tr("Pause until tomorrow's first start: {0}").format(pause_until_text(target))) if target is not None else ""))
         )
+        overview_busy = self._detecting or bool(self.active_operations)
+        interval = self.controller.settings.monitoring.interval_minutes
+        operatives = {}
         for provider_id, state in self.controller.states.items():
             operational = operational_presentation(
                 self.controller.settings, state, now=current,
                 checking=self.active_operations.get(provider_id) == "probe",
                 persistence_error=self.controller.persistence_error,
             )
+            operatives[provider_id] = operational
             card = self.provider_cards.get(provider_id)
             if card is not None:
                 card.update_state(
-                    state, now=current, automation_enabled=enabled,
+                    state, now=current,
+                    automation_enabled=self.controller.provider_enabled(provider_id),
                     operational=operational,
                 )
                 card.action_button.setVisible(self._can_start_loop(provider_id, now=current))
@@ -1241,7 +1380,48 @@ class MainWindow(QMainWindow):
                 card.sync_button.setEnabled(
                     not self._detecting and provider_id not in self.active_operations
                 )
+        self.combined_window.present(self.controller.states, now=current)
+        for provider_id, card in self.overview_cards.items():
+            state = self.controller.states.get(provider_id)
+            if state is None:
+                state = ProviderViewState.waiting(
+                    provider_id, "Antigravity" if provider_id == "agy" else "Codex", installed=False,
+                )
+            operational = operatives.get(provider_id) or operational_presentation(
+                self.controller.settings, state, now=current,
+            )
+            if provider_id == "codex":
+                snapshot = self.monitor_snapshot if self.monitor_identity == state.runtime_identity else None
+                failed = self.monitor_read_failed
+            else:
+                if self.agy_reading and self.agy_reading[0] != state.runtime_identity:
+                    self.agy_reading = None
+                if self.agy_failed_identity != state.runtime_identity:
+                    self.agy_failed_identity = None
+                snapshot = self.agy_reading[1] if self.agy_reading else None
+                failed = self.agy_failed_identity is not None
+            card.present(state, operational, snapshot, now=current, interval=interval,
+                         busy=overview_busy, failed=failed)
+        self.schedule_card.sync_button.setEnabled(
+            not overview_busy and any(state.installed for state in self.controller.states.values())
+        )
+        sync_feedback = [
+            f"{self.controller.states[key].display_name} · {card.sync_status.text()}"
+            for key, card in self.provider_cards.items() if card.sync_status.text()
+        ]
+        self.schedule_card.sync_status.setVisible(bool(sync_feedback))
+        self.schedule_card.sync_status.setText("\n".join(sync_feedback))
         codex = self.controller.states.get("codex")
+        focus_id = self._schedule_focus_provider_id()
+        focus_state = self.controller.states.get(focus_id) if focus_id is not None else codex
+        focus_operational = (
+            operational_presentation(
+                self.controller.settings, focus_state, now=current,
+                checking=self.active_operations.get(focus_id) == "probe",
+                persistence_error=self.controller.persistence_error,
+            )
+            if focus_state is not None else None
+        )
         if codex is not None:
             operational = operational_presentation(
                 self.controller.settings, codex, now=current,
@@ -1268,17 +1448,25 @@ class MainWindow(QMainWindow):
                 codex.detail if needs_check else
                 "Compatibility confirmed. Your saved schedule and safety checks still apply.")
             )
+            schedule_state = focus_state if focus_state is not None else codex
+            schedule_operational = focus_operational if focus_operational is not None else operational
             self.schedule_card.update_schedule(
-                self.controller.settings, codex, now=current,
-                next_action=operational.next_action,
+                self.controller.settings, schedule_state, now=current,
+                next_action=schedule_operational.next_action,
             )
+            if enabled and agy_enabled and {"codex", "agy"} <= operatives.keys():
+                actions = [operatives[key].next_action for key in ("codex", "agy")]
+                if actions[0] != actions[1]:
+                    self.schedule_card.next_label.setText(
+                        f"Codex · {actions[0]}\nAntigravity · {actions[1]}"
+                    )
             self._set_overall_icon(
-                "✓" if operational.tone == "success" else
-                "!" if operational.tone == "warning" else "○",
-                operational.tone,
+                "✓" if schedule_operational.tone == "success" else
+                "!" if schedule_operational.tone == "warning" else "○",
+                schedule_operational.tone,
             )
-            self.overall_title.setText(operational.banner_title)
-            self.overall_detail.setText(operational.banner_detail)
+            self.overall_title.setText(schedule_operational.banner_title)
+            self.overall_detail.setText(schedule_operational.banner_detail)
 
             if codex.weekly_used_percent is None:
                 self.weekly_value.setText('—')
@@ -1316,9 +1504,16 @@ class MainWindow(QMainWindow):
         installed = codex is not None and codex.installed
         busy = self._detecting or bool(self.active_operations)
         self.connection_dashboard_button.setVisible(not installed or self.monitor_read_failed)
+        self.overview_recovery.setVisible(
+            not self.connection_dashboard_button.isHidden() or not self.recheck_dashboard_button.isHidden()
+        )
         self.connection_dashboard_button.setEnabled(not busy)
-        self.refresh_usage_button.setEnabled(installed and not busy)
-        self.refresh_usage_button.setText(tr("Refreshing usage…" if self.active_operations.get("codex") == "snapshot" else "Refresh usage"))
+        self.refresh_usage_button.setEnabled(
+            not busy and any(card.detect_button.isEnabled() for card in self.overview_cards.values())
+        )
+        self.refresh_usage_button.setText(tr(
+            "Refreshing usage…" if "snapshot" in self.active_operations.values() else "Refresh all usage"
+        ))
         self._present_connection_check(identity)
         self._update_diagnostics(now=current)
         if self.monitor_identity is not None and self.monitor_identity != identity:
@@ -1331,14 +1526,18 @@ class MainWindow(QMainWindow):
             self.mini_usage_window.present(self.monitor_snapshot, now=current,
                 interval=settings.monitoring.interval_minutes, automation=settings.automation_enabled,
                 can_refresh=installed and not busy)
-        tooltip = operational_presentation(
-            self.controller.settings, codex, now=current,
-            checking=self.active_operations.get("codex") == "probe",
-            persistence_error=self.controller.persistence_error,
-        ).tray_text
-        verified_reset_at = codex.reset_at if codex is not None and codex.last_verified_at is not None else None
-        self._present_dashboard_usage(operational.kind if codex is not None else None, now=current,
-                                      verified_reset_at=verified_reset_at)
+        tooltip_state = focus_state if focus_state is not None else codex
+        tooltip_presentation = (
+            focus_operational if focus_operational is not None else
+            operational_presentation(
+                self.controller.settings, tooltip_state, now=current,
+                checking=(self.active_operations.get(tooltip_state.provider_id) == "probe"
+                          if tooltip_state is not None else False),
+                persistence_error=self.controller.persistence_error,
+            )
+        )
+        tooltip = tooltip_presentation.tray_text
+        self._present_dashboard_usage(tooltip_presentation.kind, now=current)
         allowance = self.monitor_tray_text(now=current)
         reset_line = self.monitor_tray_resets(now=current)
         tooltip = "\n".join(line for line in (allowance, reset_line, tooltip) if line)
@@ -1347,18 +1546,20 @@ class MainWindow(QMainWindow):
             self.tray_tooltip_changed.emit(tooltip)
         self.presentation_changed.emit()
 
-    def _present_dashboard_usage(self, schedule_status: str | None, *, now: float,
-                                 verified_reset_at: int | None) -> None:
+    def _present_dashboard_usage(self, schedule_status: str | None, *, now: float) -> None:
         snapshot = self.monitor_snapshot
         interval = self.controller.settings.monitoring.interval_minutes
-        self.usage_cards.present(snapshot, now=now, interval=interval, verified_reset_at=verified_reset_at)
-        checked = tr("Last checked: {0}").format(activity_time(snapshot.quota.observed_at)) if snapshot else ""
-        if checked and not snapshot.is_fresh(now, interval):
-            checked += " · " + tr("Older reading")
+        readings = []
+        for name, reading in (("Codex", snapshot),
+                              ("Antigravity", self.agy_reading[1] if self.agy_reading else None)):
+            if reading is not None:
+                checked = tr("Last checked: {0}").format(activity_time(reading.quota.observed_at))
+                if not reading.is_fresh(now, interval):
+                    checked += " · " + tr("Older reading")
+                readings.append(f"{name} · {checked}")
+        checked = "  |  ".join(readings)
         self.dashboard_usage_summary.setText(checked)
         self.dashboard_usage_summary.setVisible(bool(checked))
-        self.dashboard_status_rule.setVisible(
-            bool(checked) and self.dashboard_status_header.direction() == QBoxLayout.Direction.LeftToRight)
         if self.monitor_read_failed and self.overall_icon.property("tone") != "warning":
             self.overall_title.setText(tr("Couldn’t refresh usage."))
             self.overall_detail.setText(tr("Try again or check your Codex connection."))
@@ -1409,36 +1610,51 @@ class MainWindow(QMainWindow):
         if refresh and (self.monitor_snapshot is None or not self.monitor_snapshot.is_fresh(time.time(), interval)):
             self._start_monitor_read("snapshot")
 
-    def _start_monitor_read(self, action: str, *, background: bool = False) -> None:
-        dialog = self.usage_snapshot
-        visible = dialog is not None and dialog.isVisible()
+    def _refresh_all_usage(self) -> None:
         if self._detecting or self.active_operations:
+            return
+        for provider_id in self.overview_cards:
+            self._start_monitor_read("snapshot", provider_id=provider_id, parallel=True)
+
+    def _sync_overview_schedules(self) -> None:
+        if self._detecting or self.active_operations:
+            return
+        for provider_id, state in self.controller.states.items():
+            if state.installed:
+                self.start_usage_sync(provider_id)
+
+    def _start_monitor_read(self, action: str, *, background: bool = False,
+                            provider_id: str = "codex", parallel: bool = False) -> None:
+        dialog = self.usage_snapshot if provider_id == "codex" else None
+        visible = dialog is not None and dialog.isVisible()
+        if self._detecting or provider_id in self.active_operations or (self.active_operations and not parallel):
             if not background and visible and "codex" not in self.active_operations:
                 dialog.set_status(tr("Wait for the current operation to finish."))
             return
-        state = self.controller.states.get("codex")
-        provider = self.providers.get("codex")
+        state = self.controller.states.get(provider_id)
+        provider = self.providers.get(provider_id)
         if state is None or not state.installed or state.runtime_identity is None or provider is None:
             if visible:
                 dialog.set_status(tr("Codex not available"), troubleshoot=True)
             return
 
         identity = state.runtime_identity
-        if self.monitor_identity is not None and self.monitor_identity != identity:
+        if provider_id == "codex" and self.monitor_identity is not None and self.monitor_identity != identity:
             self._clear_monitor_readings()
-        self.active_operations["codex"] = action
+        self.active_operations[provider_id] = action
         if action == "activity":
             self.monitor_identity = identity
             operation = provider.read_token_activity
             if visible:
                 dialog.start_activity_read()
         else:
-            interval = self.controller.settings.monitoring.interval_minutes
-            self.monitor_next_read = time.monotonic() + interval * 60
+            if provider_id == "codex":
+                interval = self.controller.settings.monitoring.interval_minutes
+                self.monitor_next_read = time.monotonic() + interval * 60
             operation = provider.read_usage_snapshot
         if visible:
             dialog.set_reading(True)
-        worker = OperationWorker("codex", lambda: (identity, operation(identity)))
+        worker = OperationWorker(provider_id, lambda: (identity, operation(identity)))
         worker.signals.completed.connect(self._operation_completed)
         worker.signals.failed.connect(self._operation_failed)
         self.thread_pool.start(worker)
@@ -1462,6 +1678,11 @@ class MainWindow(QMainWindow):
     def _finish_monitor_read(self, provider_id: str, action: str, result: tuple) -> None:
         identity, data = result
         state = self.controller.states.get(provider_id)
+        if provider_id == "agy":
+            if state is not None and state.installed and state.runtime_identity == identity:
+                self.agy_reading = (identity, data)
+                self.agy_failed_identity = None
+            return
         dialog = self.usage_snapshot
         if state is None or not state.installed or state.runtime_identity != identity:
             show_status = dialog is not None and (
@@ -1512,7 +1733,7 @@ class MainWindow(QMainWindow):
     def _send_test_alert(self) -> None:
         if self.monitor_notifications_available:
             self.notification_requested.emit(
-                tr("UsageLoop test alert"),
+                product_tr("UsageLoop test alert"),
                 tr("Desktop alerts are working if you can see this."),
             )
             self.test_alert_feedback.setText(
@@ -1567,16 +1788,20 @@ class MainWindow(QMainWindow):
         self.connection_detail.show()
 
     def show_recent_starts(self) -> None:
+        provider_id = self._schedule_focus_provider_id() or "codex"
+        history = getattr(self.providers.get(provider_id), "history", None)
         if not hasattr(self, "recent_starts_dialog"):
-            history = getattr(self.providers.get("codex"), "history", None)
             self.recent_starts_dialog = RecentStartsDialog(history, self)
+        self.recent_starts_dialog.scroll.history = history
+        self.recent_starts_dialog.scroll.provider_name = "Antigravity" if provider_id == "agy" else "Codex"
         self.recent_starts_dialog.refresh()
         self.recent_starts_dialog.show()
         self.recent_starts_dialog.raise_()
         self.recent_starts_dialog.activateWindow()
 
     def _refresh_last_automatic_start(self, *, now: float) -> None:
-        history = getattr(self.providers.get("codex"), "history", None)
+        focus_id = self._schedule_focus_provider_id() or "codex"
+        history = getattr(self.providers.get(focus_id), "history", None)
         if history is None:
             self.last_action_label.setText(tr("Last automatic start: None yet"))
             return
@@ -1591,7 +1816,7 @@ class MainWindow(QMainWindow):
             self.last_action_label.setText(tr("Last automatic start: History unavailable"))
             return
         # Clock ticks need no JSONL reread unless history or the displayed day changed.
-        signature = (stat.st_mtime_ns, stat.st_size, datetime.fromtimestamp(now).date())
+        signature = (history.path, stat.st_mtime_ns, stat.st_size, datetime.fromtimestamp(now).date())
         if signature != self._last_history_signature:
             self.last_action_label.setText(tr(automatic_start_history_copy(history, now=now)))
             self._last_history_signature = signature
@@ -1599,7 +1824,7 @@ class MainWindow(QMainWindow):
     def toggle_temporary_pause(self, *, now: float | None = None) -> None:
         current = time.time() if now is None else now
         # A running worker may already be sending. Never promise a pause mid-flight.
-        if self.active_operations or not self.controller.settings.automation_enabled:
+        if self.active_operations or not self.controller.settings.any_automation_enabled():
             return
         if self.controller.settings.pause_active(current):
             saved = self.controller.resume_automation()
@@ -1665,8 +1890,18 @@ class MainWindow(QMainWindow):
                 self._start_operation(provider_id, "probe", automatic=True)
             elif decision.action == "ROLLOVER":
                 self._start_operation(provider_id, "rollover")
+            elif decision.action == "BOOTSTRAP" and provider_id == "agy":
+                self._start_operation(provider_id, "bootstrap", automatic=True)
             elif decision.action == "NONE" and self.controller.claim_recovery_opportunity(provider_id, now=now):
                 self._start_operation(provider_id, "probe", automatic=True, opportunity=True)
+
+    def _schedule_focus_provider_id(self) -> str | None:
+        settings = self.controller.settings
+        if settings.agy_automation_enabled and not settings.automation_enabled:
+            return "agy" if "agy" in self.controller.states else None
+        if "codex" in self.controller.states:
+            return "codex"
+        return next(iter(self.controller.states), None)
 
     def _can_start_loop(self, provider_id: str, *, now: float) -> bool:
         state = self.controller.states.get(provider_id)
@@ -1686,7 +1921,7 @@ class MainWindow(QMainWindow):
             ))
         )
         return (
-            provider_id == "codex" and settings.automation_enabled
+            self.controller.provider_enabled(provider_id)
             and not settings.pause_active(now)
             and state.installed and state.automation_supported
             and state.runtime_identity is not None
@@ -1755,7 +1990,7 @@ class MainWindow(QMainWindow):
             def check_if_current() -> _CheckedCompatibility | None:
                 settings = self.controller.settings
                 if automatic and (
-                    not settings.automation_enabled or settings.pause_active(time.time())
+                    not self.controller.provider_enabled(provider_id) or settings.pause_active(time.time())
                     or self.controller.states.get(provider_id) != pending
                 ):
                     return None
@@ -1788,15 +2023,16 @@ class MainWindow(QMainWindow):
                 self.refresh_clock()
                 return
             prior, pending, automatic, opportunity = context
-            if result.detected.runtime_identity != pending.runtime_identity:
+            detected = result.detected
+            if detected.runtime_identity != pending.runtime_identity:
                 if self.controller.states[provider_id] == pending:
-                    self.controller.apply_local_states({provider_id: result.detected})
+                    self.controller.apply_local_states({provider_id: detected})
                 self.refresh_clock()
                 return
             result = result.result
             current = self.controller.states[provider_id]
             if (current != pending or result.runtime_identity != pending.runtime_identity or
-                    (automatic and (not self.controller.settings.automation_enabled
+                    (automatic and (not self.controller.provider_enabled(provider_id)
                                     or self.controller.settings.pause_active(time.time())))):
                 if current == pending:
                     self.controller.update_provider_state(prior)
@@ -1806,6 +2042,10 @@ class MainWindow(QMainWindow):
             saved = self.controller.apply_compatibility(
                 provider_id, result, explicit=not automatic, opportunity=opportunity,
             )
+            if saved and result.compatible:
+                # A compatibility probe also carries fresh quota evidence. Apply
+                # it so a sliding placeholder cannot remain cached as active.
+                self.controller.apply_local_states({provider_id: detected})
             if saved and result.compatible and notified:
                 self.notification_requested.emit(tr("Codex connection restored"),
                     tr("UsageLoop can follow the saved schedule again. Safety checks still apply."))
@@ -1845,6 +2085,11 @@ class MainWindow(QMainWindow):
 
     def _operation_failed(self, provider_id: str, category: str) -> None:
         action = self.active_operations.pop(provider_id, None)
+        if provider_id == "agy" and action == "snapshot":
+            self.agy_reading = None
+            self.agy_failed_identity = self.controller.states[provider_id].runtime_identity
+            self.refresh_clock()
+            return
         if action == "connection":
             state = self.controller.states.get(provider_id)
             identity = state.runtime_identity if state is not None and state.installed else None
@@ -1912,13 +2157,34 @@ class MainWindow(QMainWindow):
         if enabled:
             self.evaluate_automation()
 
-    def _sync_automation_toggles(self, enabled: bool) -> None:
-        for toggle in (
-            self.automation_toggle,
-            self.dashboard_automation_toggle,
-        ):
+    def _agy_automation_toggled(self, enabled: bool) -> None:
+        if enabled and not self.confirm_enable():
+            self._sync_automation_toggles(self.controller.settings.automation_enabled, False)
+            return
+        if not self.controller.set_agy_automation_enabled(enabled):
+            self._sync_automation_toggles(
+                self.controller.settings.automation_enabled,
+                self.controller.settings.agy_automation_enabled,
+            )
+            self._show_persistence_warning()
+            self.refresh_clock()
+            return
+        self.refresh_clock()
+        if enabled:
+            self.evaluate_automation()
+
+    def _sync_automation_toggles(self, enabled: bool, agy_enabled: bool | None = None) -> None:
+        if agy_enabled is None:
+            agy_enabled = self.controller.settings.agy_automation_enabled
+        for toggle in (self.automation_toggle, self.dashboard_automation_toggle,
+                       self.overview_cards["codex"].automation_toggle):
             toggle.blockSignals(True)
             toggle.setChecked(enabled)
+            toggle.blockSignals(False)
+        for toggle in (self.agy_automation_toggle, self.dashboard_agy_automation_toggle,
+                       self.overview_cards["agy"].automation_toggle):
+            toggle.blockSignals(True)
+            toggle.setChecked(agy_enabled)
             toggle.blockSignals(False)
 
     def _set_overall_icon(self, glyph: str, tone: str) -> None:
@@ -2257,7 +2523,7 @@ class DesktopShell:
             (tr('Pause until {0}').format(pause_until_text(target))) if target is not None else
             "Pause until tomorrow's first start")
         )
-        self.pause_action.setEnabled(settings.automation_enabled and not self.window.active_operations)
+        self.pause_action.setEnabled(settings.any_automation_enabled() and not self.window.active_operations)
 
     def hide_window(self) -> None:
         self.window.hide()

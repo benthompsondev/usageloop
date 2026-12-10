@@ -1,5 +1,24 @@
 # UsageLoop
 
+## UsageLoop Dual 0.1.0 预览
+
+Dual 在同一界面显示 Codex 和 Antigravity Gemini 的用量、5 小时窗口和共享计划。两路自动启动可以独立开关，合并进度条显示最早的已验证重置时间。
+
+![UsageLoop Dual 简体中文概览，使用样例数据](docs/screenshots/dual/overview-zh-CN.png)
+
+在 Windows 源码目录运行以下命令。需要 Python 3.11 或更高版本。
+
+```powershell
+.\scripts\setup.ps1
+.\.venv\Scripts\pythonw.exe -m sentinel.app
+```
+
+Dual 的配置和运行记录存放在 `%LOCALAPPDATA%\UsageLoopDual`。Dual 暂无公开发布的 Windows 安装包。
+
+## 上游 UsageLoop 参考
+
+下方的下载、文档和截图对应上游 UsageLoop v1.5.3。
+
 适用于 Windows 和 Linux 的 Codex 窗口调度和用量工具。安排下一个五小时窗口的开始时间，并按每周计划在白天衔接窗口。也能查看剩余额度、重置倒计时和已存重置的到期时间。
 
 **[下载 Windows 安装程序][windows]** · **[下载 Linux x86_64 压缩包][linux]** ·

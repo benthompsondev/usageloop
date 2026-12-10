@@ -366,6 +366,38 @@ class PresentationTests(unittest.TestCase):
         self.assertIn("usable schedule",
                       operational_presentation(unavailable, active, now=now).next_action)
 
+    def test_agy_automation_uses_its_own_switch_and_shows_next_start(self):
+        now = datetime(2026, 12, 10, 9, 47).timestamp()
+        settings = self.settings(
+            automation_enabled=False,
+            agy_automation_enabled=True,
+            schedule_mode="weekly",
+            weekly_start_times=((8, 30),) * 7,
+            compatible_runtime_identities={"agy": "agy:1"},
+            checked_runtime_identities={"agy": "agy:1"},
+        )
+        state = ProviderViewState(
+            "agy",
+            "Antigravity Gemini",
+            True,
+            True,
+            "Ready",
+            "Gemini Models has an active five-hour window.",
+            runtime_identity="agy:1",
+            reset_at=int(now + 5 * 60 * 60),
+            last_verified_at=now - 60,
+            quota_state="ANCHORED",
+            usage_checked_at=now - 60,
+            weekly_used_percent=59,
+            weekly_reset_at=int(now + 7 * 24 * 60 * 60),
+        )
+
+        result = operational_presentation(settings, state, now=now)
+
+        self.assertEqual("active_window", result.kind)
+        self.assertIn("after this window resets", result.next_action)
+        self.assertNotIn("Automation is off", result.banner_title)
+
     def test_unanchored_estimate_is_not_a_confirmed_active_window(self):
         result = operational_presentation(
             self.settings(), self.state(status="Ready", quota_state="UNANCHORED",
