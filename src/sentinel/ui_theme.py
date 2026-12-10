@@ -112,6 +112,7 @@ def desktop_stylesheet(tokens: ThemeTokens = TOKENS) -> str:
         padding: 8px 14px; font-size: 13px; font-weight: 600;
     }}
     QPushButton#navButton:hover {{ background: {tokens.surface_raised}; color: {tokens.text}; }}
+    QPushButton#navButton[compact="true"] {{ padding: 6px 7px; }}
     QPushButton#navButton:focus {{ border: 1px solid #8FA6BD; }}
     QPushButton#navButton[active="true"] {{
         background: qlineargradient(x1:0, y1:0, x2:0, y2:1, stop:0 #12312F, stop:1 #0E2427);
@@ -120,6 +121,69 @@ def desktop_stylesheet(tokens: ThemeTokens = TOKENS) -> str:
     QPushButton#navButton[active="true"]:focus {{ border: 1px solid {tokens.accent_hover}; }}
     QLabel#pageTitle {{ font-size: 29px; font-weight: 700; color: {tokens.text}; }}
     QLabel#pageIntro {{ font-size: 14px; color: {tokens.text_muted}; }}
+    QLabel#overviewTitle {{ font-size: 34px; font-weight: 750; }}
+    QLabel#overviewColumnTitle {{ font-size: 18px; font-weight: 700; }}
+    QLabel#dualCardTitle {{ font-size: 18px; font-weight: 700; }}
+    QFrame#combinedWindow {{
+        background: qlineargradient(x1:0, y1:0, x2:1, y2:0, stop:0 #0C2027, stop:1 #0F1A27);
+        border: 1px solid #2B3E50; border-radius: 14px;
+    }}
+    QLabel#combinedLabel {{ font-size: 15px; font-weight: 650; }}
+    QPushButton#primaryButton[overviewRefresh="true"] {{
+        border: 1px solid #55E8D9; border-radius: 10px;
+        background: qlineargradient(x1:0, y1:0, x2:1, y2:1, stop:0 #25DEA7, stop:1 #24C8D5);
+        color: #041C21; font-weight: 750; padding: 10px 15px;
+    }}
+    QPushButton#primaryButton[overviewRefresh="true"]:hover {{ background: #51E1D1; }}
+    QPushButton#primaryButton[overviewRefresh="true"]:focus {{ border-color: #E2FFFA; }}
+    QPushButton#primaryButton[overviewRefresh="true"]:pressed {{ background: #1BAEB2; }}
+    QPushButton#primaryButton[overviewRefresh="true"]:disabled {{
+        background: #172E3C; border-color: #2D4958; color: #A5B9C5;
+    }}
+    QFrame#dualUsageCard[provider="codex"] {{
+        background: qlineargradient(x1:0, y1:0, x2:0.8, y2:1, stop:0 #102B28, stop:1 #0C1A20);
+        border: 1px solid #24554A; border-radius: 14px;
+    }}
+    QFrame#dualUsageCard[provider="agy"] {{
+        background: qlineargradient(x1:0, y1:0, x2:0.8, y2:1, stop:0 #0D2935, stop:1 #0B1723);
+        border: 1px solid #225264; border-radius: 14px;
+    }}
+    QFrame#dualUsageCard QFrame#windowHero {{
+        background: #11342E; border: 1px solid #2B5D50; border-radius: 10px;
+    }}
+    QFrame#dualUsageCard[provider="agy"] QFrame#windowHero {{
+        background: #102F3F; border-color: #28576B;
+    }}
+    QFrame#dualUsageCard QFrame#allowanceCard, QFrame#dualUsageCard QFrame#surfaceCard {{
+        background: rgba(139, 170, 190, 14); border: 1px solid #304554; border-radius: 10px;
+    }}
+    QFrame#dualUsageCard QLabel#windowCountdown {{ font-size: 21px; font-weight: 750; }}
+    QFrame#dualUsageCard QLabel#weeklyValue, QFrame#dualUsageCard QLabel#bankedCount {{
+        font-size: 16px; font-weight: 650;
+    }}
+    QFrame#dualUsageCard QLabel#heroMeta, QFrame#dualUsageCard QLabel#windowResetSource {{
+        font-size: 12px;
+    }}
+    QFrame#dualUsageCard QFrame#infoChip {{
+        background: transparent; border-color: transparent;
+    }}
+    QFrame#dualUsageCard[provider="agy"] QLabel#statusPill[tone="success"],
+    QFrame#dualUsageCard[provider="agy"] QLabel#statusPill[tone="info"] {{
+        color: #66DBE7; background: #113745; border-color: #2A6070;
+    }}
+    QPushButton#detectUsage {{
+        background: #1D303C; border: 1px solid #3A5262; border-radius: 7px;
+        color: {tokens.text_soft}; padding: 4px 7px; font-size: 12px; font-weight: 650;
+    }}
+    QPushButton#detectUsage:hover {{ background: #2A4354; color: {tokens.text}; }}
+    QPushButton#detectUsage:focus {{ border-color: #7FBDD1; }}
+    QPushButton#detectUsage:disabled {{ color: {tokens.text_faint}; }}
+    QFrame#scheduleCallout {{
+        background: #302919; border: 1px solid #4A3D21; border-radius: 9px;
+    }}
+    QFrame#scheduleCallout QLabel#scheduleNext {{ font-size: 15px; color: #F1C76F; }}
+    QFrame#scheduleCard QLabel#scheduleMode {{ font-size: 18px; }}
+    QFrame#scheduleCard QPushButton#secondaryButton {{ padding: 7px 8px; font-size: 12px; }}
     QLabel#dialogTitle {{ font-size: 27px; font-weight: 700; color: {tokens.text}; }}
 
     QFrame#surfaceCard, QFrame#providerCard, QFrame#scheduleCard,

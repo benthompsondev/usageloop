@@ -3,8 +3,10 @@ os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
 import json
 import gc
+from pathlib import Path
 import subprocess
 import sys
+import tempfile
 import time
 import unittest
 import uuid
@@ -14,6 +16,10 @@ from PySide6.QtCore import QCoreApplication, QEvent
 from PySide6.QtNetwork import QLocalServer, QLocalSocket
 from PySide6.QtWidgets import QApplication
 
+from sentinel.app_controller import ApplicationController
+from sentinel.app_state import AppSettings, AppStateStore, ProviderViewState
+from sentinel.history import SafeHistory
+from sentinel.providers import CODEX_SCHEDULER_LOCK_BLOCKED, ORIGINAL_USAGELOOP_RUNNING, CodexProvider
 from sentinel.single_instance import (
     ActivationChannel,
     InstanceCoordinator,
@@ -37,6 +43,55 @@ class SingleInstanceGuardTests(unittest.TestCase):
 
         first.close()
         self.assertTrue(third.acquire())
+
+    def test_codex_recovers_from_original_lock_and_ignores_the_cached_warning(self) -> None:
+        name = f"Local\\UsageLoop-test-{uuid.uuid4().hex}"
+        original = SingleInstanceGuard(name)
+        dual = SingleInstanceGuard(name)
+        self.addCleanup(original.close)
+        self.addCleanup(dual.close)
+        self.assertTrue(original.acquire())
+
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            store = AppStateStore(root / "app-state.json")
+            runtime = "codex-runtime"
+            runner = Mock()
+            provider = CodexProvider(
+                history=SafeHistory(root / "codex.jsonl"),
+                executable_finder=lambda: root / "codex.exe",
+                identity_reader=lambda _: runtime,
+                operation_runner=runner,
+                automation_gate=dual.acquire,
+            )
+            controller = ApplicationController([provider], store)
+            verified = ProviderViewState(
+                "codex", "Codex", True, True, "Needs attention", ORIGINAL_USAGELOOP_RUNNING,
+                runtime_identity=runtime, reset_at=5_000, last_verified_at=1_000,
+            )
+            store.save(
+                AppSettings(automation_enabled=True, compatible_runtime_identities={"codex": runtime}),
+                {"codex": verified},
+            )
+            controller.start()
+
+            blocked = controller.states["codex"]
+            self.assertEqual(ORIGINAL_USAGELOOP_RUNNING, blocked.automation_block_reason)
+            self.assertEqual("WAIT", controller.decisions(now=5_120)["codex"].action)
+            self.assertIsNone(store.load_provider_cache()["codex"].automation_block_reason)
+            result = provider.run_action("rollover", current_state=blocked)
+            self.assertEqual(CODEX_SCHEDULER_LOCK_BLOCKED, result.outcome)
+            self.assertFalse(result.request_possibly_sent)
+            runner.run.assert_not_called()
+
+            original.close()
+            controller.refresh_local_states()
+            resumed = controller.states["codex"]
+            self.assertIsNone(resumed.automation_block_reason)
+            self.assertEqual(5_000, resumed.reset_at)
+            self.assertNotEqual("Needs attention", resumed.status)
+            self.assertEqual("ROLLOVER", controller.decisions(now=5_120)["codex"].action)
+            self.assertFalse(original.acquire())
 
 
 class InstanceCoordinatorTests(unittest.TestCase):

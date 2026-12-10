@@ -11,6 +11,7 @@ from PySide6.QtWidgets import QApplication
 
 from .translations import ZH_CN
 from .locales import CATALOGUES, DIALOG_BUTTONS
+from .product import PRODUCT
 
 LANGUAGES = (
     ("system", "System default"), ("en", "English"), ("zh_CN", "简体中文"),
@@ -87,6 +88,10 @@ def tr(text: str) -> str:
     if not isinstance(text, str):
         return text
     return CATALOGUES.get(_language, {}).get(text, text)
+
+
+def product_tr(text: str) -> str:
+    return tr(text).replace("UsageLoop", PRODUCT.display_name)
 
 
 def ui_locale() -> QLocale:

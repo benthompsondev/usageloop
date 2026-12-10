@@ -1,5 +1,26 @@
 # UsageLoop
 
+## UsageLoop Dual 0.1.0 preview
+
+A Windows-first extension for Codex and Antigravity Gemini. The dashboard shows both providers, the earliest verified five-hour reset, and the shared schedule. Each provider has a separate automatic-start switch. **Refresh all usage** reads the two providers independently.
+
+In **Run history**, open **Antigravity → View Antigravity activity** for 7- or 14-day totals. The chart counts new input and output tokens by UTC date using Antigravity App, IDE, and CLI transcripts on the current device.
+
+![UsageLoop Dual overview in Simplified Chinese using sample data](docs/screenshots/dual/overview-zh-CN.png)
+
+Run the preview from a Windows source checkout with Python 3.11 or later.
+
+```powershell
+.\scripts\setup.ps1
+.\.venv\Scripts\pythonw.exe -m sentinel.app
+```
+
+Dual stores its Windows settings and run history under `%LOCALAPPDATA%\UsageLoopDual`. Windows startup uses the source checkout's virtual environment for source builds and `UsageLoopDual.exe` for packaged builds. No Windows installer has been published for Dual.
+
+## Upstream UsageLoop reference
+
+The following release links, documentation and screenshot describe upstream UsageLoop v1.5.3.
+
 A Codex window scheduler and usage companion for Windows and Linux.
 Choose when your next five-hour window starts and keep windows rolling
 through the day with a weekly routine.

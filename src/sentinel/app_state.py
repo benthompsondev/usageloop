@@ -19,6 +19,7 @@ from .product import PRODUCT
 from .schedule import (
     CONTINUOUS,
     DAILY,
+    FIVE_HOUR_WINDOW_SECONDS,
     RESET_BUFFER_SECONDS,
     SCHEDULE_MODES,
     WEEKLY,
@@ -41,10 +42,14 @@ class AppSettings:
     weekly_start_times: tuple[tuple[int, int], ...] | None = None
     automation_paused_until: float | None = None
     monitoring: MonitoringSettings = MonitoringSettings()
+    agy_automation_enabled: bool = False
+
+    def any_automation_enabled(self) -> bool:
+        return self.automation_enabled or self.agy_automation_enabled
 
     def pause_active(self, now: float) -> bool:
         return (
-            self.automation_enabled
+            self.any_automation_enabled()
             and self.automation_paused_until is not None
             and now < self.automation_paused_until
         )
@@ -105,6 +110,7 @@ class ProviderViewState:
     compatibility_blocked_opportunity: str | None = None
     runtime_discovery: str | None = None
     runtime_discovery_warning: str | None = None
+    automation_block_reason: str | None = None
 
     @classmethod
     def waiting(
@@ -144,6 +150,7 @@ def preserve_verified_boundary(
 ) -> ProviderViewState:
     """Keep the scheduling boundary while a newer reading reports a sliding clock."""
     if (previous.runtime_identity == observed.runtime_identity
+            and previous.quota_state in {None, "ANCHORED"}
             and previous.reset_at is not None
             and previous.last_verified_at is not None
             and observed.quota_state == "UNANCHORED"):
@@ -156,6 +163,86 @@ def preserve_verified_boundary(
 class AutomationDecision:
     action: str
     reason: str
+
+
+AGY_FIRST_START_EVIDENCE_MAX_AGE_SECONDS = 10 * 60
+AGY_FIRST_START_GRACE_SECONDS = 10 * 60
+AGY_FIRST_START_PREPARE_SECONDS = 15 * 60
+
+
+def _agy_scheduled_first_start_decision(
+    state: "ProviderViewState",
+    *,
+    now: float,
+    schedule_mode: str,
+    daily_hour: int,
+    daily_minute: int,
+    weekly_times: tuple[tuple[int, int], ...] | None,
+    timezone: Any,
+) -> AutomationDecision | None:
+    """Schedule the first AGY window without treating a sliding placeholder as active."""
+    if state.provider_id != "agy" or state.quota_state not in {"UNANCHORED", "NOT_STARTED"}:
+        return None
+    if state.last_verified_at is not None or schedule_mode not in {DAILY, WEEKLY}:
+        return None
+    checked_at = state.usage_checked_at
+    stale = (
+        checked_at is None
+        or abs(now - checked_at) > AGY_FIRST_START_EVIDENCE_MAX_AGE_SECONDS
+    )
+    boundary = state.reset_at
+    if boundary is not None:
+        # AGY exposes an unstarted five-hour bucket as a reset that slides one
+        # full window ahead of the observation. Recover the observation time so
+        # the weekly first-start decision is not mistaken for an active window.
+        boundary -= FIVE_HOUR_WINDOW_SECONDS
+    else:
+        boundary = checked_at
+    try:
+        schedule = schedule_summary(
+            schedule_mode,
+            boundary_reset_at=boundary,
+            now=now,
+            hour=daily_hour,
+            minute=daily_minute,
+            weekly_times=weekly_times,
+            timezone=timezone,
+        )
+    except (OSError, OverflowError, ValueError):
+        return AutomationDecision("NONE", "The saved schedule evidence is unusable.")
+    if schedule.phase == "scheduled_first_start" and schedule.due:
+        target = schedule.next_action_at
+        if stale:
+            return AutomationDecision(
+                "PROBE", "The scheduled Antigravity first start needs fresh read-only evidence."
+            )
+        if target is None or now - target <= AGY_FIRST_START_GRACE_SECONDS:
+            return AutomationDecision(
+                "BOOTSTRAP", "The scheduled Antigravity first start is due."
+            )
+        return AutomationDecision(
+            "WAIT", "The scheduled Antigravity first start opportunity has passed."
+        )
+    if schedule.phase == "overnight_pause":
+        target = schedule.next_action_at
+        if (
+            stale
+            and target is not None
+            and 0 <= target - now <= AGY_FIRST_START_PREPARE_SECONDS
+        ):
+            return AutomationDecision(
+                "PROBE", "The scheduled Antigravity first start is approaching; refreshing read-only evidence."
+            )
+        return AutomationDecision(
+            "WAIT", "Waiting through the overnight pause for the next scheduled start."
+        )
+    if stale:
+        return AutomationDecision(
+            "WAIT", "Waiting for the next scheduled Antigravity first start before refreshing quota evidence."
+        )
+    return AutomationDecision(
+        "WAIT", "Waiting for the scheduled Antigravity first start."
+    )
 
 
 def automation_decision(
@@ -176,6 +263,8 @@ def automation_decision(
         return AutomationDecision("NONE", "Automation is off.")
     if paused_until is not None and now < paused_until:
         return AutomationDecision("WAIT", "Automation is temporarily paused.")
+    if state.automation_block_reason is not None:
+        return AutomationDecision("WAIT", state.automation_block_reason)
     if not state.installed:
         return AutomationDecision("NONE", "Provider automation is unavailable.")
     if state.compatibility_next_retry_at is not None:
@@ -194,7 +283,20 @@ def automation_decision(
         if state.runtime_identity == checked_runtime_identity:
             return AutomationDecision("NONE", "Provider compatibility needs attention.")
         return AutomationDecision("PROBE", "Provider runtime capabilities must be checked.")
+    first_start = _agy_scheduled_first_start_decision(
+        state,
+        now=now,
+        schedule_mode=schedule_mode,
+        daily_hour=daily_hour,
+        daily_minute=daily_minute,
+        weekly_times=weekly_times,
+        timezone=timezone,
+    )
+    if first_start is not None:
+        return first_start
     if state.reset_at is None:
+        if state.provider_id == "agy":
+            return AutomationDecision("WAIT", "Antigravity has no verified window yet.")
         return AutomationDecision("BOOTSTRAP", "No verified window is known yet.")
     try:
         schedule = schedule_summary(
@@ -375,6 +477,7 @@ class AppStateStore:
                 paused_until = None
         return AppSettings(
             automation_enabled=settings.get("automation_enabled") is True and not invalid_pause,
+            agy_automation_enabled=settings.get("agy_automation_enabled") is True and not invalid_pause,
             start_with_windows=settings.get("start_with_windows") is True,
             first_run_complete=settings.get("first_run_complete") is True,
             compatible_runtime_identities=safe_identities,
@@ -410,9 +513,13 @@ class AppStateStore:
         providers: dict[str, ProviderViewState],
     ) -> None:
         payload = {
-            "schema_version": 1,
+            "schema_version": 2,
             "settings": asdict(settings),
-            "providers": {key: asdict(value) for key, value in providers.items()},
+            "providers": {
+                key: {name: field for name, field in asdict(value).items()
+                      if name != "automation_block_reason"}
+                for key, value in providers.items()
+            },
         }
         self.path.parent.mkdir(parents=True, exist_ok=True)
         temporary = self.path.with_suffix(f"{self.path.suffix}.tmp")
@@ -441,9 +548,10 @@ def app_data_root() -> Path:
 
 def windows_app_data_root() -> Path:
     root = Path(os.environ.get("LOCALAPPDATA", Path.home() / "AppData" / "Local"))
-    return _adopt_legacy_root(
-        root / PRODUCT.app_data_folder, root / PRODUCT.legacy_app_data_folder
-    )
+    current = root / PRODUCT.app_data_folder
+    if PRODUCT.legacy_app_data_folder is None:
+        return current
+    return _adopt_legacy_root(current, root / PRODUCT.legacy_app_data_folder)
 
 
 def posix_app_data_root() -> Path:

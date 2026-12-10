@@ -14,7 +14,7 @@ DAY = 86_400
 WEEK = 7 * DAY
 BACKGROUND_INTERVALS = (0, 5, 15, 30)
 LOW_ALLOWANCE_THRESHOLDS = (0, 10, 20, 30)
-_ACTIVITY_DAYS = 14
+ACTIVITY_DAYS = 14
 _MAX_EPOCH = 253402300799
 _FULL_RESET = "codexRateLimits"
 
@@ -145,7 +145,7 @@ def normalize_activity(payload: dict, observed_at: float) -> TokenActivity:
         return TokenActivity(observed_at, None, lifetime)
 
     today = datetime.fromtimestamp(observed_at, timezone.utc).date()
-    days = {today - timedelta(days=i): None for i in range(_ACTIVITY_DAYS - 1, -1, -1)}
+    days = {today - timedelta(days=i): None for i in range(ACTIVITY_DAYS - 1, -1, -1)}
     seen = set()
     for row in buckets:
         if not isinstance(row, dict):

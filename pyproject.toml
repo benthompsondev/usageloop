@@ -3,9 +3,9 @@ requires = ["setuptools>=68"]
 build-backend = "setuptools.build_meta"
 
 [project]
-name = "usageloop"
-version = "1.5.3"
-description = "Local Codex usage monitor and window scheduler for Windows and Linux"
+name = "usageloop-dual"
+version = "0.1.0"
+description = "Local Codex and Antigravity Gemini window scheduler for Windows"
 readme = "README.md"
 requires-python = ">=3.11"
 license = { text = "MIT" }

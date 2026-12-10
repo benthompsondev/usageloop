@@ -16,6 +16,7 @@ from PySide6.QtGui import QFontDatabase, QTextLayout
 from PySide6.QtWidgets import QApplication, QMessageBox, QSystemTrayIcon
 
 from . import i18n
+from .agy_activity import read_agy_activity
 from .app_controller import ApplicationController
 from .app_state import AppSettings, AppStateStore, ProviderViewState
 from .desktop import MainWindow
@@ -88,6 +89,27 @@ class SyntheticProvider:
         raise RuntimeError(f"Acceptance must not perform provider operation: {name}")
 
 
+class SyntheticAgyActivity:
+    provider_id = "agy"
+
+    def __init__(self, root: Path):
+        self.gemini_root = root / "gemini"
+        logs = self.gemini_root / "antigravity" / "brain" / "mock" / ".system_generated" / "logs"
+        logs.mkdir(parents=True, exist_ok=True)
+        record = {
+            "type": "PLANNER_RESPONSE", "status": "DONE", "step_index": 3,
+            "created_at": datetime.now(timezone.utc).isoformat(),
+            "input_tokens": 20, "output_tokens": 15, "cache_read_tokens": 200,
+        }
+        (logs / "transcript.jsonl").write_text(json.dumps(record) + "\n", encoding="utf-8")
+
+    def detect(self):
+        return ProviderViewState.waiting("agy", "Antigravity", installed=False)
+
+    def read_token_activity(self, _identity):
+        return read_agy_activity(now=time.time(), gemini_root=self.gemini_root)
+
+
 class NoStartup:
     def is_enabled(self):
         return False
@@ -102,18 +124,19 @@ class SyntheticUpdater:
         artifact = HostArtifact.for_host(PRODUCT.version)
         self.notes = ("Update notes keep wrapped sentences together.",
                       "The update panel shows the published changes.")
+        release_url = "https://github.com/fixture/usageloop-dual/releases/latest"
         self.release = parse_release({
             "tag_name": PRODUCT.version,
-            "html_url": PRODUCT.releases_url,
+            "html_url": release_url,
             "body": ("A sample introduction.\n\n## Update summary\n"
                      "- **Update notes** keep wrapped\n  sentences together.\n"
                      "- The update panel shows the [published changes](https://example.invalid).\n"
                      "## Other details\n- Quit from the tray."),
             "assets": [
-                {"name": name, "browser_download_url": f"{PRODUCT.releases_url}/{name}"}
+                {"name": name, "browser_download_url": f"{release_url}/{name}"}
                 for name in (artifact.payload_name, artifact.checksum_name)
             ],
-        }, installed_version="1.4.1")
+        }, installed_version="0.0.0")
 
     def check(self):
         self.checks += 1
@@ -150,10 +173,11 @@ def run_ui_acceptance(app: QApplication, output: Path) -> int:
                     store.save(AppSettings(first_run_complete=True, schedule_mode="daily",
                                            daily_start_hour=6, daily_start_minute=45), {})
                     provider = SyntheticProvider(root)
-                    controller = ApplicationController([provider], store)
+                    agy = SyntheticAgyActivity(root)
+                    controller = ApplicationController([provider, agy], store)
                     controller.start()
                     updater = SyntheticUpdater()
-                    window = MainWindow(controller, {"codex": provider}, NoStartup(),
+                    window = MainWindow(controller, controller.providers, NoStartup(),
                         updater=updater, confirm_enable=lambda: False,
                         confirm_bootstrap=lambda: False, confirm_install=lambda _v: False)
                     window.clock_timer.stop()
@@ -165,24 +189,40 @@ def run_ui_acceptance(app: QApplication, output: Path) -> int:
                     for width, height in ((720, 560), (1366, 768)):
                         window.resize(width, height)
                         window.show()
-                        for page, name in enumerate(("dashboard", "settings", "about")):
-                            window.nav_buttons[page].click()
+                        for nav, (page, name) in enumerate(zip(
+                            window.NAV_PAGES, ("dashboard", "schedule", "history", "settings", "about")
+                        )):
+                            window.nav_buttons[nav].click()
                             for _ in range(4):
                                 app.processEvents()
                             require(window.pages.currentIndex() == page, "Navigation failed")
                             require(window.size().width() == width, "Window exceeded supported width")
-                            if page == 1:
+                            if page == window.SETTINGS_PAGE:
                                 require(window.language_choice.currentData() == language, "Language selection mismatch")
                                 def row_y(control):
                                     return control.mapTo(window, QPoint()).y()
                                 require(max(row_y(window.automation_toggle), row_y(window.startup_toggle))
-                                        < row_y(window.schedule_mode) < row_y(window.language_choice)
+                                        < row_y(window.language_choice)
                                         < row_y(window.monitoring_options.interval), "Settings order changed")
-                            if page == 2:
+                            if page == window.SCHEDULE_PAGE:
+                                require(window.schedule_mode.isVisible(), "Schedule editor not visible")
+                            if page == window.HISTORY_PAGE:
+                                require(window.history_tabs.count() == 2, "Provider histories missing")
+                                window.history_tabs.setCurrentWidget(window.history_lists["agy"])
+                                require(not window.activity_dashboard_button.isVisible(),
+                                        "Codex activity is visible on the Antigravity tab")
+                                require(window.agy_activity_button.isVisible(),
+                                        "Antigravity activity is missing from its history tab")
+                                window.history_tabs.setCurrentWidget(window.history_lists["codex"])
+                                require(window.activity_dashboard_button.isVisible(),
+                                        "Codex activity is missing from the Codex tab")
+                                require(not window.agy_activity_button.isVisible(),
+                                        "Antigravity activity is visible on the Codex tab")
+                            if page == window.ABOUT_PAGE:
                                 require(window.update_panel.isVisible(), "Updates missing from About")
                                 require(window.update_panel.action_button.isVisible(), "Update action missing")
                             require(window.grab().save(str(target / f"{name}-{width}x{height}.png")), "Capture failed")
-                    window.nav_buttons[1].click()
+                    window.nav_buttons[window.NAV_PAGES.index(window.SETTINGS_PAGE)].click()
                     state_before_connection = store.path.read_bytes()
                     window.connection_button.click()
                     require(window.thread_pool.waitForDone(5_000), "Connection check did not finish")
@@ -286,6 +326,25 @@ def run_ui_acceptance(app: QApplication, output: Path) -> int:
                     require(snapshot.activity_grid.count() == 42 and snapshot.read_status.isHidden(),
                             "Activity retry did not restore results")
                     snapshot.close()
+                    window.nav_buttons[window.NAV_PAGES.index(window.HISTORY_PAGE)].click()
+                    window.history_tabs.setCurrentWidget(window.history_lists["agy"])
+                    window.agy_activity_button.click()
+                    require(window.thread_pool.waitForDone(5_000), "Antigravity activity read did not finish")
+                    app.processEvents()
+                    agy_dialog = window.agy_activity_dialog
+                    require(agy_dialog is not None and agy_dialog.isVisible()
+                            and agy_dialog.windowTitle() == i18n.tr("Antigravity activity"),
+                            "The Antigravity activity dialog did not open")
+                    require(agy_dialog.activity_values[0].text() == i18n.ui_locale().toString(35),
+                            "Antigravity activity did not render the local total")
+                    require(agy_dialog.tab_bar.isHidden() and snapshot.activity is None,
+                            "Antigravity activity exposed Codex data")
+                    require(agy_dialog.grab().save(str(target / "antigravity-activity.png")),
+                            "Antigravity activity capture failed")
+                    agy_dialog.activity_range.setCurrentIndex(agy_dialog.activity_range.findData(14))
+                    require(agy_dialog.activity_grid.count() == 42,
+                            "Antigravity fourteen-day activity did not render")
+                    agy_dialog.close()
                     window.show_mini_usage()
                     mini = window.mini_usage_window
                     require(mini is not None and mini.countdown.text() and mini.bar.value() == 82,
@@ -293,7 +352,7 @@ def run_ui_acceptance(app: QApplication, output: Path) -> int:
                     app.processEvents()
                     require(mini.grab().save(str(target / "mini-usage.png")), "Mini view capture failed")
                     mini.close()
-                    window.nav_buttons[2].click()
+                    window.nav_buttons[window.NAV_PAGES.index(window.ABOUT_PAGE)].click()
                     require(updater.checks == 0, "Updater checked without a click")
                     window.update_panel.action_button.click()
                     deadline = time.monotonic() + 5
@@ -327,7 +386,7 @@ def run_ui_acceptance(app: QApplication, output: Path) -> int:
                     QTimer.singleShot(0, cancel_confirmation)
                     require(not window.update_panel._confirm_install(PRODUCT.version), "Confirmation did not cancel")
                     require(captured == [True], "Actual install confirmation was not captured")
-                    window.show_page(1)
+                    window.show_page(window.SCHEDULE_PAGE)
                     window.schedule_mode.setCurrentIndex(window.schedule_mode.findData("weekly"))
                     app.processEvents()
                     require(window.weekly_schedule_panel.isVisible()
@@ -341,7 +400,7 @@ def run_ui_acceptance(app: QApplication, output: Path) -> int:
                         layout.endLayout()
                         glyphs = [glyph for run in layout.glyphRuns() for glyph in run.glyphIndexes()]
                         require(bool(glyphs) and all(glyphs), "Japanese glyphs missing")
-                    report["languages"].append({"language": language, "pages": 3,
+                    report["languages"].append({"language": language, "pages": window.pages.count(),
                         "sizes": [[720, 560], [1366, 768]], "manual_update": True,
                         "language_saved_without_settings_changes": True, "usage_snapshot": True,
                         "connection_check": True, "activity_refresh": True,

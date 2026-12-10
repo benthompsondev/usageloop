@@ -138,7 +138,7 @@ class UpdateParsingTests(unittest.TestCase):
             )
 
         updater = GitHubReleaseUpdater(
-            product=replace(PRODUCT, version="0.4.0"), opener=opener
+            product=replace(PRODUCT, github_owner="fixture-owner", version="0.4.0"), opener=opener
         )
         with mock.patch("sentinel.updates.is_windows", return_value=False):
             result = updater.check()
@@ -156,7 +156,7 @@ class UpdateParsingTests(unittest.TestCase):
             ),
         )
         linux = HostArtifact.for_host("1.2.3", windows=False)
-        self.assertEqual("UsageLoop-1.2.3-linux-x86_64.tar.gz", linux.payload_name)
+        self.assertEqual("UsageLoopDual-1.2.3-linux-x86_64.tar.gz", linux.payload_name)
         self.assertEqual(f"{linux.payload_name}.sha256", linux.checksum_name)
 
     def test_release_notes_are_plain_concise_lines(self) -> None:
@@ -200,6 +200,12 @@ class UpdateParsingTests(unittest.TestCase):
 
 
 class GitHubReleaseUpdaterTests(unittest.TestCase):
+    def test_unpublished_product_does_not_request_an_upstream_release(self) -> None:
+        opener = mock.Mock(side_effect=AssertionError("An unpublished build must not use the network"))
+        result = GitHubReleaseUpdater(opener=opener).check()
+        self.assertEqual(UpdateCheckResult("no_channel"), result)
+        opener.assert_not_called()
+
     def test_check_uses_one_public_github_request_and_returns_update(self) -> None:
         calls = []
 
@@ -207,14 +213,14 @@ class GitHubReleaseUpdaterTests(unittest.TestCase):
             calls.append((request.full_url, timeout, dict(request.header_items())))
             return FakeResponse(json.dumps(release_payload()).encode("utf-8"))
 
-        updater = GitHubReleaseUpdater(product=replace(PRODUCT, version="0.4.0"), opener=opener)
+        updater = GitHubReleaseUpdater(product=replace(PRODUCT, github_owner="fixture-owner", version="0.4.0"), opener=opener)
         with mock.patch("sentinel.updates.is_windows", return_value=True):
             result = updater.check()
 
         self.assertEqual("update_available", result.status)
         self.assertEqual("0.5.0", result.release.version)
         self.assertEqual(1, len(calls))
-        self.assertIn("api.github.com/repos/benthompsondev/usageloop", calls[0][0])
+        self.assertEqual("https://api.github.com/repos/fixture-owner/usageloop-dual/releases/latest", calls[0][0])
 
     def test_download_verifies_checksum_before_returning_installer(self) -> None:
         installer = b"safe installer bytes"
@@ -334,7 +340,7 @@ class ReleaseLookupFailureTests(unittest.TestCase):
         def opener(_request, _timeout):
             raise error
 
-        return GitHubReleaseUpdater(opener=opener)
+        return GitHubReleaseUpdater(product=replace(PRODUCT, github_owner="fixture-owner"), opener=opener)
 
     def test_repository_without_a_published_release_is_not_an_error(self) -> None:
         from urllib.error import HTTPError
@@ -349,7 +355,7 @@ class ReleaseLookupFailureTests(unittest.TestCase):
         def opener(_request, _timeout):
             return FakeResponse(json.dumps(payload).encode("utf-8"))
 
-        result = GitHubReleaseUpdater(opener=opener).check()
+        result = GitHubReleaseUpdater(product=replace(PRODUCT, github_owner="fixture-owner"), opener=opener).check()
         self.assertEqual(UpdateCheckResult("latest"), result)
 
     def test_other_http_errors_say_github_replied(self) -> None:

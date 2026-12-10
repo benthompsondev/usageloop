@@ -3,7 +3,7 @@
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 
-from .i18n import format_datetime, tr
+from .i18n import format_datetime, product_tr, tr
 
 from .app_state import AppSettings, ProviderViewState, format_countdown
 from .product import PRODUCT
@@ -29,15 +29,28 @@ def operational_presentation(
     checking: bool = False, persistence_error: str | None = None,
 ) -> OperationalPresentation:
     prefix = f'{PRODUCT.display_name} · '
+    provider_automation_enabled = (
+        settings.agy_automation_enabled
+        if state is not None and state.provider_id == "agy"
+        else settings.automation_enabled
+    )
 
     def make(kind, title, detail, tone, card_status, headline, card_detail, next_action,
              manual=False, tray=None):
-        return OperationalPresentation(kind, tr(title), tr(detail), tone, tr(card_status),
-                                       tr(headline), tr(card_detail), tr(next_action), manual,
-                                       prefix + tr(tray or title))
+        def provider_copy(text: str) -> str:
+            text = tr(text)
+            if state is not None and state.provider_id == "agy":
+                return text.replace("Codex", "Antigravity")
+            return text
+
+        return OperationalPresentation(
+            kind, provider_copy(title), provider_copy(detail), tone, tr(card_status),
+            provider_copy(headline), provider_copy(card_detail), provider_copy(next_action),
+            manual, prefix + provider_copy(tray or title),
+        )
 
     if persistence_error is not None:
-        return make("needs_attention", tr("UsageLoop needs attention"),
+        return make("needs_attention", product_tr("UsageLoop needs attention"),
                     tr("Local state could not be saved. Automatic starts are paused."),
                     "warning", tr("NEEDS ATTENTION"), tr("Local state unavailable"),
                     tr("A local setting or history record could not be saved safely."),
@@ -60,13 +73,17 @@ def operational_presentation(
                     "warning", tr("NEEDS ATTENTION"), tr("Codex not found"),
                     tr("No local Codex runtime is available."), tr("Start blocked until Codex is available."),
                     tray=tr("Needs attention"))
+    if provider_automation_enabled and state.automation_block_reason is not None:
+        return make("needs_attention", "Codex starts are paused", state.automation_block_reason,
+                    "warning", "NEEDS ATTENTION", "Start blocked", state.automation_block_reason,
+                    state.automation_block_reason)
     if checking or state.status == "Checking":
         return make("checking", tr("Checking the Codex connection"),
                     tr("Reading usage and supported models. No model request is sent."),
                     "info", tr("CHECKING CONNECTION"), tr("Checking Codex"),
                     tr("Compatibility is being checked without sending a turn."),
                     tr("Wait for the read-only check."), tray=tr("Checking Codex"))
-    if (not settings.automation_enabled and not settings.first_run_complete
+    if (not provider_automation_enabled and not settings.first_run_complete
             and state.provider_id not in settings.checked_runtime_identities
             and state.usage_checked_at is None and state.last_verified_at is None
             and state.reset_at is None
@@ -80,11 +97,11 @@ def operational_presentation(
             (state.status == "Needs attention" or not state.automation_supported
              or (settings.checked_runtime_identities.get(state.provider_id) == state.runtime_identity
                  and settings.compatible_runtime_identities.get(state.provider_id) != state.runtime_identity))):
-        return make("needs_attention", tr("UsageLoop stopped safely"), state.detail,
+        return make("needs_attention", product_tr("UsageLoop stopped safely"), state.detail,
                     "warning", tr("NEEDS ATTENTION"), tr("Start blocked"), state.detail,
                     tr("Start blocked until Codex passes a compatibility check."),
                     tray=tr("Needs attention"))
-    if not settings.automation_enabled:
+    if not provider_automation_enabled:
         headline = (format_countdown(state.reset_at, now)
                     if state.reset_at is not None and state.reset_at > now else tr("Automation off"))
         return make("automation_off", tr("Automation is off"),

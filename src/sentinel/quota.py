@@ -149,7 +149,7 @@ def select_five_hour(snapshot: QuotaSnapshot) -> FiveHourSelection:
     )
 
 
-def select_weekly(snapshot: QuotaSnapshot) -> QuotaWindow | None:
+def select_weekly(snapshot: QuotaSnapshot, *, limit_id: str = "codex") -> QuotaWindow | None:
     """Return the sole official approximately seven-day Codex window.
 
     The dashboard and the trigger safety gate use the same conservative rule:
@@ -160,7 +160,7 @@ def select_weekly(snapshot: QuotaSnapshot) -> QuotaWindow | None:
         for window in snapshot.windows
         if window.duration_minutes is not None
         and 9000 <= window.duration_minutes <= 11100
-        and window.limit_id == "codex"
+        and window.limit_id == limit_id
     ]
     return candidates[0] if len(candidates) == 1 else None
 

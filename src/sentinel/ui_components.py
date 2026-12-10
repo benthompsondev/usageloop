@@ -17,7 +17,7 @@ from PySide6.QtWidgets import (
     QVBoxLayout, QWidget,
 )
 
-from .i18n import format_datetime, tr, ui_locale
+from .i18n import format_datetime, product_tr, tr, ui_locale
 
 from .app_state import AppSettings, ProviderViewState, format_countdown
 from .history import SafeHistory, HistoryStateError
@@ -65,8 +65,10 @@ class ToggleSwitch(QCheckBox):
     TRACK_WIDTH = 46
     TRACK_HEIGHT = 26
 
-    def __init__(self, text: str = "", parent: QWidget | None = None):
+    def __init__(self, text: str = "", parent: QWidget | None = None, *,
+                 accent: str = TOKENS.accent):
         super().__init__(text, parent)
+        self.accent = accent
         self.setObjectName("toggleSwitch")
         self.setCursor(Qt.CursorShape.PointingHandCursor)
         if not text:
@@ -92,12 +94,12 @@ class ToggleSwitch(QCheckBox):
         checked = self.isChecked()
         if checked:
             fill = QLinearGradient(track.topLeft(), track.bottomRight())
-            fill.setColorAt(0, QColor(TOKENS.accent_bright))
-            fill.setColorAt(1, QColor(TOKENS.accent_deep))
+            fill.setColorAt(0, QColor(self.accent).lighter(113))
+            fill.setColorAt(1, QColor(self.accent).darker(113))
             painter.setBrush(fill)
         else:
             painter.setBrush(QColor(TOKENS.surface_sunken))
-        border = (TOKENS.text if checked and self.hasFocus() else TOKENS.accent
+        border = (TOKENS.text if checked and self.hasFocus() else self.accent
                   if checked or self.hasFocus() else TOKENS.border_strong)
         painter.setPen(QPen(QColor(border), 1.2 if self.hasFocus() else 1))
         radius = track.height() / 2
@@ -358,7 +360,7 @@ def set_button_icon_hidden(button: QPushButton, hidden: bool) -> None:
 
 
 def card_header(title: str | QLabel, icon: str, *, object_name: str = "cardTitle",
-                icon_size: int = 20) -> tuple[QHBoxLayout, QLabel]:
+                icon_size: int = 20, icon_color: str = TOKENS.accent) -> tuple[QHBoxLayout, QLabel]:
     """Icon plus title, the one header treatment every card shares."""
     row = QHBoxLayout()
     row.setContentsMargins(0, 0, 0, 0)
@@ -366,7 +368,7 @@ def card_header(title: str | QLabel, icon: str, *, object_name: str = "cardTitle
     label = title if isinstance(title, QLabel) else QLabel(title)
     if not label.objectName():
         label.setObjectName(object_name)
-    row.addWidget(icon_label(icon, TOKENS.accent, icon_size), 0, Qt.AlignmentFlag.AlignVCenter)
+    row.addWidget(icon_label(icon, icon_color, icon_size), 0, Qt.AlignmentFlag.AlignVCenter)
     row.addWidget(label, 1, Qt.AlignmentFlag.AlignVCenter)
     return row, label
 
@@ -402,8 +404,10 @@ class MeterBar(QProgressBar):
     fill to the warning colour.
     """
 
-    def __init__(self, height: int = 10, parent: QWidget | None = None):
+    def __init__(self, height: int = 10, parent: QWidget | None = None, *,
+                 colors: tuple[str, str] = (TOKENS.accent_deep, TOKENS.accent_bright)):
         super().__init__(parent)
+        self.colors = colors
         self.setObjectName("meterBar")
         self.setRange(0, 100)
         self.setTextVisible(False)
@@ -428,8 +432,8 @@ class MeterBar(QProgressBar):
             gradient.setColorAt(0, QColor(TOKENS.warning_deep))
             gradient.setColorAt(1, QColor(TOKENS.warning))
         else:
-            gradient.setColorAt(0, QColor(TOKENS.accent_deep))
-            gradient.setColorAt(1, QColor(TOKENS.accent_bright))
+            gradient.setColorAt(0, QColor(self.colors[0]))
+            gradient.setColorAt(1, QColor(self.colors[1]))
         painter.setBrush(gradient)
         painter.drawRoundedRect(fill, radius, radius)
 
@@ -629,7 +633,7 @@ class HeaderTile(QWidget):
 
 
 class ProviderCard(QFrame):
-    def __init__(self, state: ProviderViewState, schedule: ScheduleCard, parent: QWidget | None = None):
+    def __init__(self, state: ProviderViewState, parent: QWidget | None = None):
         super().__init__(parent)
         self.setObjectName("providerCard")
         self.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
@@ -640,6 +644,7 @@ class ProviderCard(QFrame):
 
         header = QHBoxLayout()
         self.name_label = QLabel(tr("Current 5-hour window"))
+        self._provider_name = state.display_name
         self.name_label.setObjectName("providerName")
         self.status_label = StatusPill()
         header.addWidget(self.name_label)
@@ -686,18 +691,19 @@ class ProviderCard(QFrame):
         self.sync_status.setProperty("muted", True)
         self.sync_status.setWordWrap(True)
         self.sync_status.hide()
-        schedule.actions.addWidget(self.sync_button, 1, 0)
-        schedule.layout().addWidget(self.sync_status)
+        layout.addWidget(self.sync_button, 0, Qt.AlignmentFlag.AlignLeft)
+        layout.addWidget(self.sync_status)
         self.action_button = QPushButton(tr("Start my first window now"))
         self.action_button.setObjectName("primaryButton")
         self.action_button.setVisible(False)
-        schedule.layout().addWidget(self.action_button, 0, Qt.AlignmentFlag.AlignLeft)
+        layout.addWidget(self.action_button, 0, Qt.AlignmentFlag.AlignLeft)
         self.update_state(state, now=time.time(), automation_enabled=False)
 
     def update_state(
         self, state: ProviderViewState, *, now: float, automation_enabled: bool = False,
         operational: OperationalPresentation | None = None,
     ) -> None:
+        self.name_label.setText(tr("Current 5-hour window") if state.provider_id == "codex" else state.display_name)
         presented = present_provider_state(state, now=now, automation_enabled=automation_enabled)
         if operational is not None:
             presented = replace(presented, status=operational.card_status,
@@ -726,8 +732,8 @@ class ProviderCard(QFrame):
             "idle": "",
             "syncing": tr("Syncing…"),
             "updated": tr("Sync complete"),
-            "inconclusive": tr("Couldn’t confirm Codex usage"),
-            "unavailable": tr("Codex not available"),
+            "inconclusive": tr("Couldn’t confirm {0} usage").format(self._provider_name),
+            "unavailable": tr("{0} not available").format(self._provider_name),
         }
         self.sync_status.setText(tr(messages[state]))
         self.sync_status.setVisible(state != "idle")
@@ -737,21 +743,36 @@ class ProviderCard(QFrame):
 class ScheduleCard(QFrame):
     """Consumer-facing summary of when the next window can start."""
 
-    def __init__(self, parent: QWidget | None = None):
+    def __init__(self, parent: QWidget | None = None, *,
+                 codex_accent: str = TOKENS.accent, agy_accent: str = TOKENS.accent):
         super().__init__(parent)
         self.setObjectName("scheduleCard")
-        self.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
+        self.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Preferred)
         layout = QVBoxLayout(self)
-        layout.setContentsMargins(24, 20, 24, 20)
-        layout.setSpacing(8)
+        layout.setContentsMargins(20, 15, 20, 14)
+        layout.setSpacing(10)
 
-        header, _name = card_header(tr("Automation"), "bolt")
-        self.automation_toggle = ToggleSwitch()
+        header, _name = card_header(tr("Automation and schedule"), "gear", object_name="dualCardTitle")
+        layout.addLayout(header)
+        rule = QFrame()
+        rule.setObjectName("cardRule")
+        rule.setFixedHeight(1)
+        layout.addWidget(rule)
+        self.automation_toggle = ToggleSwitch(accent=codex_accent)
         self.automation_toggle.setAccessibleName(tr("Keep my 5-hour windows ready"))
         self.automation_toggle.setToolTip(tr("Turn UsageLoop automation on or off"))
-        header.addWidget(self.automation_toggle, 0, Qt.AlignmentFlag.AlignVCenter)
-        layout.addLayout(header)
-        layout.addSpacing(4)
+        self.agy_automation_toggle = ToggleSwitch(accent=agy_accent)
+        self.agy_automation_toggle.setAccessibleName(tr("Antigravity automatic starts"))
+        self.agy_automation_toggle.setToolTip(tr("Turn Antigravity Gemini automatic starts on or off"))
+        automation_controls = QHBoxLayout()
+        automation_controls.setSpacing(6)
+        automation_controls.addWidget(QLabel("Codex"))
+        automation_controls.addWidget(self.automation_toggle)
+        automation_controls.addSpacing(8)
+        automation_controls.addWidget(QLabel("Antigravity"))
+        automation_controls.addWidget(self.agy_automation_toggle)
+        automation_controls.addStretch()
+        layout.addLayout(automation_controls)
 
         self.mode_label = QLabel()
         self.mode_label.setObjectName("scheduleMode")
@@ -761,15 +782,16 @@ class ScheduleCard(QFrame):
         self.detail_label.setObjectName("detail")
         self.detail_label.setWordWrap(True)
         layout.addWidget(self.detail_label)
-        layout.addSpacing(6)
-        layout.addStretch(1)
-
+        layout.addStretch(3)
         next_title = QLabel(tr("NEXT ACTION"))
         next_title.setObjectName("eyebrow")
         layout.addWidget(next_title)
-        next_row = QHBoxLayout()
-        next_row.setSpacing(10)
-        self.next_icon = icon_label("calendar", TOKENS.accent, 20)
+        next_panel = QFrame()
+        next_panel.setObjectName("scheduleCallout")
+        next_row = QHBoxLayout(next_panel)
+        next_row.setContentsMargins(10, 8, 10, 8)
+        next_row.setSpacing(8)
+        self.next_icon = icon_label("alert", TOKENS.warning, 20)
         # Three pixels taller than the icon so it centres on the first text line.
         self.next_icon.setFixedSize(20, 23)
         self.next_icon.setAlignment(Qt.AlignmentFlag.AlignBottom | Qt.AlignmentFlag.AlignHCenter)
@@ -779,8 +801,8 @@ class ScheduleCard(QFrame):
         self.next_label.setWordWrap(True)
         self.next_label.setAlignment(Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignTop)
         next_row.addWidget(self.next_label, 1)
-        layout.addLayout(next_row)
-        layout.addSpacing(6)
+        layout.addWidget(next_panel)
+        layout.addStretch(1)
         self.pause_button = QPushButton(tr("Pause until tomorrow"))
         self.pause_button.setObjectName("secondaryButton")
         set_button_icon(self.pause_button, "pause")
@@ -791,6 +813,13 @@ class ScheduleCard(QFrame):
         self.history_button.setObjectName("secondaryButton")
         set_button_icon(self.history_button, "history")
         self.history_button.setToolTip(tr("See which window starts were confirmed, not sent, or left uncertain."))
+        self.sync_button = QPushButton(tr("Sync schedule"))
+        self.sync_button.setObjectName("secondaryButton")
+        set_button_icon(self.sync_button, "refresh")
+        self.sync_status = QLabel()
+        self.sync_status.setWordWrap(True)
+        self.sync_status.setProperty("muted", True)
+        self.sync_status.hide()
         self.actions = QGridLayout()
         self.actions.setHorizontalSpacing(8)
         self.actions.setVerticalSpacing(10)
@@ -798,8 +827,10 @@ class ScheduleCard(QFrame):
         self.actions.setColumnStretch(1, 1)
         self.actions.addWidget(self.manage_button, 0, 0)
         self.actions.addWidget(self.history_button, 0, 1)
+        self.actions.addWidget(self.sync_button, 1, 0)
         self.actions.addWidget(self.pause_button, 1, 1)
         layout.addLayout(self.actions)
+        layout.addWidget(self.sync_status)
         self.last_action_label = QLabel()
         self.last_action_label.setObjectName("lastAction")
         self.last_action_label.setWordWrap(True)
@@ -814,7 +845,7 @@ class ScheduleCard(QFrame):
         for label, available in ((self.mode_label, width), (self.detail_label, width),
                                  (self.last_action_label, width),
                                  # The next action sits beside its 20 px icon and 10 px gap.
-                                 (self.next_label, max(1, width - 30))):
+                                 (self.next_label, max(1, width - 48))):
             label.setMinimumHeight(0)
             label.setMinimumHeight(max(0, label.heightForWidth(available)))
         self._fit_actions(width)
@@ -828,15 +859,7 @@ class ScheduleCard(QFrame):
         font, wider system fonts), the buttons stack in one column. Both steps
         undo themselves as soon as there is room.
         """
-        sync = getattr(self, "_sync_action", None)
-        if sync is None:
-            # ProviderCard adds its Sync button to this grid after construction.
-            own = (self.manage_button, self.history_button, self.pause_button)
-            found = [self.actions.itemAt(index).widget() for index in range(self.actions.count())]
-            sync = self._sync_action = next(
-                (widget for widget in found if isinstance(widget, QPushButton) and widget not in own), None)
-        buttons = [self.manage_button, self.history_button, sync, self.pause_button]
-        buttons = [button for button in buttons if isinstance(button, QPushButton)]
+        buttons = [self.manage_button, self.history_button, self.sync_button, self.pause_button]
 
         def text_width(button: QPushButton) -> int:
             if button.isHidden():
@@ -876,7 +899,11 @@ class ScheduleCard(QFrame):
         now: float,
         next_action: str | None = None,
     ) -> None:
-        enabled = settings.automation_enabled
+        enabled = (
+            settings.agy_automation_enabled
+            if state.provider_id == "agy"
+            else settings.automation_enabled
+        )
         if settings.schedule_mode == DAILY:
             time_text = format_datetime(
                 datetime(2000, 1, 1, settings.daily_start_hour, settings.daily_start_minute),
@@ -994,7 +1021,7 @@ def daily_schedule_example(
     selected = format_datetime(datetime(2000, 1, 1, hour, minute), "%I:%M %p")
     if reset_at is None:
         return (
-            (tr('After the current window ends, UsageLoop will start the next one at {0}.').format(selected))
+            (product_tr('After the current window ends, UsageLoop will start the next one at {0}.').format(selected))
         )
     try:
         summary = schedule_summary(
@@ -1007,25 +1034,25 @@ def daily_schedule_example(
         )
     except (OSError, OverflowError, ValueError):
         return (
-            (tr('After the current window ends, UsageLoop will start the next one at {0}.').format(selected))
+            (product_tr('After the current window ends, UsageLoop will start the next one at {0}.').format(selected))
         )
     reset = _inline_schedule_time(float(reset_at), now=current, timezone=timezone)
     if reset is None:
         return (
-            (tr('After the current window ends, UsageLoop will start the next one at {0}.').format(selected))
+            (product_tr('After the current window ends, UsageLoop will start the next one at {0}.').format(selected))
         )
     tense = tr("previous window ended") if reset_at <= current else tr("current window ends")
     if summary.due:
-        next_action = tr("UsageLoop is due to start the next one now.")
+        next_action = product_tr("UsageLoop is due to start the next one now.")
     else:
         scheduled = _inline_schedule_time(
             summary.next_action_at, now=current, timezone=timezone
         )
         if scheduled is None:
             return (
-                (tr('After the current window ends, UsageLoop will start the next one at {0}.').format(selected))
+                (product_tr('After the current window ends, UsageLoop will start the next one at {0}.').format(selected))
             )
-        next_action = tr('UsageLoop will start the next one {0}.').format(scheduled)
+        next_action = product_tr('UsageLoop will start the next one {0}.').format(scheduled)
     return (
         tr('Your {0} {1}. {2}').format(tense, reset, next_action)
     )

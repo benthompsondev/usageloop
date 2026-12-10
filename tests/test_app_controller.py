@@ -583,5 +583,54 @@ class ApplicationControllerTests(unittest.TestCase):
             self.assertEqual("ROLLOVER", controller.decisions(now=1_060)["codex"].action)
 
 
+
+class LegacyAgyCacheMigrationTests(unittest.TestCase):
+    def test_legacy_single_sample_active_cache_is_replaced_by_unanchored_detection(self):
+        with tempfile.TemporaryDirectory() as directory:
+            store = AppStateStore(Path(directory) / "app-state.json")
+            previous = ProviderViewState(
+                "agy",
+                "Antigravity Gemini",
+                True,
+                True,
+                "Ready",
+                "Gemini Models has an active five-hour window.",
+                runtime_identity="agy:1.5.27:test",
+                reset_at=19_000,
+                last_verified_at=1_000,
+                usage_checked_at=1_000,
+                quota_state="ACTIVE",
+            )
+            detected = ProviderViewState(
+                "agy",
+                "Antigravity Gemini",
+                True,
+                True,
+                "Waiting",
+                "Gemini Models is waiting for its first five-hour window.",
+                runtime_identity="agy:1.5.27:test",
+                reset_at=19_000,
+                usage_checked_at=1_000,
+                quota_state="UNANCHORED",
+            )
+            store.save(
+                AppSettings(
+                    automation_enabled=False,
+                    agy_automation_enabled=True,
+                    compatible_runtime_identities={"agy": "agy:1.5.27:test"},
+                    checked_runtime_identities={"agy": "agy:1.5.27:test"},
+                ),
+                {"agy": previous},
+            )
+            controller = ApplicationController([FakeProvider(detected)], store)
+
+            controller.start()
+
+            state = controller.states["agy"]
+            self.assertEqual("UNANCHORED", state.quota_state)
+            self.assertIsNone(state.last_verified_at)
+            self.assertEqual(1_000, state.usage_checked_at)
+
+
 if __name__ == "__main__":
     unittest.main()

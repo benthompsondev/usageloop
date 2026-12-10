@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from dataclasses import replace
 import os
 from pathlib import Path
 import subprocess
@@ -22,13 +23,16 @@ class IssueFormTests(unittest.TestCase):
             return yaml.safe_load(stream)
 
     def test_feedback_urls_are_centralized_and_open_the_expected_forms(self) -> None:
+        self.assertEqual("", PRODUCT.bug_report_url)
+        self.assertEqual("", PRODUCT.feature_request_url)
+        published = replace(PRODUCT, github_owner="fixture-owner")
         self.assertEqual(
-            "https://github.com/benthompsondev/usageloop/issues/new?template=bug_report.yml",
-            PRODUCT.bug_report_url,
+            "https://github.com/fixture-owner/usageloop-dual/issues/new?template=bug_report.yml",
+            published.bug_report_url,
         )
         self.assertEqual(
-            "https://github.com/benthompsondev/usageloop/issues/new?template=feature_request.yml",
-            PRODUCT.feature_request_url,
+            "https://github.com/fixture-owner/usageloop-dual/issues/new?template=feature_request.yml",
+            published.feature_request_url,
         )
 
     def test_issue_forms_are_quick_with_only_one_required_answer_each(self) -> None:

@@ -10,14 +10,30 @@ from PySide6.QtCore import QThreadPool, QTimer, Qt
 from PySide6.QtWidgets import QApplication, QSystemTrayIcon, QWidget
 
 from .app_controller import ApplicationController
-from .app_state import AppStateStore, ProviderViewState
+from .app_state import AppStateStore, ProviderViewState, app_data_root
 from .desktop import DesktopShell, MainWindow, OperationWorker
 from .history import SafeHistory
+from .host import is_windows
 from .i18n import configure_language
 from .product import PRODUCT
 from .providers import CodexProvider
+from .agy_runtime import AgyProvider
 from .single_instance import ActivationChannel, InstanceCoordinator, SingleInstanceGuard
 from .startup import create_startup_manager, reconcile_startup_preference
+
+
+ORIGINAL_USAGELOOP_CODEX_MUTEX = r"Local\UsageLoop-907EA79E-18FD-4A38-BBD0-35FF22D0BD82"
+
+
+def _startup_manager():
+    executable = Path(sys.executable).absolute()
+    if getattr(sys, "frozen", False):
+        return create_startup_manager(str(executable))
+    if is_windows():
+        windowless = executable.with_name("pythonw.exe")
+        if windowless.is_file():
+            executable = windowless
+    return create_startup_manager(str(executable), arguments=("-m", "sentinel.app"))
 
 
 def create_parser() -> argparse.ArgumentParser:
@@ -89,12 +105,20 @@ def main(argv: list[str] | None = None) -> int:
     application.setOrganizationName(PRODUCT.publisher)
     application.setStyle("Fusion")
 
-    history = SafeHistory()
-    providers = [CodexProvider(history=history)]
+    data_root = app_data_root()
+    original_codex_guard = SingleInstanceGuard(ORIGINAL_USAGELOOP_CODEX_MUTEX)
+    codex_history = SafeHistory(data_root / "codex.jsonl")
+    agy_history = SafeHistory(data_root / "agy-gemini.jsonl")
+    diagnostics_history = SafeHistory(data_root / "diagnostics.jsonl")
+    providers = [
+        CodexProvider(history=codex_history, automation_gate=original_codex_guard.acquire),
+        AgyProvider(history=agy_history),
+    ]
     controller = ApplicationController(
-        providers, AppStateStore(), error_history=history
+        providers, AppStateStore(), error_history=diagnostics_history
     )
     application._sentinel_instance_guard = instance_guard  # type: ignore[attr-defined]
+    application._sentinel_original_codex_guard = original_codex_guard  # type: ignore[attr-defined]
     application._sentinel_activation_channel = activation_channel  # type: ignore[attr-defined]
     foreground_requested = not args.background
     shell: DesktopShell | None = None
@@ -109,7 +133,7 @@ def main(argv: list[str] | None = None) -> int:
     def finish_startup(detections: dict[str, ProviderViewState]) -> None:
         nonlocal shell
         controller.start(detections)
-        startup = create_startup_manager(str(Path(sys.executable).resolve()))
+        startup = _startup_manager()
         try:
             normalized_startup = reconcile_startup_preference(
                 controller.settings.start_with_windows, startup

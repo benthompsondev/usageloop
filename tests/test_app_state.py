@@ -11,6 +11,7 @@ from sentinel.app_state import (
     ProviderViewState,
     automation_decision,
     format_countdown,
+    preserve_verified_boundary,
 )
 
 
@@ -476,6 +477,114 @@ class AppStateTests(unittest.TestCase):
 
         self.assertEqual("ROLLOVER", decision.action)
         self.assertIn("scheduled", decision.reason.lower())
+
+
+
+class AgySingleSampleCacheMigrationTests(unittest.TestCase):
+    def test_old_single_sample_active_cache_does_not_mask_unanchored_evidence(self):
+        previous = ProviderViewState(
+            "agy",
+            "Antigravity Gemini",
+            True,
+            True,
+            "Ready",
+            "Gemini Models has an active five-hour window.",
+            runtime_identity="agy:1.5.27:test",
+            reset_at=19_000,
+            last_verified_at=1_000,
+            usage_checked_at=1_000,
+            quota_state="ACTIVE",
+        )
+        observed = ProviderViewState(
+            "agy",
+            "Antigravity Gemini",
+            True,
+            True,
+            "Waiting",
+            "Gemini Models is waiting for its first five-hour window.",
+            runtime_identity="agy:1.5.27:test",
+            reset_at=19_000,
+            usage_checked_at=1_030,
+            quota_state="UNANCHORED",
+        )
+
+        result = preserve_verified_boundary(previous, observed)
+
+        self.assertEqual("UNANCHORED", result.quota_state)
+        self.assertIsNone(result.last_verified_at)
+
+
+class AgyScheduledFirstStartDecisionTests(unittest.TestCase):
+    TARGET = datetime(2026, 12, 10, 4, 0, tzinfo=TORONTO).timestamp()
+
+    def state(self, *, checked_at: float, reset_at: float | None) -> ProviderViewState:
+        return ProviderViewState(
+            "agy",
+            "Antigravity Gemini",
+            True,
+            True,
+            "Waiting",
+            "Gemini Models is waiting for its first five-hour window.",
+            runtime_identity="agy:1.5.27:test",
+            reset_at=int(reset_at) if reset_at is not None else None,
+            usage_checked_at=checked_at,
+            quota_state="UNANCHORED" if reset_at is not None else "NOT_STARTED",
+        )
+
+    def decide(self, state: ProviderViewState, *, now: float):
+        return automation_decision(
+            True,
+            state,
+            now=now,
+            compatible_runtime_identity="agy:1.5.27:test",
+            checked_runtime_identity="agy:1.5.27:test",
+            schedule_mode="weekly",
+            weekly_times=WEEKLY_TIMES,
+            timezone=TORONTO,
+        )
+
+    def test_sliding_five_hour_placeholder_is_not_an_active_window(self):
+        checked_at = self.TARGET - 4 * 60
+        state = self.state(checked_at=checked_at, reset_at=checked_at + 5 * 60 * 60)
+
+        decision = self.decide(state, now=self.TARGET)
+
+        self.assertEqual("BOOTSTRAP", decision.action)
+        self.assertIn("scheduled Antigravity first start", decision.reason)
+
+    def test_missing_five_hour_bucket_can_use_the_same_scheduled_start(self):
+        state = self.state(checked_at=self.TARGET - 4 * 60, reset_at=None)
+
+        decision = self.decide(state, now=self.TARGET)
+
+        self.assertEqual("BOOTSTRAP", decision.action)
+
+    def test_stale_evidence_refreshes_only_near_the_scheduled_start(self):
+        checked_at = self.TARGET - 3 * 60 * 60
+        state = self.state(checked_at=checked_at, reset_at=checked_at + 5 * 60 * 60)
+
+        far = self.decide(state, now=self.TARGET - 20 * 60)
+        near = self.decide(state, now=self.TARGET - 10 * 60)
+
+        self.assertEqual("WAIT", far.action)
+        self.assertEqual("PROBE", near.action)
+
+    def test_stale_evidence_forces_read_only_probe_not_a_late_request(self):
+        checked_at = self.TARGET - 4 * 60
+        state = self.state(checked_at=checked_at, reset_at=checked_at + 5 * 60 * 60)
+
+        decision = self.decide(state, now=self.TARGET + 20 * 60)
+
+        self.assertEqual("PROBE", decision.action)
+
+    def test_fresh_observation_after_the_target_waits_without_catch_up(self):
+        checked_at = self.TARGET + 10 * 60
+        state = self.state(checked_at=checked_at, reset_at=checked_at + 5 * 60 * 60)
+
+        decision = self.decide(state, now=checked_at + 90)
+
+        self.assertEqual("WAIT", decision.action)
+        self.assertNotEqual("BOOTSTRAP", decision.action)
 
 
 if __name__ == "__main__":

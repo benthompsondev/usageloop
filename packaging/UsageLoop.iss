@@ -1,32 +1,32 @@
 #ifndef AppName
-  #define AppName "UsageLoop"
+  #define AppName "UsageLoop Dual"
 #endif
 #ifndef AppVersion
-  #define AppVersion "1.5.3"
+  #define AppVersion "0.1.0"
 #endif
 #ifndef AppExeName
-  #define AppExeName "UsageLoop.exe"
+  #define AppExeName "UsageLoopDual.exe"
 #endif
 #ifndef AppPublisher
-  #define AppPublisher "UsageLoop"
+  #define AppPublisher "UsageLoop Dual"
 #endif
 #ifndef AppId
-  #define AppId "{{907EA79E-18FD-4A38-BBD0-35FF22D0BD82}"
+  #define AppId "{{BFAAEF9F-23BA-4BBD-BC68-F164A03EC9DA}"
 #endif
 #ifndef AppIdGuid
-  #define AppIdGuid "{907EA79E-18FD-4A38-BBD0-35FF22D0BD82}"
+  #define AppIdGuid "{BFAAEF9F-23BA-4BBD-BC68-F164A03EC9DA}"
 #endif
 #ifndef InstallerBaseName
-  #define InstallerBaseName "UsageLoop-Setup"
+  #define InstallerBaseName "UsageLoopDual-Setup"
 #endif
 #ifndef AppIconFile
   #define AppIconFile "usageloop.ico"
 #endif
 #ifndef DistFolder
-  #define DistFolder "UsageLoop"
+  #define DistFolder "UsageLoopDual"
 #endif
 #ifndef LegacyInstallFolder
-  #define LegacyInstallFolder "Window Sentinel"
+  #define LegacyInstallFolder "UsageLoopDualOld"
 #endif
 #define RuntimeSourceDir AddBackslash(SourcePath) + "..\dist\" + DistFolder + "\_internal\"
 [Setup]
@@ -86,9 +86,7 @@ begin
   UninstallExe := ExpandConstant('{uninstallexe}');
   InstallDir := AddBackslash(ExpandConstant('{app}'));
 
-  { Every historical public build used this one AppId and registry view. }
-  { Rewriting that exact record repairs beta entries that still reference }
-  { the deleted Window Sentinel folder without scanning other products. }
+  { Repair the uninstall record assigned to UsageLoop Dual. }
   if not FileExists(UninstallExe) then
     RaiseException('UsageLoop could not create its canonical uninstaller.');
 

@@ -85,6 +85,21 @@ def _build(name: str) -> tuple[QPainterPath, QPainterPath | None]:
         _polyline(path, (3.5, 10.6), (12, 3.6), (20.5, 10.6))
         _polyline(path, (6, 8.8), (6, 20.4), (18, 20.4), (18, 8.8))
         _polyline(path, (10, 20.4), (10, 14.4), (14, 14.4), (14, 20.4))
+    elif name == "terminal":
+        path.addRoundedRect(QRectF(2.8, 4, 18.4, 16), 3.2, 3.2)
+        _polyline(path, (7.2, 8.8), (10.5, 12), (7.2, 15.2))
+        _polyline(path, (13.3, 15.2), (17.1, 15.2))
+    elif name == "antigravity":
+        path.moveTo(3.5, 20)
+        path.cubicTo(7.2, 13.4, 8.9, 4.2, 12, 4.2)
+        path.cubicTo(15.1, 4.2, 16.8, 13.4, 20.5, 20)
+        path.cubicTo(17.1, 17.5, 14.6, 12.3, 12, 12.3)
+        path.cubicTo(9.4, 12.3, 6.9, 17.5, 3.5, 20)
+    elif name == "alert":
+        _polyline(path, (12, 3), (21.5, 20.2), (2.5, 20.2), close=True)
+        _polyline(path, (12, 9), (12, 13.7))
+        fill = QPainterPath()
+        _circle(fill, 12, 16.7, 0.95)
     elif name == "gear":
         _gear(path)
     elif name == "info":
