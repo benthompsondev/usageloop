@@ -73,6 +73,10 @@ def operational_presentation(
                     "warning", tr("NEEDS ATTENTION"), tr("Codex not found"),
                     tr("No local Codex runtime is available."), tr("Start blocked until Codex is available."),
                     tray=tr("Needs attention"))
+    if provider_automation_enabled and state.automation_block_reason is not None:
+        return make("needs_attention", "Codex starts are paused", state.automation_block_reason,
+                    "warning", "NEEDS ATTENTION", "Start blocked", state.automation_block_reason,
+                    state.automation_block_reason)
     if checking or state.status == "Checking":
         return make("checking", tr("Checking the Codex connection"),
                     tr("Reading usage and supported models. No model request is sent."),

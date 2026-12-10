@@ -1,6 +1,7 @@
 import json
 import tempfile
 import unittest
+from datetime import date, datetime, timezone
 from pathlib import Path
 
 from sentinel.agy import (
@@ -16,6 +17,7 @@ from sentinel.agy import (
     require_fixed_model,
 )
 from sentinel.agy_runtime import AgyOperationRunner, _state_from_snapshot
+from sentinel.agy_activity import read_agy_activity
 from sentinel.classifier import Classification
 
 
@@ -59,6 +61,45 @@ def usage_payload(reset_time="2030-01-01T00:00:00Z", remaining=0.01):
             }
         },
     }
+
+
+class AgyActivityTests(unittest.TestCase):
+    def test_aggregates_recent_completed_records_without_counting_mirrors_or_cache(self):
+        now = datetime(2026, 12, 10, 12, tzinfo=timezone.utc).timestamp()
+        record = {
+            "type": "PLANNER_RESPONSE", "status": "DONE", "step_index": 1,
+            "created_at": "2026-12-10T00:30:00+08:00",
+            "input_tokens": 11, "output_tokens": 4, "cache_read_tokens": 900,
+        }
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+
+            def write(surface, session, filename, *rows):
+                path = root / surface / "brain" / session / ".system_generated" / "logs" / filename
+                path.parent.mkdir(parents=True, exist_ok=True)
+                lines = [json.dumps(row) for row in rows] + ['{"truncated":']
+                path.write_text("\n".join(lines), encoding="utf-8")
+
+            write("antigravity", "shared", "transcript.jsonl", record, record,
+                  dict(record, type="CHECKPOINT", step_index=2, input_tokens=8),
+                  dict(record, step_index=3, input_tokens=True),
+                  dict(record, step_index=4, status="RUNNING"),
+                  dict(record, step_index=5, created_at="2026-11-25T23:59:59Z"))
+            write("antigravity", "shared", "transcript_full.jsonl", record)
+            write("antigravity-cli", "shared", "transcript.jsonl", record)
+            write("antigravity-cli", "another", "transcript_full.jsonl",
+                  dict(record, created_at="2026-12-10T02:00:00Z", input_tokens=18))
+            activity = read_agy_activity(now=now, gemini_root=root)
+
+        self.assertIsNone(activity.lifetime_tokens)
+        self.assertEqual(14, len(activity.days))
+        self.assertEqual(((date(2026, 12, 9), 27), (date(2026, 12, 10), 22)), activity.days[-2:])
+        self.assertTrue(all(amount is None for _, amount in activity.days[:-2]))
+
+    def test_empty_local_history_does_not_report_zero_activity(self):
+        with tempfile.TemporaryDirectory() as directory:
+            activity = read_agy_activity(now=20_000, gemini_root=Path(directory))
+        self.assertIsNone(activity.days)
 
 
 class AgyUsageParsingTests(unittest.TestCase):

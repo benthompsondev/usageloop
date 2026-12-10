@@ -4,6 +4,8 @@
 
 Dual 在同一界面显示 Codex 和 Antigravity Gemini 的用量、5 小时窗口和共享计划。两路自动启动可以独立开关，合并进度条显示最早的已验证重置时间。
 
+在 **运行记录 → Antigravity → 查看 Antigravity 使用活动** 中，可以查看最近 7 天或 14 天的用量。界面读取本机 Antigravity 客户端、IDE 和 CLI 留存的会话日志，按 UTC 日期统计新增输入和输出 Token。
+
 ![UsageLoop Dual 简体中文概览，使用样例数据](docs/screenshots/dual/overview-zh-CN.png)
 
 在 Windows 源码目录运行以下命令。需要 Python 3.11 或更高版本。

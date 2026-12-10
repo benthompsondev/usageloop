@@ -25,6 +25,7 @@ from .agy import (
     read_usage,
     require_fixed_model,
 )
+from .agy_activity import read_agy_activity
 from .app_state import ProviderViewState
 from .classifier import Classification, classify
 from .diagnostics import ConnectionStatus
@@ -301,8 +302,8 @@ class AgyProvider:
         except (AgyError, OSError):
             return ConnectionStatus.SERVER_UNAVAILABLE
 
-    def read_token_activity(self, runtime_identity: str) -> TokenActivity:
-        raise AgyError("agy_activity_unavailable", "Antigravity activity is not part of this product scope.")
+    def read_token_activity(self, _runtime_identity: str | None) -> TokenActivity:
+        return read_agy_activity(now=self._clock())
 
     def sync_usage(self, *, current_state: ProviderViewState | None = None):
         runtime = self._detect_runtime()

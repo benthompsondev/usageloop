@@ -19,7 +19,9 @@ from .app_state import (
 )
 from .locales import CATALOGUES
 from .monitoring import MonitoringSettings
-from .providers import CompatibilityResult
+from .providers import (
+    CODEX_SCHEDULER_LOCK_BLOCKED, ORIGINAL_USAGELOOP_RUNNING, CompatibilityResult,
+)
 from .schedule import SCHEDULE_MODES, WEEKLY, normalize_weekly_times
 from .schedule import recovery_opportunity_at, schedule_summary
 
@@ -103,6 +105,11 @@ class ApplicationController:
             self.detect_local_states() if detected_states is None else detected_states
         ).items():
             previous = cached.get(provider_id)
+            automation_block_reason = state.automation_block_reason
+            cached_lock_warning = (
+                provider_id == "codex" and previous is not None
+                and previous.detail == ORIGINAL_USAGELOOP_RUNNING
+            )
             if (
                 previous is not None
                 and state.installed
@@ -150,6 +157,8 @@ class ApplicationController:
                     state = replace(
                         previous,
                         installed=True,
+                        status=state.status if cached_lock_warning else previous.status,
+                        detail=state.detail if cached_lock_warning else previous.detail,
                         runtime_version=state.runtime_version,
                         runtime_discovery=state.runtime_discovery,
                         runtime_discovery_warning=state.runtime_discovery_warning,
@@ -190,11 +199,11 @@ class ApplicationController:
                     status=(state.status if state.compatibility_incident_id else "Needs attention"),
                     detail=(
                         previous.detail
-                        if previous is not None
+                        if previous is not None and not cached_lock_warning
                         else "Provider compatibility could not be confirmed, so automation is paused."
                     ),
                 )
-            detected[provider_id] = state
+            detected[provider_id] = replace(state, automation_block_reason=automation_block_reason)
         self.states = detected
         self.settings = replace(self.settings, checked_runtime_identities=checked,
                                 compatible_runtime_identities=compatible)
@@ -364,15 +373,16 @@ class ApplicationController:
                 changed = True
                 continue
             detected = preserve_verified_boundary(current, detected)
-            with_runtime_details = replace(
+            refreshed = replace(
                 current,
                 runtime_version=detected.runtime_version,
                 runtime_discovery=detected.runtime_discovery,
                 runtime_discovery_warning=detected.runtime_discovery_warning,
+                automation_block_reason=detected.automation_block_reason,
                 last_action=current.last_action or detected.last_action,
             )
-            if with_runtime_details != current:
-                self.states[provider_id] = with_runtime_details
+            if refreshed != current:
+                self.states[provider_id] = refreshed
                 changed = True
             if current.compatibility_incident_id and current.runtime_identity == detected.runtime_identity:
                 continue
@@ -613,6 +623,7 @@ class ApplicationController:
         current = self.states.get(state.provider_id)
         if current is None or current.runtime_identity != state.runtime_identity:
             return False
+        state = replace(state, automation_block_reason=current.automation_block_reason)
         state = preserve_verified_boundary(current, state)
         if current.compatibility_incident_id is not None:
             state = replace(
@@ -637,6 +648,10 @@ class ApplicationController:
     ) -> ProviderViewState:
         """Persist a chain result with a bounded read-only recovery cadence."""
         from .provider_runtime import chain_outcome_policy
+
+        if outcome == CODEX_SCHEDULER_LOCK_BLOCKED:
+            self.update_provider_state(state)
+            return self.states[state.provider_id]
 
         policy = chain_outcome_policy(outcome)
         if not policy.read_only_recovery:

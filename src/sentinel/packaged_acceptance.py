@@ -16,6 +16,7 @@ from PySide6.QtGui import QFontDatabase, QTextLayout
 from PySide6.QtWidgets import QApplication, QMessageBox, QSystemTrayIcon
 
 from . import i18n
+from .agy_activity import read_agy_activity
 from .app_controller import ApplicationController
 from .app_state import AppSettings, AppStateStore, ProviderViewState
 from .desktop import MainWindow
@@ -88,6 +89,27 @@ class SyntheticProvider:
         raise RuntimeError(f"Acceptance must not perform provider operation: {name}")
 
 
+class SyntheticAgyActivity:
+    provider_id = "agy"
+
+    def __init__(self, root: Path):
+        self.gemini_root = root / "gemini"
+        logs = self.gemini_root / "antigravity" / "brain" / "mock" / ".system_generated" / "logs"
+        logs.mkdir(parents=True, exist_ok=True)
+        record = {
+            "type": "PLANNER_RESPONSE", "status": "DONE", "step_index": 3,
+            "created_at": datetime.now(timezone.utc).isoformat(),
+            "input_tokens": 20, "output_tokens": 15, "cache_read_tokens": 200,
+        }
+        (logs / "transcript.jsonl").write_text(json.dumps(record) + "\n", encoding="utf-8")
+
+    def detect(self):
+        return ProviderViewState.waiting("agy", "Antigravity", installed=False)
+
+    def read_token_activity(self, _identity):
+        return read_agy_activity(now=time.time(), gemini_root=self.gemini_root)
+
+
 class NoStartup:
     def is_enabled(self):
         return False
@@ -151,10 +173,11 @@ def run_ui_acceptance(app: QApplication, output: Path) -> int:
                     store.save(AppSettings(first_run_complete=True, schedule_mode="daily",
                                            daily_start_hour=6, daily_start_minute=45), {})
                     provider = SyntheticProvider(root)
-                    controller = ApplicationController([provider], store)
+                    agy = SyntheticAgyActivity(root)
+                    controller = ApplicationController([provider, agy], store)
                     controller.start()
                     updater = SyntheticUpdater()
-                    window = MainWindow(controller, {"codex": provider}, NoStartup(),
+                    window = MainWindow(controller, controller.providers, NoStartup(),
                         updater=updater, confirm_enable=lambda: False,
                         confirm_bootstrap=lambda: False, confirm_install=lambda _v: False)
                     window.clock_timer.stop()
@@ -185,6 +208,16 @@ def run_ui_acceptance(app: QApplication, output: Path) -> int:
                                 require(window.schedule_mode.isVisible(), "Schedule editor not visible")
                             if page == window.HISTORY_PAGE:
                                 require(window.history_tabs.count() == 2, "Provider histories missing")
+                                window.history_tabs.setCurrentWidget(window.history_lists["agy"])
+                                require(not window.activity_dashboard_button.isVisible(),
+                                        "Codex activity is visible on the Antigravity tab")
+                                require(window.agy_activity_button.isVisible(),
+                                        "Antigravity activity is missing from its history tab")
+                                window.history_tabs.setCurrentWidget(window.history_lists["codex"])
+                                require(window.activity_dashboard_button.isVisible(),
+                                        "Codex activity is missing from the Codex tab")
+                                require(not window.agy_activity_button.isVisible(),
+                                        "Antigravity activity is visible on the Codex tab")
                             if page == window.ABOUT_PAGE:
                                 require(window.update_panel.isVisible(), "Updates missing from About")
                                 require(window.update_panel.action_button.isVisible(), "Update action missing")
@@ -293,6 +326,25 @@ def run_ui_acceptance(app: QApplication, output: Path) -> int:
                     require(snapshot.activity_grid.count() == 42 and snapshot.read_status.isHidden(),
                             "Activity retry did not restore results")
                     snapshot.close()
+                    window.nav_buttons[window.NAV_PAGES.index(window.HISTORY_PAGE)].click()
+                    window.history_tabs.setCurrentWidget(window.history_lists["agy"])
+                    window.agy_activity_button.click()
+                    require(window.thread_pool.waitForDone(5_000), "Antigravity activity read did not finish")
+                    app.processEvents()
+                    agy_dialog = window.agy_activity_dialog
+                    require(agy_dialog is not None and agy_dialog.isVisible()
+                            and agy_dialog.windowTitle() == i18n.tr("Antigravity activity"),
+                            "The Antigravity activity dialog did not open")
+                    require(agy_dialog.activity_values[0].text() == i18n.ui_locale().toString(35),
+                            "Antigravity activity did not render the local total")
+                    require(agy_dialog.tab_bar.isHidden() and snapshot.activity is None,
+                            "Antigravity activity exposed Codex data")
+                    require(agy_dialog.grab().save(str(target / "antigravity-activity.png")),
+                            "Antigravity activity capture failed")
+                    agy_dialog.activity_range.setCurrentIndex(agy_dialog.activity_range.findData(14))
+                    require(agy_dialog.activity_grid.count() == 42,
+                            "Antigravity fourteen-day activity did not render")
+                    agy_dialog.close()
                     window.show_mini_usage()
                     mini = window.mini_usage_window
                     require(mini is not None and mini.countdown.text() and mini.bar.value() == 82,

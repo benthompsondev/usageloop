@@ -22,6 +22,10 @@ ExecutableFinder = Callable[[], Path | None]
 IdentityReader = Callable[[Path], str]
 VersionReader = Callable[[Path], str | None]
 
+ORIGINAL_USAGELOOP_RUNNING = "Original UsageLoop is running. Dual Codex automatic starts are paused."
+CODEX_SCHEDULER_LOCK_UNAVAILABLE = "The Codex scheduler lock could not be checked."
+CODEX_SCHEDULER_LOCK_BLOCKED = "CODEX_SCHEDULER_LOCK_BLOCKED"
+
 LIGHTWEIGHT_MODEL_UNAVAILABLE_DETAIL = (
     "No supported lightweight trigger model and reasoning level are available. "
     "Automatic starts are paused. No Codex request was sent because UsageLoop "
@@ -104,14 +108,15 @@ class CodexProvider:
 
     def detect(self) -> ProviderViewState:
         state = self._detect_ungated()
-        if self._automation_gate is not None and not self._automation_gate():
-            return replace(
-                state,
-                status="Needs attention",
-                automation_supported=False,
-                detail="Original UsageLoop is running. Dual Codex automatic starts are paused.",
-            )
-        return state
+        return replace(state, automation_block_reason=self._automation_block_reason())
+
+    def _automation_block_reason(self) -> str | None:
+        try:
+            if self._automation_gate is not None and not self._automation_gate():
+                return ORIGINAL_USAGELOOP_RUNNING
+        except OSError:
+            return CODEX_SCHEDULER_LOCK_UNAVAILABLE
+        return None
 
     def _detect_ungated(self) -> ProviderViewState:
         runtime = None
@@ -203,6 +208,13 @@ class CodexProvider:
         state = self.detect()
         if current_state is not None and state.runtime_identity != current_state.runtime_identity:
             raise CodexRuntimeChangedError()
+        if state.automation_block_reason is not None:
+            from .provider_runtime import ProviderOperationResult
+            return ProviderOperationResult(
+                CODEX_SCHEDULER_LOCK_BLOCKED,
+                replace(current_state or state, automation_block_reason=state.automation_block_reason),
+                False,
+            )
         identity = state.runtime_identity or "unavailable"
         result = self._operation_runner().run(mode, runtime_identity=identity)
         result_state = result.state

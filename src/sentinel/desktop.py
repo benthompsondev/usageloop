@@ -190,6 +190,7 @@ class MainWindow(QMainWindow):
         self.force_close = False
         self.current_tray_tooltip = PRODUCT.display_name
         self.usage_snapshot: UsageSnapshotDialog | None = None
+        self.agy_activity_dialog: UsageSnapshotDialog | None = None
         self.connection_result: tuple[str | None, ConnectionStatus] | None = None
         self.monitor_snapshot: MonitoringSnapshot | None = None
         self.mini_usage_window: MiniUsageWindow | None = None
@@ -747,9 +748,23 @@ class MainWindow(QMainWindow):
         refresh.clicked.connect(self._refresh_history_page)
         actions.addWidget(refresh)
         actions.addWidget(self.activity_dashboard_button)
+        self.agy_activity_button = QPushButton(tr("View Antigravity activity"))
+        self.agy_activity_button.setObjectName("secondaryButton")
+        set_button_icon(self.agy_activity_button, "trend_up")
+        self.agy_activity_button.clicked.connect(self.show_agy_activity)
+        actions.addWidget(self.agy_activity_button)
+        self.history_tabs.currentChanged.connect(self._show_history_activity_button)
+        self._show_history_activity_button(self.history_tabs.currentIndex())
         actions.addStretch()
         root.addLayout(actions)
         return page
+
+    def _show_history_activity_button(self, index: int) -> None:
+        selected = self.history_tabs.widget(index)
+        self.activity_dashboard_button.setVisible(selected is self.history_lists["codex"])
+        self.agy_activity_button.setVisible(
+            "agy" in self.providers and selected is self.history_lists["agy"]
+        )
 
     def _refresh_history_page(self) -> None:
         for records in self.history_lists.values():
@@ -1610,6 +1625,22 @@ class MainWindow(QMainWindow):
         if refresh and (self.monitor_snapshot is None or not self.monitor_snapshot.is_fresh(time.time(), interval)):
             self._start_monitor_read("snapshot")
 
+    def show_agy_activity(self) -> None:
+        if self.agy_activity_dialog is None:
+            self.agy_activity_dialog = UsageSnapshotDialog(self, agy_activity_only=True)
+            self.agy_activity_dialog.activity_requested.connect(
+                lambda: self._start_monitor_read("activity", provider_id="agy", parallel=True)
+            )
+        was_visible = self.agy_activity_dialog.isVisible()
+        self.agy_activity_dialog.show()
+        self.agy_activity_dialog.raise_()
+        self.agy_activity_dialog.activateWindow()
+        if not was_visible:
+            if self.active_operations.get("agy") == "activity":
+                self.agy_activity_dialog.set_reading(True)
+            else:
+                self._start_monitor_read("activity", provider_id="agy", parallel=True)
+
     def _refresh_all_usage(self) -> None:
         if self._detecting or self.active_operations:
             return
@@ -1625,25 +1656,33 @@ class MainWindow(QMainWindow):
 
     def _start_monitor_read(self, action: str, *, background: bool = False,
                             provider_id: str = "codex", parallel: bool = False) -> None:
+        agy_activity = provider_id == "agy" and action == "activity"
         dialog = self.usage_snapshot if provider_id == "codex" else None
+        if agy_activity:
+            dialog = self.agy_activity_dialog
         visible = dialog is not None and dialog.isVisible()
-        if self._detecting or provider_id in self.active_operations or (self.active_operations and not parallel):
-            if not background and visible and "codex" not in self.active_operations:
+        if ((self._detecting and not agy_activity)
+                or provider_id in self.active_operations or (self.active_operations and not parallel)):
+            if not background and visible and provider_id not in self.active_operations:
                 dialog.set_status(tr("Wait for the current operation to finish."))
             return
         state = self.controller.states.get(provider_id)
         provider = self.providers.get(provider_id)
-        if state is None or not state.installed or state.runtime_identity is None or provider is None:
+        identity = state.runtime_identity if state is not None and state.installed else None
+        if provider is None or (identity is None and not agy_activity):
             if visible:
-                dialog.set_status(tr("Codex not available"), troubleshoot=True)
+                if agy_activity:
+                    dialog.set_status(tr("Couldn’t load Antigravity activity."))
+                else:
+                    dialog.set_status(tr("Codex not available"), troubleshoot=True)
             return
 
-        identity = state.runtime_identity
         if provider_id == "codex" and self.monitor_identity is not None and self.monitor_identity != identity:
             self._clear_monitor_readings()
         self.active_operations[provider_id] = action
         if action == "activity":
-            self.monitor_identity = identity
+            if provider_id == "codex":
+                self.monitor_identity = identity
             operation = provider.read_token_activity
             if visible:
                 dialog.start_activity_read()
@@ -1679,7 +1718,10 @@ class MainWindow(QMainWindow):
         identity, data = result
         state = self.controller.states.get(provider_id)
         if provider_id == "agy":
-            if state is not None and state.installed and state.runtime_identity == identity:
+            if action == "activity":
+                if self.agy_activity_dialog is not None:
+                    self.agy_activity_dialog.finish_activity_read(data)
+            elif state is not None and state.installed and state.runtime_identity == identity:
                 self.agy_reading = (identity, data)
                 self.agy_failed_identity = None
             return
@@ -2088,6 +2130,12 @@ class MainWindow(QMainWindow):
         if provider_id == "agy" and action == "snapshot":
             self.agy_reading = None
             self.agy_failed_identity = self.controller.states[provider_id].runtime_identity
+            self.refresh_clock()
+            return
+        if provider_id == "agy" and action == "activity":
+            dialog = self.agy_activity_dialog
+            if dialog is not None and dialog.finish_activity_read(None):
+                dialog.set_status(tr("Couldn’t load Antigravity activity."))
             self.refresh_clock()
             return
         if action == "connection":

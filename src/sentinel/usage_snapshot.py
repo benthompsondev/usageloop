@@ -533,15 +533,17 @@ class UsageSnapshotDialog(QDialog):
     activity_requested = Signal()
     connection_requested = Signal()
 
-    def __init__(self, parent=None):
+    def __init__(self, parent=None, *, agy_activity_only: bool = False):
         super().__init__(parent)
+        self._agy_activity_only = agy_activity_only
         self.snapshot: MonitoringSnapshot | None = None
         self.activity: TokenActivity | None = None
         self._activity_view_waiting = False
         self.interval_minutes = 0
         self.reset_rows: list[tuple[BankedReset, QLabel, StatusPill, QLabel]] = []
         self.reset_cards: list[tuple[QFrame, QLabel]] = []
-        self.setWindowTitle(tr("Usage snapshot"))
+        title_text = tr("Antigravity activity" if agy_activity_only else "Usage snapshot")
+        self.setWindowTitle(title_text)
         self.setObjectName("appRoot")
         self.resize(800, 740)
         self.setMinimumSize(520, 460)
@@ -554,7 +556,7 @@ class UsageSnapshotDialog(QDialog):
         header.addWidget(HeaderTile("bar_chart"), 0, Qt.AlignmentFlag.AlignVCenter)
         heading = QVBoxLayout()
         heading.setSpacing(2)
-        title = QLabel(tr("Usage snapshot"))
+        title = QLabel(title_text)
         title.setObjectName("dialogTitle")
         heading.addWidget(title)
         self.last_checked = _wrap(muted=True)
@@ -571,7 +573,10 @@ class UsageSnapshotDialog(QDialog):
         self.tab_bar = SegmentedTabBar()
         self.tab_bar.set_icons(self.TAB_ICONS)
         root.addWidget(self.tab_bar)
-        root.addSpacing(16)
+        if agy_activity_only:
+            self.tab_bar.hide()
+        else:
+            root.addSpacing(16)
 
         self.tabs = QTabWidget()
         self.tabs.setObjectName("snapshotTabs")
@@ -658,7 +663,7 @@ class UsageSnapshotDialog(QDialog):
         resets_layout.addStretch()
         self.tabs.addTab(resets, tr("Banked resets"))
 
-        self.tabs.addTab(self._build_activity(), tr("Codex activity"))
+        self.tabs.addTab(self._build_activity(), tr("Antigravity activity" if agy_activity_only else "Codex activity"))
         for index in range(self.tabs.count()):
             self.tab_bar.addTab(self.tabs.tabText(index))
         self.tab_bar.currentChanged.connect(self.tabs.setCurrentIndex)
@@ -703,8 +708,13 @@ class UsageSnapshotDialog(QDialog):
         controls.addWidget(close)
         root.addLayout(controls)
         self.tabs.currentChanged.connect(self._show_actions)
-        self._show_actions(self.ALLOWANCE_TAB)
-        self._sync_tab_bar(self.ALLOWANCE_TAB)
+        if agy_activity_only:
+            self.tabs.setTabVisible(self.ALLOWANCE_TAB, False)
+            self.tabs.setTabVisible(self.RESETS_TAB, False)
+            self.tabs.setCurrentIndex(self.ACTIVITY_TAB)
+        index = self.tabs.currentIndex()
+        self._show_actions(index)
+        self._sync_tab_bar(index)
         self.present(now=time.time())
 
     @staticmethod
@@ -731,7 +741,8 @@ class UsageSnapshotDialog(QDialog):
     def set_reading(self, reading: bool) -> None:
         for button in (self.refresh_button, self.activity_button):
             button.setEnabled(not reading)
-        self.read_status.setText(tr("Reading Codex usage…") if reading else "")
+        message = "Reading local Antigravity activity…" if self._agy_activity_only else "Reading Codex usage…"
+        self.read_status.setText(tr(message) if reading else "")
         self.read_status.setVisible(reading)
         self.connection_button.hide()
 
@@ -782,7 +793,9 @@ class UsageSnapshotDialog(QDialog):
         page, layout = _scroll_page()
         intro = QHBoxLayout()
         intro.setSpacing(16)
-        self.activity_note = _wrap(tr("Codex totals can arrive late or change after a check."), muted=True)
+        note = ("Counts new input and output tokens from Antigravity sessions recorded on this device."
+                if self._agy_activity_only else "Codex totals can arrive late or change after a check.")
+        self.activity_note = _wrap(tr(note), muted=True)
         intro.addWidget(self.activity_note, 1)
         self.activity_range = QComboBox()
         self.activity_range.setAccessibleName(tr("Activity date range"))
@@ -800,7 +813,8 @@ class UsageSnapshotDialog(QDialog):
         self.activity_values = []
         self.activity_captions = []
         self.activity_tiles = []
-        for col, (icon, title) in enumerate((("database", tr("Total tokens")),
+        total_title = tr("New tokens" if self._agy_activity_only else "Total tokens")
+        for col, (icon, title) in enumerate((("database", total_title),
                                              ("calendar", tr("Days with data")),
                                              ("flame", tr("Busiest day")))):
             if col:
@@ -839,7 +853,7 @@ class UsageSnapshotDialog(QDialog):
         chart_heading = QHBoxLayout()
         date_heading = _wrap(tr("Date (UTC)"))
         date_heading.setObjectName("metricCaption")
-        tokens_heading = QLabel(tr("Tokens processed"))
+        tokens_heading = QLabel(tr("New tokens" if self._agy_activity_only else "Tokens processed"))
         tokens_heading.setObjectName("metricCaption")
         chart_heading.addWidget(date_heading, 1)
         chart_heading.addWidget(tokens_heading)
@@ -910,8 +924,9 @@ class UsageSnapshotDialog(QDialog):
         self.activity_cards.setVisible(bool(rows))
         self.activity_chart.setVisible(bool(rows))
         self.activity_range.setVisible(bool(rows))
-        self.activity_empty.setText(tr("Daily activity not reported") if activity
-                                    else tr("Load activity to see daily totals."))
+        empty = ("No recent Antigravity token counts were found on this device."
+                 if self._agy_activity_only else "Daily activity not reported")
+        self.activity_empty.setText(tr(empty if activity else "Load activity to see daily totals."))
         self.activity_empty.setVisible(not rows)
         if not rows:
             return

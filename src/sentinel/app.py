@@ -107,12 +107,11 @@ def main(argv: list[str] | None = None) -> int:
 
     data_root = app_data_root()
     original_codex_guard = SingleInstanceGuard(ORIGINAL_USAGELOOP_CODEX_MUTEX)
-    original_codex_available = original_codex_guard.acquire()
     codex_history = SafeHistory(data_root / "codex.jsonl")
     agy_history = SafeHistory(data_root / "agy-gemini.jsonl")
     diagnostics_history = SafeHistory(data_root / "diagnostics.jsonl")
     providers = [
-        CodexProvider(history=codex_history, automation_gate=lambda: original_codex_available),
+        CodexProvider(history=codex_history, automation_gate=original_codex_guard.acquire),
         AgyProvider(history=agy_history),
     ]
     controller = ApplicationController(

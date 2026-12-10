@@ -110,6 +110,7 @@ class ProviderViewState:
     compatibility_blocked_opportunity: str | None = None
     runtime_discovery: str | None = None
     runtime_discovery_warning: str | None = None
+    automation_block_reason: str | None = None
 
     @classmethod
     def waiting(
@@ -262,6 +263,8 @@ def automation_decision(
         return AutomationDecision("NONE", "Automation is off.")
     if paused_until is not None and now < paused_until:
         return AutomationDecision("WAIT", "Automation is temporarily paused.")
+    if state.automation_block_reason is not None:
+        return AutomationDecision("WAIT", state.automation_block_reason)
     if not state.installed:
         return AutomationDecision("NONE", "Provider automation is unavailable.")
     if state.compatibility_next_retry_at is not None:
@@ -512,7 +515,11 @@ class AppStateStore:
         payload = {
             "schema_version": 2,
             "settings": asdict(settings),
-            "providers": {key: asdict(value) for key, value in providers.items()},
+            "providers": {
+                key: {name: field for name, field in asdict(value).items()
+                      if name != "automation_block_reason"}
+                for key, value in providers.items()
+            },
         }
         self.path.parent.mkdir(parents=True, exist_ok=True)
         temporary = self.path.with_suffix(f"{self.path.suffix}.tmp")
