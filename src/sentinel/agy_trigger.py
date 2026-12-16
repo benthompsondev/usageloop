@@ -298,7 +298,7 @@ class AgyHeadlessRunner:
             raise AgyBlocked("profile_unsafe", detail="MCP")
 
     def check_protections(self):
-        """Confirm this build still enforces what keeps a start safe.
+        """Confirm this build still recognizes what keeps a start safe.
 
         The CLI rejects session settings it does not recognize or cannot use.
         Each protection must reject a wrong value and the real set must be

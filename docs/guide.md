@@ -115,7 +115,7 @@ allowance. It also tells you when to check sign-in, update Codex, or try again.
 
 [See the reset details](screenshots/1.5.1/banked-resets.png) ·
 [See Codex activity](screenshots/1.6.1/activity.png) ·
-[Read the v1.6.1 notes](1.6.1-release-notes.md)
+[Read the v1.6.2 notes](1.6.2-release-notes.md)
 
 On [plans with shared usage](https://help.openai.com/en/articles/20001625-understanding-chatgpt-and-codex-shared-usage-limits),
 work in ChatGPT can move the allowance bar without adding anything to the
@@ -127,7 +127,7 @@ window to schedule. A separate model limit isn’t a substitute.
 
 All Antigravity options start off. Turning them off leaves your Codex settings alone.
 
-1. Install the [official Antigravity CLI](https://antigravity.google/docs/getting-started/)
+1. Install the [official Antigravity CLI](https://antigravity.google/docs/install/)
    (1.5.22 or later). The desktop app alone may not install it. Sign in and
    check that `agy usage` works in your terminal.
 2. Open **Settings → Track Antigravity usage**. Choose **Check Antigravity limits** there, on
@@ -148,9 +148,9 @@ down as an active window. The schedule checks the clock separately.
 
 ### Schedule Gemini on Windows
 
-Use the verified Windows x64 CLI 1.5.31 installed under
-`%LOCALAPPDATA%\agy\bin`. If that build changes, starts stop until
-the new build has been checked. Linux and partner models support quota
+You’ll need Antigravity CLI 1.5.31 or later from Google. Keep it updated as
+usual. UsageLoop checks each build for itself, so a normal Google update
+shouldn’t need a new UsageLoop release. Linux and partner models support quota
 checks only. There’s no partner wake request.
 
 1. Choose **Sign in to start Gemini windows** and use the same Google account.
@@ -188,6 +188,25 @@ Starts use the official CLI and included quota, with [credit fallback](https://a
 off for the run. The scheduler checks the CLI and Google sign-in, rejects
 hooks, plugins and MCP servers, and runs in an empty folder with tool access
 denied. A changed sign-in requires you to review and save your schedule again.
+
+Before each start, UsageLoop checks that:
+
+- Windows trusts the CLI’s signature and it belongs to Google LLC.
+- The version is 1.5.31 or later.
+- The CLI still recognizes the settings that block credits, tools and file access.
+  These checks don’t send a prompt.
+
+If one fails, nothing is sent. The message shows what UsageLoop found and what
+to do next. Scheduling checks again by itself after the CLI is updated or
+reinstalled. These are the fixes you’re most likely to need:
+
+| Message | What to do |
+| --- | --- |
+| CLI not found | Install it with Google’s [install guide](https://antigravity.google/docs/install/). The desktop app alone may not include it. |
+| CLI is too old | Run `agy update` in a terminal. |
+| Google’s signature couldn’t be confirmed | Reinstall the CLI from Google. |
+| CLI no longer confirms a setting | Check for a UsageLoop update. You can still check your limits. |
+
 Local records include reset times, rounded usage, start outcomes and a
 fingerprint of the scheduling account. UsageLoop doesn’t read conversation
 transcripts, copy credentials or store model replies.
