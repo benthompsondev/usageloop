@@ -87,20 +87,20 @@ jobs:
           test -x "$XDG_DATA_HOME/usageloop/UsageLoop"
           (cd "$root" && ./install.sh --uninstall)
           test ! -e "$XDG_DATA_HOME/applications/usageloop.desktop"
-      - name: Upgrade published Linux 1.5.3 without changing user state
+      - name: Upgrade published Linux 1.6.0 without changing user state
         run: |
           set -euo pipefail
-          fixture="$(mktemp -d "$RUNNER_TEMP/usageloop-upgrade153.XXXXXX")"
+          fixture="$(mktemp -d "$RUNNER_TEMP/usageloop-upgrade160.XXXXXX")"
           export XDG_DATA_HOME="$fixture/data"
           export XDG_CONFIG_HOME="$fixture/config"
           export XDG_STATE_HOME="$fixture/state"
-          old="UsageLoop-1.5.3-linux-x86_64.tar.gz"
-          url="https://github.com/benthompsondev/usageloop/releases/download/v1.5.3"
+          old="UsageLoop-1.6.0-linux-x86_64.tar.gz"
+          url="https://github.com/benthompsondev/usageloop/releases/download/v1.6.0"
           curl --fail --location "$url/$old" --output "$fixture/$old"
           curl --fail --location "$url/$old.sha256" --output "$fixture/$old.sha256"
           (cd "$fixture" && sha256sum --check "$old.sha256")
           tar -xzf "$fixture/$old" -C "$fixture"
-          (cd "$fixture/UsageLoop-1.5.3-linux-x86_64" && ./install.sh)
+          (cd "$fixture/UsageLoop-1.6.0-linux-x86_64" && ./install.sh)
           test -x "$XDG_DATA_HOME/usageloop/UsageLoop"
           mkdir -p "$XDG_STATE_HOME/usageloop"
           python - <<'PY'
@@ -110,14 +110,8 @@ jobs:
           from sentinel.i18n import save_language
           AppStateStore().save(AppSettings(automation_enabled=True, start_with_windows=True,
               first_run_complete=True, schedule_mode="daily", daily_start_hour=6,
-              daily_start_minute=45), {})
-          # Reproduce the released schema before testing upgrade defaults.
-          path = AppStateStore().path
-          legacy = json.loads(path.read_text())
-          for key in ("antigravity_enabled", "antigravity_background", "agy_schedule"):
-              legacy["settings"].pop(key)
-          path.write_text(json.dumps(legacy))
-          SafeHistory().record_error("linux_upgrade153_synthetic")
+              daily_start_minute=45, antigravity_enabled=True, antigravity_background=True), {})
+          SafeHistory().record_error("linux_upgrade160_synthetic")
           save_language("zh_CN")
           PY
           test -x "$XDG_DATA_HOME/usageloop/UsageLoop"
@@ -136,13 +130,13 @@ jobs:
           from sentinel.product import PRODUCT
           state = AppStateStore().load()
           assert state.automation_enabled and state.start_with_windows
-          assert not state.antigravity_enabled and not state.antigravity_background and not state.agy_schedule.enabled
+          assert state.antigravity_enabled and state.antigravity_background and not state.agy_schedule.enabled
           assert state.schedule_mode == "daily"
           assert (state.daily_start_hour, state.daily_start_minute) == (6, 45)
           assert language_preference() == "zh_CN"
           evidence = Path("artifacts/linux-packaged-ui")
           evidence.mkdir(parents=True, exist_ok=True)
-          (evidence / "upgrade153.json").write_text(json.dumps({"from": "1.5.3",
+          (evidence / "upgrade160.json").write_text(json.dumps({"from": "1.6.0",
               "to": PRODUCT.version, "state_history_language_unchanged": True,
               "automation_enabled_preserved": True, "language": "zh_CN",
               "production_app_started": False}, indent=2))
@@ -198,7 +192,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        scenario: [fresh, "0.9.1", "1.0.0", "1.0.1", "1.0.2", "1.1.2", "1.1.3", "1.1.4", "1.2.0", "1.3.0", "1.3.2", "1.3.3", "1.3.8", "1.3.9", "1.4.0", "1.4.1", "1.5.1", "1.5.2", "1.5.3", recent-chain, legacy-chain, broken-registration]
+        scenario: [fresh, "0.9.1", "1.0.0", "1.0.1", "1.0.2", "1.1.2", "1.1.3", "1.1.4", "1.2.0", "1.3.0", "1.3.2", "1.3.3", "1.3.8", "1.3.9", "1.4.0", "1.4.1", "1.5.1", "1.5.2", "1.5.3", "1.6.0", recent-chain, legacy-chain, broken-registration]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -231,6 +225,7 @@ jobs:
             '1.5.1' { @('1.5.1') }
             '1.5.2' { @('1.5.2') }
             '1.5.3' { @('1.5.3') }
+            '1.6.0' { @('1.6.0') }
             'recent-chain' { @('1.1.2', '1.1.3', '1.1.4') }
             'broken-registration' { @('1.0.2') }
             'legacy-chain' { @('0.9.1', '1.0.0', '1.0.1') }
@@ -240,7 +235,7 @@ jobs:
             Invoke-WebRequest `
               -Uri "https://github.com/benthompsondev/usageloop/releases/download/v$version/UsageLoop-Setup.exe" `
               -OutFile "$env:RUNNER_TEMP\UsageLoop-Setup-$version.exe"
-            if ($version -in @('1.3.9', '1.4.0', '1.4.1', '1.5.1', '1.5.2', '1.5.3')) {
+            if ($version -in @('1.3.9', '1.4.0', '1.4.1', '1.5.1', '1.5.2', '1.5.3', '1.6.0')) {
               Invoke-WebRequest `
                 -Uri "https://github.com/benthompsondev/usageloop/releases/download/v$version/UsageLoop-Setup.exe.sha256" `
                 -OutFile "$env:RUNNER_TEMP\UsageLoop-Setup-$version.exe.sha256"
@@ -271,6 +266,7 @@ jobs:
             '1.5.1' { @('1.5.1') }
             '1.5.2' { @('1.5.2') }
             '1.5.3' { @('1.5.3') }
+            '1.6.0' { @('1.6.0') }
             'recent-chain' { @('1.1.2', '1.1.3', '1.1.4') }
             'broken-registration' { @('1.0.2') }
             'legacy-chain' { @('0.9.1', '1.0.0', '1.0.1') }

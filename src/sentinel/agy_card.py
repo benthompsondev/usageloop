@@ -42,13 +42,15 @@ class AntigravityCard:
                 group_layout.addWidget(label)
                 group_layout.addWidget(meter)
                 self.rows[group, window] = (label, meter)
+        self.setup_status = QLabel()
+        self.setup_status.setWordWrap(True)
         self.status = QLabel()
         self.status.setWordWrap(True)
         self.status.setProperty("muted", True)
         actions = QHBoxLayout()
         layout.addLayout(actions)
         actions.addWidget(self.status, 1)
-        self.button = QPushButton(tr("Check Antigravity"))
+        self.button = QPushButton(tr("Check Antigravity limits"))
         self.button.setObjectName("secondaryButton")
         set_button_icon(self.button, "refresh")
         self.button.clicked.connect(self.check)
@@ -66,7 +68,7 @@ class AntigravityCard:
         self.next_read = 0.0
         self.cancel()
         self.card.setVisible(enabled)
-        self._clear(tr("Quota checks use your usual Antigravity CLI profile and contact Google."))
+        self._clear(tr("Check your limits with the signed-in Antigravity CLI."))
 
     def set_background(self, enabled: bool):
         self.background = self.enabled and enabled
@@ -74,7 +76,7 @@ class AntigravityCard:
             self.next_read = 0.0
         elif self.process is not None and self.automatic_read:
             self.cancel()
-            self._clear(tr("Quota checks use your usual Antigravity CLI profile and contact Google."))
+            self._clear(tr("Check your limits with the signed-in Antigravity CLI."))
 
     def _clear(self, message):
         self.buckets = ()
@@ -89,6 +91,7 @@ class AntigravityCard:
             meter.setAccessibleName("")
             meter.hide()
         self.status.setText(message)
+        self.setup_status.setText(message)
 
     def cancel(self):
         self.timeout.stop()
@@ -173,6 +176,7 @@ class AntigravityCard:
         if not self.enabled:
             return
         self._clear(tr("Last checked: {0}").format(activity_time(now)))
+        self.setup_status.setText(tr("Monitoring ready") + " · " + self.status.text())
         self.checked = now
         self.buckets = buckets
         self.tick(now)

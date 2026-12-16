@@ -1052,7 +1052,7 @@ class MiniUsageWindow(QDialog):
         agy_layout.addLayout(title)
         self.agy_summary = _wrap()
         agy_layout.addWidget(self.agy_summary)
-        self.agy_check = QPushButton(tr("Check Antigravity"))
+        self.agy_check = QPushButton(tr("Check Antigravity limits"))
         self.agy_check.setObjectName("secondaryButton")
         agy_layout.addWidget(self.agy_check)
         layout.addWidget(self.agy_panel)

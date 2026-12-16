@@ -723,8 +723,7 @@ class MainWindow(QMainWindow):
         monitoring_layout.addWidget(mini_view_button, alignment=Qt.AlignmentFlag.AlignLeft)
 
         automation_card, automation_layout = make_surface_card(
-            tr("Automation"),
-            tr("UsageLoop sends no window-start request while this is off."),
+            tr("Codex automation"),
             icon="bolt",
         )
         automation_row = QFrame()
@@ -1022,36 +1021,63 @@ class MainWindow(QMainWindow):
         top_layout.addWidget(automation_card, 1)
         top_layout.addWidget(startup_card, 1)
         root.addWidget(self.settings_top_row)
-        root.addWidget(schedule_card)
-
-        root.addWidget(technical_card)
-        root.addWidget(language_card)
-        root.addWidget(monitoring_card)
         optional, options = make_surface_card(
-            "Antigravity",
-            tr("Quota checks use your usual Antigravity CLI profile and contact Google."),
-            icon="layers",
+            "Antigravity", tr("See Gemini and partner limits in the Dashboard, tray and mini view. On Windows you can also schedule Gemini windows."), icon="layers",
         )
-        self.antigravity_toggle = ToggleSwitch(tr("Show Antigravity"))
-        self.antigravity_toggle.setAccessibleName(tr("Show Antigravity"))
+        self.agy_setup_card = optional
+        self.antigravity_toggle = ToggleSwitch(tr("Track Antigravity usage"))
+        self.antigravity_toggle.setAccessibleName(tr("Track Antigravity usage"))
         self.antigravity_toggle.setChecked(self.controller.settings.antigravity_enabled)
         self.antigravity_toggle.toggled.connect(self._antigravity_changed)
         options.addWidget(self.antigravity_toggle, alignment=Qt.AlignmentFlag.AlignLeft)
-        self.agy_background = ToggleSwitch(tr("Refresh Antigravity every 10 minutes"))
+        self.agy_setup = QWidget()
+        details = QVBoxLayout(self.agy_setup)
+        details.setContentsMargins(0, 0, 0, 0)
+        details.setSpacing(10)
+        options.addWidget(self.agy_setup)
+        self.agy_setup.setVisible(self.antigravity_toggle.isChecked())
+        check_row = QHBoxLayout()
+        self.agy_check = QPushButton(tr("Check Antigravity limits"))
+        self.agy_check.clicked.connect(self.antigravity.check)
+        check_row.addWidget(self.agy_check)
+        check_row.addWidget(self.antigravity.setup_status, 1)
+        details.addLayout(check_row)
+        self.agy_background = ToggleSwitch(tr("Check limits every 10 minutes"))
         self.agy_background.setChecked(self.controller.settings.antigravity_background)
         self.agy_background.setVisible(self.antigravity_toggle.isChecked())
         self.agy_background.toggled.connect(self._agy_background_changed)
-        options.addWidget(self.agy_background, alignment=Qt.AlignmentFlag.AlignLeft)
+        details.addWidget(self.agy_background, alignment=Qt.AlignmentFlag.AlignLeft)
+        hint = QLabel(tr("Checks only read your quota from Google. They never send prompts or start windows."))
+        hint.setWordWrap(True)
+        hint.setProperty("muted", True)
+        details.addWidget(hint)
+        self.agy_background.setAccessibleName(self.agy_background.text())
+        self.agy_background.setAccessibleDescription(hint.text())
+        self.agy_check.setToolTip(hint.text())
+        self.antigravity.button.setToolTip(hint.text())
         self.agy_settings_button = QPushButton(tr("Gemini schedule"))
-        self.agy_settings_button.setVisible(self.antigravity_toggle.isChecked() and self.agy_controls.supported)
+        self.agy_settings_button.setVisible(self.agy_controls.supported)
         self.agy_settings_button.clicked.connect(self.agy_controls.configure)
         if self.agy_controls.supported:
-            options.addWidget(self.agy_controls.settings_status)
-            options.addWidget(self.agy_controls.settings_login, alignment=Qt.AlignmentFlag.AlignLeft)
-            self.agy_controls.settings_login.setVisible(self.antigravity_toggle.isChecked())
-            self.agy_controls.settings_status.setVisible(self.antigravity_toggle.isChecked())
-        options.addWidget(self.agy_settings_button, alignment=Qt.AlignmentFlag.AlignLeft)
+            self.agy_controls.settings_status.setObjectName("secondaryMetric")
+            details.addWidget(self.agy_controls.settings_status)
+            explanation = QLabel(tr("Use the same Google account to sign in separately. This keeps starts away from your usual tools and plugins. Partner models only support monitoring."))
+            explanation.setWordWrap(True)
+            explanation.setProperty("muted", True)
+            self.agy_controls.settings_login.setAccessibleDescription(explanation.text())
+            details.addWidget(explanation)
+            actions = QHBoxLayout()
+            actions.addWidget(self.agy_controls.settings_login)
+            actions.addWidget(self.agy_settings_button)
+            actions.addStretch()
+            details.addLayout(actions)
+        else:
+            details.addWidget(self.agy_settings_button)
         root.addWidget(optional)
+        root.addWidget(schedule_card)
+        root.addWidget(technical_card)
+        root.addWidget(language_card)
+        root.addWidget(monitoring_card)
         root.addStretch()
         return page
 
@@ -1106,6 +1132,9 @@ class MainWindow(QMainWindow):
             QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Preferred
         )
         story.addWidget(self.about_description)
+        credit = QLabel(tr("Thanks to dongyue-19 for the original Antigravity integration and dashboard design."))
+        credit.setWordWrap(True)
+        story.addWidget(credit)
 
         self.about_steps: list[QFrame] = []
         for number, title, detail in (
@@ -1551,10 +1580,7 @@ class MainWindow(QMainWindow):
             self.agy_background.blockSignals(False)
             self.agy_background.setVisible(enabled)
             self.agy_controls.changed()
-            self.agy_settings_button.setVisible(enabled and self.agy_controls.supported)
-            if self.agy_controls.supported:
-                self.agy_controls.settings_login.setVisible(enabled)
-                self.agy_controls.settings_status.setVisible(enabled)
+            self.agy_setup.setVisible(enabled)
             self.antigravity.set_enabled(enabled)
             self.refresh_clock()
             self._label_codex_controls()
@@ -2285,7 +2311,7 @@ class DesktopShell:
         self.agy_lines = [menu.addAction(""), menu.addAction("")]
         for line in self.agy_lines:
             line.setEnabled(False)
-        self.agy_check = menu.addAction(tr("Check Antigravity"))
+        self.agy_check = menu.addAction(tr("Check Antigravity limits"))
         self.agy_check.triggered.connect(window.antigravity.check)
         self.pause_action = menu.addAction(tr("Pause until tomorrow's first start"))
         self.pause_action.triggered.connect(window.toggle_temporary_pause)
