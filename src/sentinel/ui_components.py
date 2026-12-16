@@ -745,7 +745,7 @@ class ScheduleCard(QFrame):
         layout.setContentsMargins(24, 20, 24, 20)
         layout.setSpacing(8)
 
-        header, _name = card_header(tr("Automation"), "bolt")
+        header, self.automation_heading = card_header(tr("Automation"), "bolt")
         self.automation_toggle = ToggleSwitch()
         self.automation_toggle.setAccessibleName(tr("Keep my 5-hour windows ready"))
         self.automation_toggle.setToolTip(tr("Turn UsageLoop automation on or off"))

@@ -349,6 +349,94 @@ class DesktopTests(unittest.TestCase):
         self.addCleanup(window.close)
         return window, provider
 
+    def test_antigravity_is_optional_manual_and_never_drives_codex(self):
+        from sentinel.agy import Bucket
+        from dataclasses import replace
+        with patch("sentinel.agy_card.find_agy_executable", return_value=None) as discover:
+            window, _ = self.make_window(ProviderViewState.waiting("codex", "Codex", installed=False))
+            card = window.antigravity
+            before = window.controller.settings
+            card.check()
+            self.assertTrue(card.card.isHidden())
+            window.antigravity_toggle.click()
+            self.assertFalse(card.card.isHidden())
+            self.assertEqual(replace(before, antigravity_enabled=True), window.controller.store.load())
+            window.refresh_clock()
+            discover.assert_not_called()
+            card.button.click()
+            discover.assert_called_once()
+            self.assertIn("1.5.22", card.status.text())
+            card.present((Bucket("5h", 0, 1001),), 1000)
+            self.assertEqual(0, card.rows["5h"][1].value())
+            card.tick(1001)
+            self.assertFalse(card.buckets)
+            card.present((Bucket("weekly", 60, None),), 1000)
+            card.tick(1900)
+            self.assertFalse(card.buckets)
+            window.antigravity_toggle.click()
+            card.present((Bucket("weekly", 30, None),), 2000)
+            self.assertFalse(card.buckets)
+            self.assertTrue(card.card.isHidden())
+            self.assertEqual(before, window.controller.store.load())
+
+    def test_antigravity_real_process_transport_with_synthetic_cli(self):
+        import json
+        import sys
+        import time
+        from PySide6.QtCore import QProcess
+        window, _ = self.make_window(ProviderViewState.waiting("codex", "Codex", installed=False))
+        window.antigravity_toggle.click()
+        card = window.antigravity
+        report = {"status": "SUCCESS", "command": {"data": {"groups": [
+            {"name": "Gemini Models", "buckets": [{"window": "5h", "remaining_fraction": 0.63}]}
+        ]}}}
+        real_start = QProcess.start
+        calls = []
+
+        def simulate(process, executable, args):
+            self.assertEqual(sys.executable, executable)
+            calls.append(args)
+            output = "1.5.31" if args == ["--version"] else json.dumps(report)
+            return real_start(process, sys.executable, ["-I", "-c", f"print({output!r})"])
+
+        with patch("sentinel.agy_card.find_agy_executable", return_value=sys.executable), \
+                patch.object(QProcess, "start", simulate):
+            card.check()
+            card.check()
+            deadline = time.monotonic() + 8
+            while card.process and time.monotonic() < deadline:
+                QTest.qWait(10)
+        self.assertEqual([["--version"], ["usage", "--json"]], calls)
+        self.assertEqual(63, card.rows["5h"][1].value())
+        self.assertIsNone(card.process)
+        self.assertTrue(card.button.isEnabled())
+        self.assertFalse(window.controller.settings.automation_enabled)
+
+    def test_antigravity_single_flight_and_disable_discard_late_result(self):
+        from unittest.mock import MagicMock
+        from PySide6.QtCore import QProcess
+        window, _ = self.make_window(ProviderViewState.waiting("codex", "Codex", installed=True))
+        window.antigravity_toggle.click()
+        card = window.antigravity
+        pending = MagicMock()
+        with patch("sentinel.agy_card.find_agy_executable", return_value="agy"), patch.object(card, "_start") as start:
+            card.check()
+            start.assert_called_once_with(["--version"])
+            card.process = pending
+            pending.bytesAvailable.return_value = 7
+            pending.readAllStandardOutput.return_value = b"1.5.31"
+            card.check()
+            start.assert_called_once()
+            card._finish(pending, 0, QProcess.ExitStatus.NormalExit, ["--version"])
+            start.assert_called_with(["usage", "--json"])
+            late = card.process = MagicMock()
+            window.antigravity_toggle.click()
+            late.kill.assert_called_once()
+            window.antigravity_toggle.click()
+            card._finish(late, 0, QProcess.ExitStatus.NormalExit, ["usage", "--json"])
+            late.readAllStandardOutput.assert_not_called()
+            self.assertFalse(card.buckets)
+
     def test_window_shows_primary_control_and_provider_state(self):
         window, _provider = self.make_window(
             ProviderViewState.waiting("codex", "Codex", installed=True)

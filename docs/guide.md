@@ -72,8 +72,8 @@ was asleep. A confirmed start does not guarantee that quota is still available.
 
 ## Reading quota
 
-The green bars show **remaining allowance** from the last usage check. Used
-percentages stay visible beside them. The countdown runs locally; quota readings
+The green bars show **remaining allowance** from the last usage check. The
+countdown runs locally. Quota readings
 update when you choose **Refresh usage** or when a background check runs.
 After a reset passes, refresh usage for a current reading. An unavailable
 reading is marked as unchecked.
@@ -116,6 +116,30 @@ allowance. It also tells you when to check sign-in, update Codex, or try again.
 [See the reset details](screenshots/1.5.1/banked-resets.png) ·
 [See Codex activity](screenshots/1.5.3/activity.png) ·
 [Read the v1.5.3 notes](1.5.3-release-notes.md)
+
+On [plans with shared usage](https://help.openai.com/en/articles/20001625-understanding-chatgpt-and-codex-shared-usage-limits),
+work in ChatGPT can move the allowance bar without adding anything to the
+Codex activity chart. UsageLoop can’t tell how much each app used. If Codex
+reports only a weekly limit, you can monitor it but there’s no five-hour
+window to schedule. A separate model limit isn’t a substitute.
+
+## Antigravity preview
+
+This is in the development build only. Install and sign in to the
+[Antigravity CLI](https://antigravity.google/docs/cli/commands/usage/) (1.5.22 or later).
+In Settings, turn on **Show Antigravity**. On the Dashboard, choose
+**Check Antigravity**. The card shows the Gemini group’s reported limits.
+If a period is missing, UsageLoop leaves it out. Check again after a reset
+or after 15 minutes. Codex refresh and scheduling run separately.
+
+The switch starts off, including after an upgrade. Turning it on alone
+doesn’t run anything. Each manual check runs `agy --version` and, for a
+compatible CLI, `agy usage --json`. The CLI contacts Google using your
+existing sign-in. [Google’s data terms](https://antigravity.google/terms/)
+apply. UsageLoop doesn’t send a prompt, scan transcripts or save the
+response. Turn the switch off to cancel a check and clear the card.
+Antigravity scheduling isn’t included. A signed-in check on a fresh
+installation is still pending.
 
 ## Interface language
 

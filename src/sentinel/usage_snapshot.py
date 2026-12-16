@@ -561,6 +561,9 @@ class UsageSnapshotDialog(QDialog):
             self.allowance_rows[name] = (card, value, bar, reset)
             overview_layout.addWidget(card)
 
+        overview_layout.addWidget(_wrap(tr(
+            "Your plan may share this allowance with ChatGPT. Activity only shows Codex tokens."
+        ), muted=True))
         self.reset_quick_button = RowButton(tr("See reset details"), "history")
         self.reset_quick_button.clicked.connect(lambda: self.tabs.setCurrentIndex(self.RESETS_TAB))
         overview_layout.addWidget(self.reset_quick_button)

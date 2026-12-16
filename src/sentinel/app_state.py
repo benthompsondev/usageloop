@@ -41,6 +41,7 @@ class AppSettings:
     weekly_start_times: tuple[tuple[int, int], ...] | None = None
     automation_paused_until: float | None = None
     monitoring: MonitoringSettings = MonitoringSettings()
+    antigravity_enabled: bool = False
 
     def pause_active(self, now: float) -> bool:
         return (
@@ -385,6 +386,7 @@ class AppStateStore:
             weekly_start_times=weekly_times,
             automation_paused_until=paused_until,
             monitoring=MonitoringSettings.from_data(settings.get("monitoring")),
+            antigravity_enabled=settings.get("antigravity_enabled") is True,
         )
 
     def load_provider_cache(self) -> dict[str, ProviderViewState]:

@@ -222,6 +222,28 @@ def run_ui_acceptance(app: QApplication, output: Path) -> int:
                                 >= window.schedule_card.manage_button.minimumSizeHint().height(),
                                 "Preview schedule actions did not finish laying out")
                         require(window.grab().save(str(target / "dashboard-usage.png")), "Usage dashboard capture failed")
+                    from .agy import Bucket
+                    require(window.antigravity.card.isHidden(), "Antigravity must start hidden")
+                    window.refresh_clock()
+                    window.antigravity_toggle.click()
+                    require(store.load().antigravity_enabled and not controller.settings.automation_enabled,
+                            "Optional monitoring changed scheduling")
+                    observed = time.time()
+                    window.antigravity.present((Bucket("5h", 64, observed + 9100),
+                                                Bucket("weekly", 37, observed + 250000)), observed)
+                    for width in (720, 1366):
+                        window.resize(width, 900)
+                        for _ in range(4):
+                            app.processEvents()
+                        require(window.width() == width and window.antigravity.card.isVisible()
+                                and window.antigravity.rows["weekly"][1].value() == 37,
+                                "Optional provider display failed")
+                        window.pages.widget(0).ensureWidgetVisible(window.antigravity.card)
+                        app.processEvents()
+                        require(window.grab().save(str(target / f"providers-{width}.png")), "Capture failed")
+                    window.antigravity_toggle.click()
+                    require(window.antigravity.card.isHidden() and asdict(store.load()) == before,
+                            "Disabling Antigravity changed existing preferences")
                     window.refresh_clock()
                     window.usage_cards.reset_details_button.click()
                     snapshot = window.usage_snapshot

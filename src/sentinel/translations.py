@@ -1,6 +1,19 @@
 """Simplified Chinese display catalogue; English source text is the key."""
 
 ZH_CN = {
+    "Codex automation": "Codex 自动化",
+    "Refresh Codex": "刷新 Codex",
+    "Antigravity · Gemini": "Antigravity · Gemini",
+    "Antigravity · Preview": "Antigravity · 预览",
+    "Check Antigravity": "查看 Antigravity 用量",
+    "Checking Antigravity…": "正在查询 Antigravity…",
+    "Show Antigravity": "显示 Antigravity",
+    "Show Gemini limits on the Dashboard. Each check contacts Google through the signed-in Antigravity CLI. No automatic starts.": "在仪表板中显示 Gemini 额度。每次查询都会通过已登录的 Antigravity CLI 连接 Google。不会自动启动窗口。",
+    "Manual checks only. Scheduling applies to Codex.": "仅手动查询。计划仅适用于 Codex。",
+    "Couldn’t read Gemini limits. Check your CLI version and sign-in.": "无法获取 Gemini 额度。请检查 CLI 版本和登录状态。",
+    "Install Antigravity CLI 1.5.22 or later and sign in.": "请安装 Antigravity CLI 1.5.22 或更高版本并登录。",
+    "Check Antigravity again for current limits.": "请重新查询 Antigravity 以获取最新额度。",
+    "Your plan may share this allowance with ChatGPT. Activity only shows Codex tokens.": "根据你的套餐，此额度可能与 ChatGPT 共享。活动页面仅显示 Codex 的令牌用量。",
     "Codex totals can arrive late or change after a check.": "Codex 的统计数据可能延迟，也可能在检查后更新。",
     "Date (UTC)": "日期（UTC）",
     "Open Codex Settings → Usage & billing → Usage limit resets.": "打开 Codex 设置 → 用量和账单 → 用量限制重置。",

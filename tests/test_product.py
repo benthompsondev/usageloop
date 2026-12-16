@@ -6,6 +6,22 @@ from sentinel.product import PRODUCT
 
 
 class ProductMetadataTests(unittest.TestCase):
+    def published_version(self):
+        # RELEASING.md keeps downloads and screenshots on the live release
+        # until the new files exist, even while the executable is a candidate.
+        root = Path(__file__).resolve().parents[1]
+        pattern = r"releases/download/v([0-9]+\.[0-9]+\.[0-9]+)/UsageLoop-\1-linux-x86_64\.tar\.gz"
+        version = re.search(pattern, (root / "README.md").read_text(encoding="utf-8")).group(1)
+        for path in ("README.md", "README.zh-CN.md", "docs/index.html"):
+            page = (root / path).read_text(encoding="utf-8")
+            asset = f"releases/download/v{version}/UsageLoop-{version}-linux-x86_64.tar.gz"
+            self.assertIn(asset + ".sha256", page)
+            self.assertRegex(page, re.escape(asset) + r'["\s)]')
+            self.assertIn(f"screenshots/{version}/dashboard", page)
+        self.assertTrue((root / "docs/screenshots" / version / "dashboard.png").is_file())
+        self.assertLessEqual(tuple(map(int, version.split("."))), tuple(map(int, PRODUCT.version.split("."))))
+        return version
+
     def test_public_identity_is_centralized(self) -> None:
         self.assertEqual("UsageLoop", PRODUCT.display_name)
         self.assertEqual("UsageLoop", PRODUCT.publisher)
@@ -210,7 +226,7 @@ class ProductMetadataTests(unittest.TestCase):
         )
 
         intro = readme.split("## ", 1)[0]
-        screenshot = intro.index(f"screenshots/{PRODUCT.version}/dashboard.png")
+        screenshot = intro.index(f"screenshots/{self.published_version()}/dashboard.png")
         for label in ("Download for Windows", "Download for Linux", "[Install]"):
             with self.subTest(label=label):
                 self.assertLess(intro.index(label), screenshot)
@@ -248,7 +264,7 @@ class ProductMetadataTests(unittest.TestCase):
 
         hero = index[index.index('id="hero-title">'):index.index('id="download"')]
         self.assertIn("Keep your Codex windows rolling", hero)
-        self.assertIn(f"screenshots/{PRODUCT.version}/dashboard.png", hero)
+        self.assertIn(f"screenshots/{self.published_version()}/dashboard.png", hero)
         self.assertIn('href="#download"', hero)
         self.assertIn('id="usage-snapshot"', index)
         self.assertLess(index.index('id="download"'), index.index('id="weekly"'))
@@ -256,7 +272,7 @@ class ProductMetadataTests(unittest.TestCase):
         self.assertIn("scheduled start uses a small request", index)
         self.assertIn("cannot add quota, bypass a limit, or reset an active window", index)
         self.assertIn("The installer is currently unsigned", index)
-        self.assertIn(f'"softwareVersion": "{PRODUCT.version}"', index)
+        self.assertIn(f'"softwareVersion": "{self.published_version()}"', index)
 
     def test_supporter_slots_stay_hidden_until_populated(self) -> None:
         root = Path(__file__).resolve().parents[1]

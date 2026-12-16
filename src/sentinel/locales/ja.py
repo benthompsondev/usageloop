@@ -1,6 +1,19 @@
 """Generated translations; native review is pending. English source keys are stable."""
 
 MESSAGES = {
+    "Codex automation": "Codex の自動化",
+    "Refresh Codex": "Codex を更新",
+    "Antigravity · Gemini": "Antigravity · Gemini",
+    "Antigravity · Preview": "Antigravity · プレビュー",
+    "Check Antigravity": "Antigravity を確認",
+    "Checking Antigravity…": "Antigravity を確認中…",
+    "Show Antigravity": "Antigravity を表示",
+    "Show Gemini limits on the Dashboard. Each check contacts Google through the signed-in Antigravity CLI. No automatic starts.": "ダッシュボードに Gemini の上限を表示します。確認時にログイン済みの Antigravity CLI から Google に接続します。自動開始は行いません。",
+    "Manual checks only. Scheduling applies to Codex.": "確認は手動です。スケジュールの対象は Codex のみです。",
+    "Couldn’t read Gemini limits. Check your CLI version and sign-in.": "Gemini の上限を取得できません。CLI のバージョンとログイン状態を確認してください。",
+    "Install Antigravity CLI 1.5.22 or later and sign in.": "Antigravity CLI 1.5.22 以降をインストールし、ログインしてください。",
+    "Check Antigravity again for current limits.": "最新の上限は Antigravity を再度確認してください。",
+    "Your plan may share this allowance with ChatGPT. Activity only shows Codex tokens.": "プランによってはこの枠を ChatGPT と共有します。アクティビティには Codex のトークンのみが表示されます。",
     "Codex totals can arrive late or change after a check.": "Codex の集計は、反映が遅れたり確認後に変わったりすることがあります。",
     "Date (UTC)": "日付（UTC）",
     "Open Codex Settings → Usage & billing → Usage limit resets.": "Codex の設定 → 使用量と請求 → 利用上限のリセットを開きます。",

@@ -1,8 +1,9 @@
 # UsageLoop
 
 A Codex window scheduler and usage companion for Windows and Linux.
-Choose when your next five-hour window starts and keep windows rolling
-through the day with a weekly routine.
+Pick a start time for your first five-hour window and keep windows rolling
+through the day. Just want to see what’s left? Leave scheduling off and
+check the reset countdown from the tray.
 
 **[Download for Windows][windows]** · **[Download for Linux x86_64][linux]** ·
 [Install](#install) · [简体中文](README.zh-CN.md)
@@ -28,6 +29,10 @@ It can only start when the scheduler’s safety checks pass.
   set reminders. Redeem a reset in Codex when you decide to use it.
 
 [See the mini view, reset details, activity and weekly schedule](docs/gallery.md).
+
+**Only seeing a weekly limit?** You can still track it. Scheduling needs a
+five-hour window from Codex. On [shared plans](https://help.openai.com/en/articles/20001625-understanding-chatgpt-and-codex-shared-usage-limits),
+ChatGPT can use the same allowance. The activity chart only shows Codex tokens.
 
 ## Install
 
@@ -62,6 +67,13 @@ active window.
 
 [How usage checks and scheduling work](docs/guide.md#how-it-works) ·
 [Report a security issue][security]
+
+## In preview
+
+I’m testing an optional [Antigravity quota card](docs/guide.md#antigravity-preview)
+based on [dongyue-19’s contribution](https://github.com/benthompsondev/usageloop/pull/14).
+It’s off by default and checks Gemini limits on demand. It doesn’t start
+Antigravity windows. The current download doesn’t include this preview.
 
 ## Help and feedback
 

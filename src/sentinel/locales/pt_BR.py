@@ -1,6 +1,19 @@
 """Generated translations; native review is pending. English source keys are stable."""
 
 MESSAGES = {
+    "Codex automation": "Automação do Codex",
+    "Refresh Codex": "Atualizar Codex",
+    "Antigravity · Gemini": "Antigravity · Gemini",
+    "Antigravity · Preview": "Antigravity · Prévia",
+    "Check Antigravity": "Consultar Antigravity",
+    "Checking Antigravity…": "Consultando Antigravity…",
+    "Show Antigravity": "Mostrar Antigravity",
+    "Show Gemini limits on the Dashboard. Each check contacts Google through the signed-in Antigravity CLI. No automatic starts.": "Mostra os limites do Gemini no painel. Cada consulta acessa o Google pela sua sessão da CLI do Antigravity. Sem inícios automáticos.",
+    "Manual checks only. Scheduling applies to Codex.": "Apenas consultas manuais. O agendamento só vale para o Codex.",
+    "Couldn’t read Gemini limits. Check your CLI version and sign-in.": "Não foi possível ler os limites do Gemini. Confira a versão da CLI e seu login.",
+    "Install Antigravity CLI 1.5.22 or later and sign in.": "Instale a CLI do Antigravity 1.5.22 ou posterior e entre na sua conta.",
+    "Check Antigravity again for current limits.": "Consulte o Antigravity novamente para ver os limites atuais.",
+    "Your plan may share this allowance with ChatGPT. Activity only shows Codex tokens.": "Seu plano pode compartilhar essa cota com o ChatGPT. A atividade só mostra tokens do Codex.",
     "Codex totals can arrive late or change after a check.": "Os totais do Codex podem demorar ou mudar após uma consulta.",
     "Date (UTC)": "Data (UTC)",
     "Open Codex Settings → Usage & billing → Usage limit resets.": "Abra Configurações do Codex → Uso e faturamento → Redefinições do limite de uso.",

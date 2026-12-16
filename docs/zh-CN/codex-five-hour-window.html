@@ -57,7 +57,7 @@
       <p><strong>窗口正在运行，并不能证明它是由 UsageLoop 启动的。</strong>另一个 Codex 会话也可能启动窗口。如果较早的一次启动仍未确认，UsageLoop 会保留该结果，不会自动重试该次请求。不要仅仅为了得到“已确认”标签，就重复发送结果不确定的启动请求。可参阅<a href="https://github.com/benthompsondev/usageloop/blob/main/docs/1.4.0-review-follow-up.md#why-the-clock-formula-was-not-changed">确认限制及受控反例（英文）</a>。</p>
 
       <h2>每周额度是另一项限制</h2>
-      <p>5 小时窗口重置不会重置每周额度。OpenAI 文档说明部分使用场景共享额度，并可能另有每周限制。UsageLoop 显示上次已知的每周用量信息，并在每周额度接近耗尽时阻止自动启动。它无法更改这些限制。请查阅适用于你所用方案的<a href="https://learn.chatgpt.com/docs/pricing">当前官方用量说明</a>。</p>
+      <p>五小时窗口重置不会补充每周额度。部分套餐只有每周额度。UsageLoop 可以显示该额度，但没有可安排的五小时窗口。如果你的套餐共享额度，使用 ChatGPT 也可能消耗额度。活动图表只显示 Codex 的令牌用量。详见 <a href="https://help.openai.com/en/articles/20001625-understanding-chatgpt-and-codex-shared-usage-limits">OpenAI 共享额度说明</a>。</p>
 
       <h2>定时启动不等于使用储备重置次数</h2>
       <p>UsageLoop 不会使用 Codex 的 banked resets（储备重置次数），也不会购买额度。它只会在符合条件时，发送一个小型请求来启动下一个正常窗口。它无法提前结束正在运行的窗口，也无法补充每周额度。关于 banked resets 这一独立账号功能，请参阅 <a href="https://help.openai.com/en/articles/20001498-how-banked-codex-resets-work">OpenAI 的说明</a>。</p>

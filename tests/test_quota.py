@@ -62,6 +62,26 @@ class QuotaNormalizationTests(unittest.TestCase):
         }
         self.assertEqual("ambiguous", select_five_hour(normalize_rate_limits(payload, 2000000000)).status)
 
+    def test_weekly_account_cannot_borrow_a_model_window(self):
+        from sentinel.classifier import classify
+        def bucket(name, minutes):
+            return {"limitId": name, "primary": {"usedPercent": 0,
+                    "windowDurationMins": minutes, "resetsAt": 2000018000}}
+        limits = {"codex": bucket("codex", 10080), "other": bucket("other", 300)}
+        observations = [normalize_rate_limits({"rateLimitsByLimitId": limits}, t)
+                        for t in range(2000000000, 2000000040, 10)]
+        self.assertEqual("ABSENT", classify(observations).state)
+        self.assertTrue(all(s.valid_weekly_only for s in observations))
+        self.assertIsNone(select_five_hour(observations[-1]).window)
+
+    def test_unknown_restriction_is_a_block_without_retaining_free_text(self):
+        snapshot = normalize_rate_limits({"rateLimits": {
+            "limitId": "codex", "rateLimitReachedType": "new_private_failure",
+            "primary": {"usedPercent": 0, "windowDurationMins": 300, "resetsAt": 2000018000}
+        }}, 2000000000)
+        self.assertEqual("usage_restricted", select_five_hour(snapshot).window.blocked_reason)
+        self.assertNotIn("new_private_failure", repr(snapshot))
+
     def test_malformed_window_is_ignored_without_raising(self):
         payload = {"rateLimits": {"primary": {"usedPercent": "many", "windowDurationMins": 300}}}
         snapshot = normalize_rate_limits(payload, 2000000000)
