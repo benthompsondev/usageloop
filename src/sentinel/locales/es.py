@@ -866,7 +866,7 @@ MESSAGES = {
     "Welcome to UsageLoop": "Te damos la bienvenida a UsageLoop",
     "See how much ChatGPT and Codex you have left, and when it resets.": "Mira cuánto te queda de ChatGPT y Codex, y cuándo se reinicia.",
     "Get the ChatGPT desktop app": "Instala la app de escritorio de ChatGPT",
-    "UsageLoop asks the app on this PC how much you have left. The ChatGPT website and phone app can’t share that. If you already use Codex, you’re set.": "UsageLoop le pregunta a la app de este equipo cuánto te queda. La web y la app móvil de ChatGPT no pueden compartirlo. Si ya usas Codex, no necesitas nada más.",
+    "UsageLoop asks the app on this PC how much you have left. The ChatGPT website, phone app and older ChatGPT Classic app can’t share that. If you already use Codex, you’re set.": "UsageLoop le pregunta a la app de este equipo cuánto te queda. La web, la app móvil y la antigua app ChatGPT Classic no pueden compartirlo. Si ya usas Codex, no necesitas nada más.",
     "Get ChatGPT": "Obtener ChatGPT",
     "Look again": "Buscar de nuevo",
     "Looking…": "Buscando…",

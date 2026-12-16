@@ -866,7 +866,7 @@ ZH_CN = {
     "Welcome to UsageLoop": "欢迎使用 UsageLoop",
     "See how much ChatGPT and Codex you have left, and when it resets.": "查看 ChatGPT 和 Codex 还剩多少额度，以及何时重置。",
     "Get the ChatGPT desktop app": "安装 ChatGPT 桌面应用",
-    "UsageLoop asks the app on this PC how much you have left. The ChatGPT website and phone app can’t share that. If you already use Codex, you’re set.": "UsageLoop 会向这台电脑上的应用查询剩余额度，ChatGPT 网页版和手机应用无法提供。如果已经在用 Codex，就无需安装。",
+    "UsageLoop asks the app on this PC how much you have left. The ChatGPT website, phone app and older ChatGPT Classic app can’t share that. If you already use Codex, you’re set.": "UsageLoop 会向这台电脑上的应用查询剩余额度，ChatGPT 网页版、手机应用和旧版 ChatGPT Classic 都无法提供。如果已经在用 Codex，就无需安装。",
     "Get ChatGPT": "获取 ChatGPT",
     "Look again": "重新查找",
     "Looking…": "正在查找…",

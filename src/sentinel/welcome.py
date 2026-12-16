@@ -103,8 +103,8 @@ class WelcomeDialog(QDialog):
 
         page, layout = _scroll_page()
         self.app_step = _Step(1, "Get the ChatGPT desktop app",
-                              "UsageLoop asks the app on this PC how much you have left. The ChatGPT website and "
-                              "phone app can’t share that. If you already use Codex, you’re set.")
+                              "UsageLoop asks the app on this PC how much you have left. The ChatGPT website, phone "
+                              "app and older ChatGPT Classic app can’t share that. If you already use Codex, you’re set.")
         self.get_app = _button("Get ChatGPT", "external")
         self.get_app.clicked.connect(lambda: QDesktopServices.openUrl(QUrl(CHATGPT_DOWNLOAD)))
         self.look = _button("Look again", "refresh")

@@ -866,7 +866,7 @@ MESSAGES = {
     "Welcome to UsageLoop": "UsageLoop へようこそ",
     "See how much ChatGPT and Codex you have left, and when it resets.": "ChatGPT と Codex の残りとリセット時刻を確認できます。",
     "Get the ChatGPT desktop app": "ChatGPT デスクトップアプリを用意",
-    "UsageLoop asks the app on this PC how much you have left. The ChatGPT website and phone app can’t share that. If you already use Codex, you’re set.": "UsageLoop は、この PC のアプリに残りを問い合わせます。ChatGPT のウェブ版やスマホアプリからは取得できません。すでに Codex を使っている場合は準備完了です。",
+    "UsageLoop asks the app on this PC how much you have left. The ChatGPT website, phone app and older ChatGPT Classic app can’t share that. If you already use Codex, you’re set.": "UsageLoop は、この PC のアプリに残りを問い合わせます。ChatGPT のウェブ版、スマホアプリ、旧アプリの ChatGPT Classic からは取得できません。すでに Codex を使っている場合は準備完了です。",
     "Get ChatGPT": "ChatGPT を入手",
     "Look again": "もう一度探す",
     "Looking…": "検索中…",

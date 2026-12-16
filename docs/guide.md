@@ -85,8 +85,10 @@ usage reading or a schedule check. You can leave scheduling off.
 
 **Usage pace** tells you whether you’re going through allowance faster or
 slower than time is passing. Hover over it for the numbers behind the label,
-based on your last check. The weekly card also shows how much you could use
-each day and still have some left at the reset.
+based on your last check. Once there are two checks at least five minutes
+apart, the card also says how much you’ve used since the earlier one. The
+weekly card shows how much you could use each day and still have some left at
+the reset.
 
 ### What counts toward your allowance
 
@@ -114,10 +116,12 @@ five-hour allowance could run out. It’s based only on those checks and can’t
 know what you’ll do next. With too few checks, UsageLoop doesn’t guess. There’s
 no weekly estimate.
 
-History disappears when you quit unless you turn on **Keep usage history on
-this PC**. Saved checks are deleted after 90 days. Use
-**Settings → Usage monitoring → Clear history** to delete them sooner.
-Background refresh gives you a fuller chart.
+History disappears when you quit unless you choose to keep it. On an empty
+**History** tab, choose **Keep my usage history**. You can also turn on **Keep
+usage history on this PC** there or in Settings. Saved checks are deleted after
+90 days. Use **Settings → Usage monitoring → Clear history** to delete them
+sooner. Only your own refreshes are saved unless you also choose **Check every
+15 minutes**. Those checks don’t use your allowance and give you a fuller chart.
 
 The **Banked resets** card shows the total available, next reported expiry
 and time left. **See reset details** opens individual deadlines. If a covered
