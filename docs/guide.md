@@ -130,12 +130,14 @@ All Antigravity options start off. Turning them off leaves your Codex settings a
 1. Install the [official Antigravity CLI](https://antigravity.google/docs/getting-started/)
    (1.5.22 or later). The desktop app alone may not install it. Sign in and
    check that `agy usage` works in your terminal.
-2. Open **Settings → Show Antigravity**. Choose **Check Antigravity** on
+2. Open **Settings → Track Antigravity usage**. Choose **Check Antigravity limits** there, on
    the Dashboard, in the tray or in the mini view.
-3. For background checks, turn on **Refresh Antigravity every 10 minutes**.
-   You can leave it off and still use the scheduler.
+3. For background checks, turn on **Check limits every 10 minutes**.
+   This reads your quota without sending a prompt. Scheduling works independently.
 
-The three views share one reading from your usual CLI profile.
+![Antigravity settings on Windows](screenshots/1.6.1/antigravity-settings.png)
+
+These views share one reading from your usual CLI profile.
 Each check contacts Google. Readings expire after 15 minutes and clear if
 a check fails. The CLI reports [separate model groups](https://antigravity.google/docs/cli/commands/usage/).
 The label “Claude / GPT” doesn’t mean your account has every model in the group.
@@ -151,13 +153,13 @@ Use the verified Windows x64 CLI 1.5.31 installed under
 the new build has been checked. Linux and partner models support quota
 checks only. There’s no partner wake request.
 
-1. Choose **Sign in for scheduling** and use the same Google account.
+1. Choose **Sign in to start Gemini windows** and use the same Google account.
    Google handles this separate sign-in. It keeps your usual plugins,
    startup hooks and tools out of scheduled requests.
-2. Choose **Sync schedule** to check an existing clock. Allow about a minute.
-   To start an unused window yourself, choose **Start Gemini window** and confirm.
+2. On the Dashboard, choose **Check the clock** to verify the reset. Allow about a minute.
+   To start an unused window yourself, choose **Start one Gemini window** and confirm.
 3. For automatic starts, open **Gemini schedule**, choose a routine, tick
-   **Automatic Gemini starts** and save. Leave UsageLoop running and the PC awake.
+   **Schedule Gemini windows** and save. Leave UsageLoop running and the PC awake.
 
 **Once each day** checks at your chosen time. **Weekly routine** uses a
 different first time for each day and continues after resets until the
@@ -174,7 +176,7 @@ usage. It can’t start a five-hour window. Low weekly quota suspends starts.
 
 **Pause until tomorrow** stops automatic starts until the next daily or
 weekly start. Google’s own clock can keep running. Turn off automatic starts
-to stop continuous scheduling. Turning off **Show Antigravity** also turns
+to stop continuous scheduling. Turning off **Track Antigravity usage** also turns
 off its schedule and background checks. A request already sent can’t be recalled.
 
 **Gemini history** distinguishes UsageLoop starts from Google renewals.

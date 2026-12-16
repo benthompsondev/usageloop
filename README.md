@@ -70,10 +70,10 @@ active window.
 
 ## Also using Antigravity?
 
-Turn on **Show Antigravity** in Settings to check Gemini and partner
-allowances from the Dashboard, tray or mini view. You'll need the signed-in
-Antigravity CLI. Checking every ten minutes and automatic starts are
-separate options. All three are off by default.
+Open **Settings → Track Antigravity usage** and choose **Check Antigravity limits**.
+You'll need the signed-in Antigravity CLI. You can check from the Dashboard,
+tray or mini view. The optional ten-minute check just reads your quota.
+It won't send a prompt or start a window.
 
 On Windows, Gemini gets its own schedule. Google can renew a five-hour
 window on its own. When that happens, UsageLoop follows the new reset
@@ -87,8 +87,11 @@ models support monitoring only.
 [Setup and CLI requirements](docs/guide.md#antigravity-monitoring) ·
 [See the schedule and quota card](docs/gallery.md#antigravity)
 
-Thanks to [dongyue-19](https://github.com/benthompsondev/usageloop/pull/14)
-for the original Antigravity integration and dashboard work.
+## Thanks to [dongyue-19](https://github.com/dongyue-19)
+
+[Their original contribution](https://github.com/benthompsondev/usageloop/pull/14)
+brought Antigravity to UsageLoop. I adapted their dashboard, quota checks
+and window scheduling so you can use Gemini alongside Codex.
 
 ## Help and feedback
 
