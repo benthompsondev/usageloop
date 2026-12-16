@@ -125,35 +125,71 @@ window to schedule. A separate model limit isn’t a substitute.
 
 ## Antigravity monitoring
 
-If you use Antigravity as well as Codex, install the
-[official Antigravity CLI](https://antigravity.google/docs/getting-started/)
-(1.5.22 or later). The desktop app alone may not install the CLI.
-Check that `agy usage` works in your terminal. Sign in through Google if prompted.
+These steps are for the **v1.6.0 preview**. v1.5.3 only supports Codex.
+All Antigravity options start off. Turning them off leaves your Codex settings alone.
 
-1. Open **Settings** and turn on **Show Antigravity**.
-2. Choose **Check Antigravity** on the Dashboard, in the tray or in the mini view.
-3. If you’d like it to update while you work, turn on **Refresh Antigravity every 10 minutes**.
-   This is separate from Codex background refresh. Both Antigravity switches start off.
+1. Install the [official Antigravity CLI](https://antigravity.google/docs/getting-started/)
+   (1.5.22 or later). The desktop app alone may not install it. Sign in and
+   check that `agy usage` works in your terminal.
+2. Open **Settings → Show Antigravity**. Choose **Check Antigravity** on
+   the Dashboard, in the tray or in the mini view.
+3. For background checks, turn on **Refresh Antigravity every 10 minutes**.
+   You can leave it off and still use the scheduler.
 
-The bars show how much is left in each [model group](https://antigravity.google/docs/cli/commands/usage/).
-Google calls one group “Claude and GPT models” even when your account only
-lists Claude models. Availability depends on your account. An omitted group
-or period disappears from the next reading. It doesn’t count as zero.
+The three views share one reading from your usual CLI profile.
+Each check contacts Google. Readings expire after 15 minutes and clear if
+a check fails. The CLI reports [separate model groups](https://antigravity.google/docs/cli/commands/usage/).
+The label “Claude / GPT” doesn’t mean your account has every model in the group.
+An absent bar means the CLI didn’t report a usable reading for that limit.
 
-**Start unconfirmed** means the allowance is full. A reset time can move
-forward on each check while it’s full, so UsageLoop waits for a reading below
-100% with a future reset time before counting down. Hover over that line for
-the local reset date. When the deadline passes, check again. A failed check
-clears the old reading, and readings expire after 15 minutes.
+A full allowance can have a moving reset time. UsageLoop doesn’t count that
+down as an active window. The schedule checks the clock separately.
 
-All three views use the same check. UsageLoop runs `agy --version` and then
-`agy usage --json` in an empty temporary folder. The CLI contacts Google
-through your existing sign-in. [Google’s terms](https://antigravity.google/terms/)
-apply. UsageLoop keeps the readings in memory and never reads Antigravity
-transcripts or sends prompts. Switching the integration off cancels any
-check, clears the readings and turns off its background refresh.
+### Schedule Gemini on Windows
 
-Scheduling, banked resets, usage alerts and the activity chart apply to Codex.
+Use the verified Windows x64 CLI 1.5.31 installed under
+`%LOCALAPPDATA%\agy\bin`. If that build changes, starts stop until
+the new build has been checked. Linux and partner models support quota
+checks only. There’s no partner wake request.
+
+1. Choose **Sign in for scheduling** and use the same Google account.
+   Google handles this separate sign-in. It keeps your usual plugins,
+   startup hooks and tools out of scheduled requests.
+2. Choose **Sync schedule** to check an existing clock. Allow about a minute.
+   To start an unused window yourself, choose **Start Gemini window** and confirm.
+3. For automatic starts, open **Gemini schedule**, choose a routine, tick
+   **Automatic Gemini starts** and save. Leave UsageLoop running and the PC awake.
+
+**Once each day** checks at your chosen time. **Weekly routine** uses a
+different first time for each day and continues after resets until the
+overnight pause. **Continuous** follows an established clock. Start the
+first window manually if there isn’t one yet. A scheduled time is a chance
+to start a window. It can’t move one that Google already set.
+
+Google sometimes renews a window without a prompt. UsageLoop follows the
+new deadline when four checks agree and it lines up with the previous
+clock. After sleep it checks the current window without replaying missed
+starts. Only a full, moving five-hour allowance with enough weekly quota
+can trigger a short Gemini request. A weekly-only account can still show
+usage. It can’t start a five-hour window. Low weekly quota suspends starts.
+
+**Pause until tomorrow** stops automatic starts until the next daily or
+weekly start. Google’s own clock can keep running. Turn off automatic starts
+to stop continuous scheduling. Turning off **Show Antigravity** also turns
+off its schedule and background checks. A request already sent can’t be recalled.
+
+**Gemini history** distinguishes UsageLoop starts from Google renewals.
+A change in usage alone can’t tell us who sent a request. If a start is
+unclear, UsageLoop won’t send another request to find out. Use **Sync
+schedule** to look for a confirmed new clock.
+
+Starts use the official CLI and included quota, with [credit fallback](https://antigravity.google/docs/cli/credits/)
+off for the run. The scheduler checks the CLI and Google sign-in, rejects
+hooks, plugins and MCP servers, and runs in an empty folder with tool access
+denied. A changed sign-in requires you to review and save your schedule again.
+Local records include reset times, rounded usage, start outcomes and a
+fingerprint of the scheduling account. UsageLoop doesn’t read conversation
+transcripts, copy credentials or store model replies.
 
 ## Interface language
 

@@ -61,7 +61,7 @@ folder. Tray and alert support depend on your desktop session.
 
 UsageLoop talks to your installed Codex runtime. It uses no API key or telemetry
 and does not read your conversations or sign-in files. Usage and activity
-checks are read-only. Each scheduled start uses one small request from your
+checks are read-only. Each Codex start uses one small request from your
 existing allowance. UsageLoop cannot add quota, bypass a limit, or reset an
 active window.
 
@@ -70,13 +70,17 @@ active window.
 
 ## Also using Antigravity?
 
-In v1.6.0, turn on **Show Antigravity** in Settings to see Gemini and
-partner model limits alongside Codex. Check them when you want or turn on
-a separate ten-minute refresh. You’ll need the signed-in Antigravity CLI.
-Scheduling stays with Codex.
+**v1.6.0 preview.** The current v1.5.3 download is for Codex. In the preview,
+turn on **Show Antigravity** to check Gemini and partner allowances from the
+Dashboard, tray or mini view. Antigravity and automatic starts are off by default.
 
-[Setup and quota details](docs/guide.md#antigravity-monitoring) ·
-[See the card and mini view](docs/gallery.md#antigravity)
+On Windows, Gemini gets its own schedule. Google can renew a five-hour
+window on its own. When that happens, UsageLoop follows the new reset
+without sending a prompt. If a window needs starting, one short request
+uses your included allowance. A schedule can’t move a reset Google already set.
+
+[Setup and CLI requirements](docs/guide.md#antigravity-monitoring) ·
+[See the schedule and quota card](docs/gallery.md#antigravity)
 
 Thanks to [dongyue-19](https://github.com/benthompsondev/usageloop/pull/14)
 for the original Antigravity integration and dashboard work.

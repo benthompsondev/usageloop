@@ -41,15 +41,17 @@ $expected = (Get-Content .\UsageLoop-Setup.exe.sha256).Split()[0]
 
 ## 同时使用 Antigravity？
 
-从 v1.6.0 开始，可在设置中开启“显示 Antigravity”。需要安装并登录 [Antigravity CLI](https://antigravity.google/docs/getting-started/)（1.5.22 或更高版本）。在概览、托盘或迷你窗口中手动查看 Gemini 和其他模型组的剩余额度，也可单独开启每 10 分钟自动刷新。两项设置默认关闭。
+**v1.6.0 预览版。** 当前可下载的 v1.5.3 仅支持 Codex。在预览版中，可在设置里开启“显示 Antigravity”，通过已登录的官方 CLI 在概览、托盘或迷你窗口中查看 Gemini 和其他模型组的额度。每 10 分钟自动刷新和自动启动均需单独开启。所有 Antigravity 选项默认关闭。
 
-每次查询均通过官方 CLI 连接 Google。额度为 100% 时，重置时间可能随查询变化，因此显示“尚未确认开始时间”。UsageLoop 不读取对话记录，也不向 Antigravity 发送提示。自动启动仅适用于 Codex。
+Windows 版提供独立的 Gemini 启动计划。Google 可能会自动更新五小时窗口。这时 UsageLoop 只跟踪新的重置时间，不会发送提示。确认需要启动时，才会发送一次简短的请求，消耗套餐内额度。计划无法更改 Google 已设定的重置时间。
 
-[查看额度卡片](docs/screenshots/1.6.0/antigravity-zh.png) · 感谢 [dongyue-19 的贡献](https://github.com/benthompsondev/usageloop/pull/14)。
+启动功能需要经过验证的 Windows CLI 1.5.31，并使用独立配置登录同一个 Google 账号。Linux 和合作方模型组仅支持查看额度。若只有每周额度，则无法启动五小时窗口。
+
+[设置与 CLI 要求（英文）](docs/guide.md#antigravity-monitoring) · [查看额度卡片](docs/screenshots/1.6.0/antigravity-zh.png) · [查看启动计划](docs/screenshots/1.6.0/gemini-schedule-zh.png) · 感谢 [dongyue-19 的贡献](https://github.com/benthompsondev/usageloop/pull/14)。
 
 ## 隐私与帮助
 
-UsageLoop 与本机 Codex 通信，无需 API 密钥，不发送遥测，也不读取对话和登录文件。用量和活动检查只读。每次计划启动会从现有额度中发送一次小请求。UsageLoop 不会增加额度、绕过限制或提前重置当前窗口。
+UsageLoop 与本机 Codex 通信，无需 API 密钥，不发送遥测，也不读取对话和登录文件。用量和活动检查只读。每次启动 Codex 窗口会发送一次简短请求，消耗现有额度。UsageLoop 不会增加额度、绕过限制或提前重置当前窗口。
 
 在“设置 → 语言”中可选择简体中文。请从托盘完全退出后重新打开。若读取用量失败，请使用“设置 → Codex 连接 → 检查连接”。
 
