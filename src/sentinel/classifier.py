@@ -15,12 +15,12 @@ class Classification:
     evidence: dict[str, Any]
 
 
-def classify(snapshots: Sequence[QuotaSnapshot]) -> Classification:
+def classify(snapshots: Sequence[QuotaSnapshot], *, limit_id: str = "codex") -> Classification:
     if not snapshots:
         return _unknown("No observations are available.", {"sample_count": 0})
 
     ordered = sorted(snapshots, key=lambda item: item.observed_at)
-    selections = [select_five_hour(snapshot) for snapshot in ordered]
+    selections = [select_five_hour(snapshot, limit_id=limit_id) for snapshot in ordered]
     evidence: dict[str, Any] = {"sample_count": len(ordered)}
 
     if any(selection.status == "ambiguous" for selection in selections):

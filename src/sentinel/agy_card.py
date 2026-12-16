@@ -66,7 +66,7 @@ class AntigravityCard:
         self.next_read = 0.0
         self.cancel()
         self.card.setVisible(enabled)
-        self._clear(tr("Scheduling applies to Codex only."))
+        self._clear(tr("Quota checks use your usual Antigravity CLI profile and contact Google."))
 
     def set_background(self, enabled: bool):
         self.background = self.enabled and enabled
@@ -74,7 +74,7 @@ class AntigravityCard:
             self.next_read = 0.0
         elif self.process is not None and self.automatic_read:
             self.cancel()
-            self._clear(tr("Scheduling applies to Codex only."))
+            self._clear(tr("Quota checks use your usual Antigravity CLI profile and contact Google."))
 
     def _clear(self, message):
         self.buckets = ()

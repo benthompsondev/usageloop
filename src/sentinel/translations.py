@@ -1,6 +1,23 @@
 """Simplified Chinese display catalogue; English source text is the key."""
 
 ZH_CN = {
+    "Start once a day. Wait until tomorrow for the next start.": "每天只启动一次，次日再启动。",
+    "Cancel": "取消",
+    "Save schedule": "保存计划",
+    "Scheduling uses a separate Google sign-in.": "计划启动需单独登录 Google。",
+    "Google account changed. Check your sign-in and save the schedule again.": "Google 账号已更改。请确认登录信息并重新保存计划。",
+    "Gemini starts require the verified Windows CLI 1.5.31.": "启动 Gemini 需要已验证的 Windows CLI 1.5.31。",
+    "Check the scheduling profile. Hooks, plugins and MCP must be off.": "请检查计划配置。必须关闭钩子、插件和 MCP。",
+    "Weekly allowance too low": "每周剩余额度不足",
+    "No active Gemini window": "当前没有活动的 Gemini 窗口",
+    "Sign in for scheduling": "登录计划专用账号",
+    "Signed in for scheduling": "已登录计划专用账号",
+    "Gemini schedule": "Gemini 计划",
+    "Use the same Google account in both profiles. Each start sends one short Gemini request using your allowance.": "两个配置请使用同一 Google 账号。每次启动都会发送一条简短的 Gemini 请求并消耗额度。",
+    "Automatic Gemini starts": "自动启动 Gemini",
+    "Start at these times, then continue after resets until the overnight pause.": "按以下时间启动，重置后自动继续，直到夜间暂停。",
+    "Start Gemini window": "启动 Gemini 窗口",
+    "Quota checks use your usual Antigravity CLI profile and contact Google.": "额度查询使用常用的 Antigravity CLI 配置并连接 Google。",
     "Refresh Antigravity every 10 minutes": "每 10 分钟刷新 Antigravity",
     "Check model limits through your signed-in Antigravity CLI. Each check contacts Google. Scheduling applies to Codex only.": "通过已登录的 Antigravity CLI 查询模型额度。每次查询都会连接 Google。计划仅适用于 Codex。",
     "Scheduling applies to Codex only.": "计划仅适用于 Codex。",

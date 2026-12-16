@@ -1,0 +1,335 @@
+"""Independent Gemini scheduling controls. No scheduler work runs on the UI thread."""
+from __future__ import annotations
+
+from dataclasses import replace
+import os
+import threading
+import time
+
+from PySide6.QtCore import QLocale, QObject, QThreadPool, QTime, Signal, Slot
+from PySide6.QtWidgets import (
+    QApplication, QCheckBox, QComboBox, QDialog, QDialogButtonBox,
+    QGridLayout, QLabel, QMessageBox, QPushButton, QVBoxLayout,
+)
+
+from .activity import activity_time
+from .agy_runtime import AgyHistory, AgyOperationRunner, ERRORS, Outcome
+from .agy_schedule import AgySchedule
+from .agy_trigger import AgyBlocked, AgyHeadlessRunner
+from .i18n import tr, ui_locale
+from .schedule import CONTINUOUS, DAILY, WEEKLY
+from .ui_components import TimeEntry
+from .usage_snapshot import _time_left
+
+
+def _message(status):
+    if status == "account_changed":
+        return tr("Google account changed. Check your sign-in and save the schedule again.")
+    if status in {"runtime_missing", "runtime_unverified"}:
+        return tr("Gemini starts require the verified Windows CLI 1.5.31.")
+    if status in {"profile_unsafe", "workspace_unsafe"}:
+        return tr("Check the scheduling profile. Hooks, plugins and MCP must be off.")
+    if status in {"needs_review", "reserved", "launch_attempted", "request_possibly_sent", "failed_guarded"}:
+        return tr("Start outcome unclear · No retry")
+    if status in {"cooldown", "already_recorded", "reset_buffer"}:
+        return tr("Start already handled safely")
+    return {
+        "verified": tr("Confirmed"),
+        "already_anchored": tr("Confirmed"),
+        "weekly_exhausted": tr("Weekly allowance too low"),
+        "unanchored": tr("No active Gemini window"),
+        "sign_in_required": tr("Sign in for scheduling"),
+        "signed_in": tr("Signed in for scheduling"),
+        "failed_recoverable": tr("Not sent"),
+        "busy": tr("Waiting"),
+        "cancelled": tr("Not sent"),
+    }.get(status, tr("Schedule needs attention"))
+
+
+def _note(text):
+    label = QLabel(text)
+    label.setWordWrap(True)
+    return label
+
+
+class ScheduleDialog(QDialog):
+    def __init__(self, plan, parent):
+        super().__init__(parent)
+        self.setWindowTitle(tr("Gemini schedule"))
+        self.setMinimumWidth(592)
+        layout = QVBoxLayout(self)
+        layout.addWidget(_note(tr("Use the same Google account in both profiles. Each start sends one short Gemini request using your allowance.")))
+        self.enabled = QCheckBox(tr("Automatic Gemini starts"))
+        self.enabled.setChecked(plan.enabled)
+        layout.addWidget(self.enabled)
+        self.mode = QComboBox()
+        self.mode.addItem(tr("Continuous"), CONTINUOUS)
+        self.mode.addItem(tr("Once each day"), DAILY)
+        self.mode.addItem(tr("Weekly routine"), WEEKLY)
+        self.mode.setCurrentIndex(self.mode.findData(plan.mode))
+        self.mode.setAccessibleName(tr("Schedule"))
+        layout.addWidget(self.mode)
+        self.hint = _note("")
+        layout.addWidget(self.hint)
+        form = QGridLayout()
+        layout.addLayout(form)
+        form.setHorizontalSpacing(14)
+        self.labels = []
+        self.times = []
+        for label, stamp in zip(
+            (tr("Start time"), tr("Monday"), tr("Tuesday"), tr("Wednesday"), tr("Thursday"),
+             tr("Friday"), tr("Saturday"), tr("Sunday")), (plan.daily, *plan.weekly),
+        ):
+            field = TimeEntry(QTime(*stamp))
+            field.setAccessibleName(label)
+            field.setStyleSheet("QTimeEdit { min-width: 108px; }")
+            caption = QLabel(label)
+            caption.setBuddy(field)
+            index = len(self.times)
+            if index == 0:
+                form.addWidget(caption, 0, 0)
+                form.addWidget(field, 0, 1, 1, 3)
+            else:
+                row, column = divmod(index - 1, 2)
+                form.addWidget(caption, row + 1, column * 2)
+                form.addWidget(field, row + 1, column * 2 + 1)
+            self.labels.append(caption)
+            self.times.append(field)
+        # Long day names or a wide fallback font can steal the space
+        # required by the native spin buttons. Keep full accessible names.
+        if any(c.fontMetrics().horizontalAdvance(c.text()) > 94 for c in self.labels[1:]):
+            for day, caption in enumerate(self.labels[1:], 1):
+                caption.setToolTip(caption.text())
+                caption.setText(ui_locale().dayName(day, QLocale.FormatType.ShortFormat))
+        self.mode.currentIndexChanged.connect(self._show_fields)
+        buttons = QDialogButtonBox(QDialogButtonBox.StandardButton.Save | QDialogButtonBox.StandardButton.Cancel)
+        buttons.button(QDialogButtonBox.StandardButton.Save).setText(tr("Save schedule"))
+        buttons.accepted.connect(self.accept)
+        buttons.rejected.connect(self.reject)
+        layout.addWidget(buttons)
+        self._show_fields()
+
+    def _show_fields(self):
+        mode = self.mode.currentData()
+        self.hint.setText({
+            CONTINUOUS: tr("Start the next window after the current reset and safety check."),
+            DAILY: tr("Start once a day. Wait until tomorrow for the next start."),
+            WEEKLY: tr("Start at these times, then continue after resets until the overnight pause."),
+        }[mode])
+        for i in range(len(self.times)):
+            visible = mode == (DAILY if i == 0 else WEEKLY)
+            self.labels[i].setVisible(visible)
+            self.times[i].setVisible(visible)
+        self.adjustSize()
+
+    def plan(self):
+        stamps = tuple((t.time().hour(), t.time().minute()) for t in self.times)
+        return AgySchedule(self.enabled.isChecked(), self.mode.currentData(), stamps[0], stamps[1:])
+
+
+class AgyControls(QObject):
+    completed = Signal(object, object)
+
+    def __init__(self, window, card):
+        super().__init__(window)
+        self.window = window
+        self.controller = window.controller
+        self.root = self.controller.store.path.parent
+        self.history = AgyHistory(self.root / "agy-gemini.jsonl")
+        self.active = None
+        self.handled = None
+        self.notice = ""
+        self.reset = None
+        self.supported = os.name == "nt"
+        if not self.supported:
+            card.card.layout().addWidget(_note(tr("Gemini starts require the verified Windows CLI 1.5.31.")))
+            return
+        self.completed.connect(self._finished)
+        QApplication.instance().aboutToQuit.connect(self.cancel)
+        layout = card.card.layout()
+        self.status = _note("")
+        heading = QGridLayout()
+        layout.addLayout(heading)
+        heading.setColumnStretch(0, 1)
+        heading.addWidget(self.status, 0, 0)
+        buttons = QGridLayout()
+        layout.addLayout(buttons)
+        self.start = QPushButton(tr("Start Gemini window"))
+        self.start.clicked.connect(self.manual)
+        self.manage = QPushButton(tr("Gemini schedule"))
+        self.manage.clicked.connect(self.configure)
+        self.login = QPushButton(tr("Sign in for scheduling"))
+        self.login.clicked.connect(lambda: self.run("login"))
+        self.sync = QPushButton(tr("Sync schedule"))
+        self.sync.clicked.connect(self._sync_or_cancel)
+        self.recent = QPushButton(tr("Recent starts"))
+        self.recent.clicked.connect(self.show_history)
+        buttons.addWidget(self.start, 0, 0)
+        buttons.addWidget(self.manage, 0, 1)
+        buttons.addWidget(self.login, 1, 0)
+        buttons.addWidget(self.sync, 1, 1)
+        heading.addWidget(self.recent, 0, 1)
+        self.changed()
+
+    def _sync_or_cancel(self):
+        if self.active is None:
+            self.run("review")
+        else:
+            self.cancel()
+            self.sync.setEnabled(False)
+
+    def cancel(self):
+        if self.active is not None:
+            self.active.set()
+
+    def changed(self):
+        self.cancel()
+        self.handled = self.reset = None
+        self.notice = tr("Scheduling uses a separate Google sign-in.")
+        if self.supported and self.controller.settings.antigravity_enabled:
+            self._restore()
+
+    def _restore(self):
+        try:
+            self.history.account_tag = self.controller.settings.agy_schedule.account_tag
+            self.reset = self.history.latest_reset()
+        except ERRORS:
+            self.reset = None
+            self.notice = tr("Schedule needs attention")
+        self.render()
+
+    def render(self):
+        plan = self.controller.settings.agy_schedule
+        now = time.time()
+        parts = [tr("Gemini schedule"), tr("Automation is on") if plan.enabled else tr("Automation is off")]
+        if self.reset and self.reset > now:
+            parts.append(tr("Verified reset in {0}").format(_time_left(self.reset - now)))
+        opportunity = plan.opportunity(now, self.reset)
+        if opportunity.target and opportunity.target > now:
+            parts.append(tr("Next start around ") + activity_time(opportunity.target))
+        if self.notice and not (self.reset and self.reset > now and self.notice == tr("Confirmed")):
+            parts.append(self.notice)
+        self.status.setText(" · ".join(parts))
+        self.sync.setText(tr("Cancel") if self.active is not None else tr("Sync schedule"))
+        self.sync.setEnabled(self.active is None or not self.active.is_set())
+        for button in (self.login, self.start):
+            button.setEnabled(self.active is None)
+
+    def configure(self):
+        dialog = ScheduleDialog(self.controller.settings.agy_schedule, self.window)
+        if dialog.exec() and self.controller.settings.antigravity_enabled:
+            plan = dialog.plan()
+            if plan.enabled:
+                if self.active is None:
+                    self.run("authorize", pending=plan)
+                else:
+                    QMessageBox.information(self.window, tr("Gemini schedule"), tr("Checking Antigravity…"))
+            elif self.controller.set_agy_schedule(plan):
+                self.changed()
+                self.evaluate()
+            else:
+                self.window._show_persistence_warning()
+        dialog.deleteLater()
+
+    def manual(self):
+        if QMessageBox.question(
+            self.window, tr("Start Gemini window"),
+            tr("Use the same Google account in both profiles. Each start sends one short Gemini request using your allowance."),
+            QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No, QMessageBox.StandardButton.No,
+        ) == QMessageBox.StandardButton.Yes:
+            self.run("bootstrap")
+
+    def show_history(self):
+        try:
+            rows = [activity_time(a.created_at) + " · " + _message(a.state)
+                    for a in reversed(self.history.trigger_attempts()[-10:])]
+        except ERRORS:
+            rows = [tr("Schedule needs attention")]
+        QMessageBox.information(self.window, "Gemini · " + tr("Recent starts"), "\n".join(rows) or
+                                tr("No starts recorded yet. Starts made by UsageLoop will appear here after you use it."))
+
+    def evaluate(self):
+        settings = self.controller.settings
+        if not self.supported or not settings.antigravity_enabled or self.active is not None:
+            return
+        self.render()
+        now = time.time()
+        plan = settings.agy_schedule
+        if not plan.enabled:
+            return
+        opportunity = plan.opportunity(now, self.reset)
+        if (plan.mode == WEEKLY and self.reset is None and self.handled is None
+                and not opportunity.due(now)):
+            # A user might already be working. Check once on activation so
+            # an active clock can continue before the next morning start.
+            self.handled = ("sync", None)
+            self.run("sync")
+            return
+        key = (opportunity.mode, opportunity.boundary or opportunity.target)
+        if key == self.handled or (opportunity.mode != "sync" and not opportunity.due(now)):
+            return
+        self.handled = key
+        self.run(opportunity.mode, opportunity)
+
+    def run(self, mode, opportunity=None, pending=None):
+        if not self.supported or self.active is not None or not self.controller.settings.antigravity_enabled:
+            return
+        stop = self.active = threading.Event()
+        self.notice = tr("Checking Antigravity…")
+        self.render()
+        root, history = self.root, AgyHistory(self.history.path)
+        plan = self.controller.settings.agy_schedule
+
+        def due():
+            now = time.time()
+            current = plan.opportunity(now, opportunity.boundary)
+            return (current.mode == opportunity.mode and current.due(now) and opportunity.due(now)
+                    and current.boundary == opportunity.boundary)
+
+        def work():
+            outcome = Outcome("preflight_failed")
+            try:
+                if stop.is_set():
+                    return
+                if opportunity and not plan.account_tag:
+                    raise AgyBlocked("sign_in_required")
+                cli = AgyHeadlessRunner(root / "AntigravityProfile",
+                                        account_tag=plan.account_tag if mode not in {"authorize", "login"} else "")
+                if mode == "authorize":
+                    cli.preflight()
+                    outcome = replace(pending, account_tag=cli.account_tag)
+                elif mode == "login":
+                    cli.login()
+                    outcome = Outcome("signed_in")
+                else:
+                    outcome = AgyOperationRunner(cli, history, sleep=stop.wait, cancelled=stop.is_set).run(
+                        mode, boundary=opportunity.boundary if opportunity else None, due=due if opportunity else None,
+                    )
+            except AgyBlocked as exc:
+                outcome = Outcome(str(exc))
+            except ERRORS:
+                pass
+            finally:
+                self.completed.emit(stop, outcome)
+
+        QThreadPool.globalInstance().start(work)
+
+    @Slot(object, object)
+    def _finished(self, stop, outcome):
+        self.active = None
+        if self.controller.settings.antigravity_enabled:
+            if isinstance(outcome, AgySchedule) and not stop.is_set():
+                if self.controller.set_agy_schedule(outcome):
+                    self.changed()
+                    self.evaluate()
+                else:
+                    self.window._show_persistence_warning()
+                return
+            if stop.is_set():
+                self.notice = (_message("needs_review") if getattr(outcome, "sent", False)
+                               else tr("Stopped before sending"))
+            else:
+                self.notice = _message(outcome.status)
+                if outcome.status == "signed_in":
+                    self.handled = None
+            self._restore()

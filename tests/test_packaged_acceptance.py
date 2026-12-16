@@ -14,6 +14,7 @@ from sentinel.app import main
 class PackagedAcceptanceTests(unittest.TestCase):
     def test_real_pages_in_six_languages_without_production_startup(self):
         with tempfile.TemporaryDirectory() as directory, \
+                patch("sentinel.agy_controls.AgyHeadlessRunner", side_effect=AssertionError("Real Gemini")), \
                 patch("sentinel.app.CodexProvider", side_effect=AssertionError("Real provider")), \
                 patch("sentinel.app.AppStateStore", side_effect=AssertionError("Real settings")), \
                 patch("sentinel.app.SingleInstanceGuard", side_effect=AssertionError("Real IPC")), \
@@ -32,6 +33,7 @@ class PackagedAcceptanceTests(unittest.TestCase):
                     "about-1366x768.png", "about-720x560.png", "banked-resets.png", "confirmation.png",
                     "connection.png", "dashboard-1366x768.png", "dashboard-720x560.png", "dashboard-usage.png",
                     "mini-usage.png", "settings-1366x768.png", "settings-720x560.png", "token-activity.png",
+                    *(["gemini-schedule.png"] if os.name == "nt" else []),
                     "providers-mini.png", "providers-720.png", "providers-1366.png",
                     "update-available.png", "usage-snapshot.png", "weekly-schedule.png",
                 }, screenshots, entry["language"])

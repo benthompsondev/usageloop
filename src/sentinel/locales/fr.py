@@ -1,6 +1,23 @@
 """Generated translations; native review is pending. English source keys are stable."""
 
 MESSAGES = {
+    "Start once a day. Wait until tomorrow for the next start.": "Un seul démarrage par jour. Le suivant aura lieu demain.",
+    "Cancel": "Annuler",
+    "Save schedule": "Enregistrer",
+    "Scheduling uses a separate Google sign-in.": "La planification utilise une connexion Google distincte.",
+    "Google account changed. Check your sign-in and save the schedule again.": "Compte Google modifié. Vérifiez la connexion et enregistrez à nouveau la planification.",
+    "Gemini starts require the verified Windows CLI 1.5.31.": "Les démarrages Gemini nécessitent la CLI Windows 1.5.31 vérifiée.",
+    "Check the scheduling profile. Hooks, plugins and MCP must be off.": "Vérifiez le profil de planification. Désactivez les hooks, les extensions et MCP.",
+    "Weekly allowance too low": "Quota hebdomadaire insuffisant",
+    "No active Gemini window": "Aucune fenêtre Gemini active",
+    "Sign in for scheduling": "Connexion pour la planification",
+    "Signed in for scheduling": "Profil de planification connecté",
+    "Gemini schedule": "Planification Gemini",
+    "Use the same Google account in both profiles. Each start sends one short Gemini request using your allowance.": "Utilisez le même compte Google dans les deux profils. Chaque démarrage envoie une courte requête Gemini qui utilise votre quota.",
+    "Automatic Gemini starts": "Démarrages automatiques de Gemini",
+    "Start at these times, then continue after resets until the overnight pause.": "Démarre à ces heures, puis après chaque réinitialisation jusqu’à la pause de nuit.",
+    "Start Gemini window": "Démarrer une fenêtre Gemini",
+    "Quota checks use your usual Antigravity CLI profile and contact Google.": "Chaque vérification du quota contacte Google avec votre profil CLI Antigravity habituel.",
     "Refresh Antigravity every 10 minutes": "Actualiser Antigravity toutes les 10 minutes",
     "Check model limits through your signed-in Antigravity CLI. Each check contacts Google. Scheduling applies to Codex only.": "Consultez les quotas via votre session Antigravity CLI. Chaque vérification contacte Google. La planification concerne uniquement Codex.",
     "Scheduling applies to Codex only.": "La planification concerne uniquement Codex.",

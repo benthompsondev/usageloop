@@ -1,6 +1,23 @@
 """Generated translations; native review is pending. English source keys are stable."""
 
 MESSAGES = {
+    "Start once a day. Wait until tomorrow for the next start.": "開始は 1 日 1 回です。次の開始は翌日です。",
+    "Cancel": "キャンセル",
+    "Save schedule": "スケジュールを保存",
+    "Scheduling uses a separate Google sign-in.": "スケジュールには別途 Google ログインが必要です。",
+    "Google account changed. Check your sign-in and save the schedule again.": "Google アカウントが変わりました。ログインを確認し、スケジュールを保存し直してください。",
+    "Gemini starts require the verified Windows CLI 1.5.31.": "Gemini の開始には検証済み Windows CLI 1.5.31 が必要です。",
+    "Check the scheduling profile. Hooks, plugins and MCP must be off.": "スケジュール用プロファイルでフック、プラグイン、MCP を無効にしてください。",
+    "Weekly allowance too low": "週間残量が不足しています",
+    "No active Gemini window": "有効な Gemini 枠はありません",
+    "Sign in for scheduling": "スケジュール用にログイン",
+    "Signed in for scheduling": "スケジュール用にログイン済み",
+    "Gemini schedule": "Gemini のスケジュール",
+    "Use the same Google account in both profiles. Each start sends one short Gemini request using your allowance.": "両方のプロファイルで同じ Google アカウントを使用してください。開始ごとに Gemini に短いリクエストを 1 回送り、利用枠を消費します。",
+    "Automatic Gemini starts": "Gemini を自動開始",
+    "Start at these times, then continue after resets until the overnight pause.": "指定した時刻に開始し、夜間の休止までリセット後に自動で続行します。",
+    "Start Gemini window": "Gemini 枠を開始",
+    "Quota checks use your usual Antigravity CLI profile and contact Google.": "利用枠の確認には通常の Antigravity CLI プロファイルを使って Google に接続します。",
     "Refresh Antigravity every 10 minutes": "Antigravity を 10 分ごとに更新",
     "Check model limits through your signed-in Antigravity CLI. Each check contacts Google. Scheduling applies to Codex only.": "ログイン済みの Antigravity CLI でモデルの上限を確認します。確認時に Google に接続します。スケジュールは Codex 専用です。",
     "Scheduling applies to Codex only.": "スケジュールは Codex 専用です。",

@@ -8,6 +8,7 @@ import time
 import uuid
 from typing import Iterable, Protocol, Collection, Mapping, Sequence
 
+from .agy_schedule import AgySchedule
 from .app_state import (
     AppSettings,
     AppStateStore,
@@ -244,7 +245,14 @@ class ApplicationController:
 
     def set_antigravity(self, enabled: bool, *, background: bool = False) -> bool:
         return self._save_settings(replace(self.settings, antigravity_enabled=enabled,
-                                           antigravity_background=enabled and background))
+                                           antigravity_background=enabled and background,
+                                           agy_schedule=(self.settings.agy_schedule if enabled
+                                                         else self.settings.agy_schedule.paused())))
+
+    def set_agy_schedule(self, schedule: AgySchedule) -> bool:
+        if not self.settings.antigravity_enabled:
+            return False
+        return self._save_settings(replace(self.settings, agy_schedule=schedule))
 
     def set_monitoring(self, settings: MonitoringSettings) -> bool:
         return self._save_settings(replace(self.settings, monitoring=settings))

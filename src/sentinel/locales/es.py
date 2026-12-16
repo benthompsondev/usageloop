@@ -1,6 +1,23 @@
 """Generated translations; native review is pending. English source keys are stable."""
 
 MESSAGES = {
+    "Start once a day. Wait until tomorrow for the next start.": "Un inicio al día. El siguiente será mañana.",
+    "Cancel": "Cancelar",
+    "Save schedule": "Guardar horario",
+    "Scheduling uses a separate Google sign-in.": "La programación usa una sesión de Google independiente.",
+    "Google account changed. Check your sign-in and save the schedule again.": "Cambió la cuenta de Google. Verifica tu sesión y vuelve a guardar el horario.",
+    "Gemini starts require the verified Windows CLI 1.5.31.": "Para iniciar Gemini se necesita la CLI verificada 1.5.31 para Windows.",
+    "Check the scheduling profile. Hooks, plugins and MCP must be off.": "Revisa el perfil de programación. Desactiva los hooks, los complementos y MCP.",
+    "Weekly allowance too low": "Cuota semanal insuficiente",
+    "No active Gemini window": "No hay ventanas activas de Gemini",
+    "Sign in for scheduling": "Iniciar sesión para programar",
+    "Signed in for scheduling": "Sesión de programación iniciada",
+    "Gemini schedule": "Horario de Gemini",
+    "Use the same Google account in both profiles. Each start sends one short Gemini request using your allowance.": "Usa la misma cuenta de Google en ambos perfiles. Cada inicio envía una solicitud breve a Gemini y consume parte de tu cuota.",
+    "Automatic Gemini starts": "Inicios automáticos de Gemini",
+    "Start at these times, then continue after resets until the overnight pause.": "Inicia a estas horas y continúa después de cada reinicio hasta la pausa nocturna.",
+    "Start Gemini window": "Iniciar ventana de Gemini",
+    "Quota checks use your usual Antigravity CLI profile and contact Google.": "Las consultas de cuota usan tu perfil habitual de la CLI de Antigravity y se conectan a Google.",
     "Refresh Antigravity every 10 minutes": "Actualizar Antigravity cada 10 minutos",
     "Check model limits through your signed-in Antigravity CLI. Each check contacts Google. Scheduling applies to Codex only.": "Consulta los límites con tu sesión de Antigravity CLI. Cada consulta contacta con Google. Solo Codex usa la programación.",
     "Scheduling applies to Codex only.": "La programación solo se aplica a Codex.",
