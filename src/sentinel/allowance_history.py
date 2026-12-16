@@ -57,6 +57,20 @@ def account_tag(account_id: str | None, salt: bytes) -> str:
     return sha256(salt + account_id.encode("utf-8")).hexdigest()[:16] if account_id else ""
 
 
+def load_salt(path: Path) -> bytes:
+    """A random value that only exists on this PC, so a tag can't be matched elsewhere."""
+    try:
+        salt = path.read_bytes()
+        if len(salt) == 32:
+            return salt
+    except FileNotFoundError:
+        pass
+    salt = os.urandom(32)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_bytes(salt)
+    return salt
+
+
 def readings_from(snapshot: MonitoringSnapshot, account: str = "") -> list[AllowanceReading]:
     found = ((name, snapshot.window(name)) for name in WINDOWS)
     return [AllowanceReading(int(snapshot.quota.observed_at), account, name, window.used_percent, window.resets_at)
@@ -127,6 +141,7 @@ class AllowanceHistory:
 
     def __init__(self, path: Path):
         self.path = path
+        self.salt_path = path.with_suffix(".salt")
         self._latest: dict[tuple[str, str], AllowanceReading] = {}
 
     def load(self) -> list[AllowanceReading]:
@@ -137,6 +152,13 @@ class AllowanceHistory:
         except OSError:
             return []
         return [reading for reading in map(_parse, lines) if reading is not None]
+
+    def add(self, snapshot: MonitoringSnapshot) -> bool:
+        try:
+            tag = account_tag(snapshot.account_id, load_salt(self.salt_path))
+        except OSError:
+            return False
+        return self.record(readings_from(snapshot, tag))
 
     def record(self, readings: Iterable[AllowanceReading]) -> bool:
         """Save changes and an occasional heartbeat. False means nothing could be saved."""
@@ -177,6 +199,7 @@ class AllowanceHistory:
     def clear(self) -> bool:
         try:
             self.path.unlink(missing_ok=True)
+            self.salt_path.unlink(missing_ok=True)
         except OSError:
             return False
         self._latest.clear()

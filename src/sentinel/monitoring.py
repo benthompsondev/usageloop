@@ -37,6 +37,8 @@ class MonitoringSettings:
     remind_week: bool = False
     remind_day: bool = False
     low_allowance: int = 0
+    #: Off until chosen. Readings otherwise stay in memory.
+    keep_history: bool = False
 
     @classmethod
     def from_data(cls, data: object) -> "MonitoringSettings":
@@ -49,6 +51,7 @@ class MonitoringSettings:
             data.get("remind_week") is True,
             data.get("remind_day") is True,
             low if type(low) is int and low in LOW_ALLOWANCE_THRESHOLDS else 0,
+            data.get("keep_history") is True,
         )
 
 
@@ -65,6 +68,8 @@ class MonitoringSnapshot:
     quota: QuotaSnapshot
     plan: str | None = None
     resets: tuple[BankedReset, ...] | None = None
+    #: Held in memory to keep accounts apart. Never shown, logged or saved as is.
+    account_id: str | None = field(default=None, repr=False)
 
     def window(self, name: str) -> QuotaWindow | None:
         if name == "five_hour":
@@ -113,10 +118,12 @@ def normalize_monitoring(payload: dict, observed_at: float) -> MonitoringSnapsho
     plan = next(iter(plans)) if len(plans) == 1 else None
     if plan not in _FULL_RESET_COVERAGE:
         plan = None
+    account = payload.get("accountId")
+    account = account if isinstance(account, str) and 0 < len(account) <= 256 else None
     summary = payload.get("rateLimitResetCredits")
     details = summary.get("credits") if isinstance(summary, dict) else None
     if not isinstance(details, list) or quota.reset_credit_count is None:
-        return MonitoringSnapshot(quota, plan)
+        return MonitoringSnapshot(quota, plan, account_id=account)
 
     resets: dict[str, BankedReset] = {}
     conflicting = set()
@@ -134,7 +141,7 @@ def normalize_monitoring(payload: dict, observed_at: float) -> MonitoringSnapsho
         resets[fingerprint] = credit
     ordered = sorted((reset for key, reset in resets.items() if key not in conflicting),
                      key=lambda reset: (reset.expires_at is None, reset.expires_at or 0, reset.fingerprint))
-    return MonitoringSnapshot(quota, plan, tuple(ordered[:quota.reset_credit_count]))
+    return MonitoringSnapshot(quota, plan, tuple(ordered[:quota.reset_credit_count]), account)
 
 
 def normalize_activity(payload: dict, observed_at: float) -> TokenActivity:

@@ -4,7 +4,7 @@ import tempfile
 import unittest
 
 from sentinel.allowance_history import (HEARTBEAT, RETENTION, AllowanceHistory, AllowanceReading, account_tag,
-                                        current_period, forecast, readings_from)
+                                        current_period, forecast)
 from sentinel.monitoring import normalize_monitoring
 
 
@@ -109,10 +109,14 @@ class HistoryTests(unittest.TestCase):
             "limitId": "codex", "planType": "plus",
             "primary": {"usedPercent": 12, "windowDurationMins": 300, "resetsAt": RESET},
             "secondary": {"usedPercent": 40, "windowDurationMins": 10080, "resetsAt": RESET + 90_000}}}
-        tag = account_tag("account-secret", b"salt")
-        self.assertNotEqual(tag, account_tag("account-secret", b"other"))
+        self.assertNotEqual(account_tag("account-secret", b"salt"), account_tag("account-secret", b"other"))
         self.assertEqual("", account_tag(None, b"salt"))
-        self.history.record(readings_from(normalize_monitoring(payload, START + 5.5), tag))
+        snapshot = normalize_monitoring(payload, START + 5.5)
+        self.assertNotIn("secret", repr(snapshot))
+        self.assertTrue(self.history.add(snapshot))
+        self.assertEqual(16, len(self.history.load()[0].account))
+        self.assertTrue(AllowanceHistory(self.path).add(snapshot))
+        self.assertEqual(1, len({r.account for r in self.history.load()}))
         text = self.path.read_text(encoding="utf-8")
         self.assertNotIn("secret", text)
         self.assertNotIn("plus", text)

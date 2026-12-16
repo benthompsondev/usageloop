@@ -49,6 +49,7 @@ from .agy_card import AntigravityCard
 from .agy_controls import AgyControls
 from .app_controller import ApplicationController, detect_provider
 from .activity import RecentStartsDialog, activity_time
+from .allowance_history import AllowanceHistory
 from .app_state import (
     AppSettings,
     ProviderViewState,
@@ -197,6 +198,7 @@ class MainWindow(QMainWindow):
         self.monitor_next_read = 0.0
         self.monitor_notifications_available = False
         self.monitor_notices = MonitoringNoticeLog(controller.store.path.with_name("monitor-notices.json"))
+        self.allowance_history = AllowanceHistory(controller.store.path.with_name("allowance-history.jsonl"))
         self._last_history_signature = None
 
         self.setWindowTitle(PRODUCT.display_name)
@@ -1546,6 +1548,8 @@ class MainWindow(QMainWindow):
             return
         self.monitor_snapshot = data
         self.monitor_read_failed = False
+        if self.controller.settings.monitoring.keep_history:
+            self.allowance_history.add(data)
         if dialog is not None:
             dialog.set_snapshot(data)
         self._notify_monitor_read(data, now=time.time())
