@@ -21,6 +21,8 @@
 
 如果开启自动启动，可选择连续启动、每天一次或每周计划。每周计划可为工作日和周末分别设置时间。电脑睡眠期间错过的启动不会逐次补发，请在“最近启动记录”查看结果。[了解五小时窗口](https://benthompsondev.github.io/usageloop/zh-CN/codex-five-hour-window.html)
 
+**只看到每周额度？** 仍然可以查看剩余额度。只有 Codex 报告了五小时窗口，才能安排自动启动。部分套餐与 ChatGPT [共享额度](https://help.openai.com/en/articles/20001625-understanding-chatgpt-and-codex-shared-usage-limits)，活动图表只显示 Codex 的令牌用量。
+
 ## 安装
 
 先安装并登录 Codex 桌面应用或 CLI。打开 UsageLoop，点击“刷新用量”。后台刷新、提醒和自动化均可按需开启。
@@ -36,6 +38,14 @@ $expected = (Get-Content .\UsageLoop-Setup.exe.sha256).Split()[0]
 ```
 
 结果应为 `True`。[Linux 校验、升级和卸载说明（英文）](docs/guide.md#install)
+
+## 同时使用 Antigravity？
+
+从 v1.6.0 开始，可在设置中开启“显示 Antigravity”。需要安装并登录 [Antigravity CLI](https://antigravity.google/docs/getting-started/)（1.5.22 或更高版本）。在概览、托盘或迷你窗口中手动查看 Gemini 和其他模型组的剩余额度，也可单独开启每 10 分钟自动刷新。两项设置默认关闭。
+
+每次查询均通过官方 CLI 连接 Google。额度为 100% 时，重置时间可能随查询变化，因此显示“尚未确认开始时间”。UsageLoop 不读取对话记录，也不向 Antigravity 发送提示。自动启动仅适用于 Codex。
+
+[查看额度卡片](docs/screenshots/1.6.0/antigravity-zh.png) · 感谢 [dongyue-19 的贡献](https://github.com/benthompsondev/usageloop/pull/14)。
 
 ## 隐私与帮助
 

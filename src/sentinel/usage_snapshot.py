@@ -561,6 +561,9 @@ class UsageSnapshotDialog(QDialog):
             self.allowance_rows[name] = (card, value, bar, reset)
             overview_layout.addWidget(card)
 
+        overview_layout.addWidget(_wrap(tr(
+            "Your plan may share this allowance with ChatGPT. Activity only shows Codex tokens."
+        ), muted=True))
         self.reset_quick_button = RowButton(tr("See reset details"), "history")
         self.reset_quick_button.clicked.connect(lambda: self.tabs.setCurrentIndex(self.RESETS_TAB))
         overview_layout.addWidget(self.reset_quick_button)
@@ -1040,6 +1043,20 @@ class MiniUsageWindow(QDialog):
         self.status.setObjectName("lastAction")
         readings.addWidget(self.status)
         layout.addWidget(card)
+        self.agy_panel = QFrame()
+        self.agy_panel.setObjectName("allowanceCard")
+        agy_layout = QVBoxLayout(self.agy_panel)
+        agy_layout.setContentsMargins(18, 12, 18, 12)
+        agy_layout.setSpacing(8)
+        title, _ = card_header("Antigravity", "layers", object_name="sectionTitle", icon_size=18)
+        agy_layout.addLayout(title)
+        self.agy_summary = _wrap()
+        agy_layout.addWidget(self.agy_summary)
+        self.agy_check = QPushButton(tr("Check Antigravity"))
+        self.agy_check.setObjectName("secondaryButton")
+        agy_layout.addWidget(self.agy_check)
+        layout.addWidget(self.agy_panel)
+        self.agy_panel.hide()
         actions = QHBoxLayout()
         actions.setSpacing(12)
         self.refresh_button = QPushButton(tr("Refresh usage"))
@@ -1062,6 +1079,17 @@ class MiniUsageWindow(QDialog):
         line.addWidget(icon_label(icon, TOKENS.text_muted, 16), 0, Qt.AlignmentFlag.AlignVCenter)
         line.addWidget(label, 1)
         return row
+
+    def show_antigravity(self, lines: list[str], available: bool):
+        self.agy_summary.setText("\n".join(lines))
+        changed = self.agy_panel.isHidden() == bool(lines)
+        self.agy_panel.setVisible(bool(lines))
+        if changed and not lines:
+            self.layout().activate()
+            self._fit_height()
+            self.resize(self.width(), self.minimumHeight())
+        self.agy_check.setEnabled(available)
+        self.refresh_button.setText(tr("Refresh Codex") if lines else tr("Refresh usage"))
 
     def _set_topmost(self, enabled: bool) -> None:
         position = self.pos()

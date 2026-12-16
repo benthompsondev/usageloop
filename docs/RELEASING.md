@@ -125,6 +125,10 @@ For a release:
    separately. Refresh the screenshots used by those pages when the visible
    workflow changes, and check the installed Windows app's manual updater.
 
+After publishing, check **Check published installers** in Actions. It downloads
+the tag’s files, verifies checksums and runs clean installation checks on
+Windows and Linux. To repeat it, dispatch the workflow against the release tag.
+
 Begin the release body with `## Update summary`. Keep each bullet complete on
 one source line. Updaters older than v1.5.2 show the first four non-heading
 lines in the body. For those versions, put four summary bullets before any

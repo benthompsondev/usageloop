@@ -1,6 +1,21 @@
 """Generated translations; native review is pending. English source keys are stable."""
 
 MESSAGES = {
+    "Refresh Antigravity every 10 minutes": "Actualiser Antigravity toutes les 10 minutes",
+    "Check model limits through your signed-in Antigravity CLI. Each check contacts Google. Scheduling applies to Codex only.": "Consultez les quotas via votre session Antigravity CLI. Chaque vérification contacte Google. La planification concerne uniquement Codex.",
+    "Scheduling applies to Codex only.": "La planification concerne uniquement Codex.",
+    "Couldn’t read Antigravity limits. Check your CLI version and sign-in.": "Quotas Antigravity indisponibles. Vérifiez la version de la CLI et votre connexion.",
+    "Start unconfirmed": "Début non confirmé",
+    "5-hour": "5 h",
+    "Weekly": "Semaine",
+    "Codex automation": "Automatisation de Codex",
+    "Refresh Codex": "Actualiser Codex",
+    "Check Antigravity": "Vérifier Antigravity",
+    "Checking Antigravity…": "Vérification d’Antigravity…",
+    "Show Antigravity": "Afficher Antigravity",
+    "Install Antigravity CLI 1.5.22 or later and sign in.": "Installez Antigravity CLI 1.5.22 ou une version ultérieure et connectez-vous.",
+    "Check Antigravity again for current limits.": "Vérifiez à nouveau Antigravity pour actualiser les limites.",
+    "Your plan may share this allowance with ChatGPT. Activity only shows Codex tokens.": "Selon votre forfait, ce quota peut être partagé avec ChatGPT. L’activité affiche uniquement les jetons de Codex.",
     "Codex totals can arrive late or change after a check.": "Les totaux de Codex peuvent arriver en retard ou changer après une consultation.",
     "Date (UTC)": "Date (UTC)",
     "Open Codex Settings → Usage & billing → Usage limit resets.": "Ouvrez Réglages de Codex → Utilisation et facturation → Réinitialisations de la limite d’utilisation.",

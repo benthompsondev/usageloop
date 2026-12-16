@@ -11,6 +11,14 @@ Use the [README](../README.md) to download the Windows or Linux build.
 
 ![Small movable usage window with the remaining allowance, next reset and banked reset count](screenshots/1.5.1/mini.png)
 
+## Antigravity
+
+Optional in v1.6.0. The same reading appears on the Dashboard, in the tray and in the mini view.
+
+![Gemini and partner model groups with separate five-hour and weekly allowances](screenshots/1.6.0/antigravity.png)
+
+![Codex and Antigravity allowances in the mini view](screenshots/1.6.0/mini-both.png)
+
 ## Banked resets
 
 ![Two sample banked resets with local expiry times and guidance](screenshots/1.5.1/banked-resets.png)

@@ -133,6 +133,8 @@ def select_five_hour(snapshot: QuotaSnapshot) -> FiveHourSelection:
             reason="No window with a duration near 300 minutes is exposed.",
         )
     if len(candidates) == 1:
+        if candidates[0].limit_id != "codex":
+            return FiveHourSelection("absent", None, "Only a separate model or feature has a five-hour window.")
         return FiveHourSelection("selected", candidates[0], "Selected by window duration.")
 
     codex_candidates = [window for window in candidates if window.limit_id == "codex"]
@@ -175,6 +177,8 @@ def _blocked_reason(bucket: dict[str, Any]) -> str | None:
     reason = bucket.get("rateLimitReachedType")
     if isinstance(reason, str) and reason in _BLOCK_REASONS:
         return reason
+    if reason is not None and reason != "":
+        return "usage_restricted"
     if bucket.get("spendControlReached") is True:
         return "spend_control_reached"
     return None
