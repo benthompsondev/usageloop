@@ -119,7 +119,7 @@ def _valid_payload_structure(payload: Any, buckets: tuple, observed_at: float) -
     return seen
 
 
-def select_five_hour(snapshot: QuotaSnapshot) -> FiveHourSelection:
+def select_five_hour(snapshot: QuotaSnapshot, *, limit_id: str = "codex") -> FiveHourSelection:
     candidates = [
         window
         for window in snapshot.windows
@@ -133,16 +133,16 @@ def select_five_hour(snapshot: QuotaSnapshot) -> FiveHourSelection:
             reason="No window with a duration near 300 minutes is exposed.",
         )
     if len(candidates) == 1:
-        if candidates[0].limit_id != "codex":
+        if candidates[0].limit_id != limit_id:
             return FiveHourSelection("absent", None, "Only a separate model or feature has a five-hour window.")
         return FiveHourSelection("selected", candidates[0], "Selected by window duration.")
 
-    codex_candidates = [window for window in candidates if window.limit_id == "codex"]
-    if len(codex_candidates) == 1:
+    matching = [window for window in candidates if window.limit_id == limit_id]
+    if len(matching) == 1:
         return FiveHourSelection(
             "selected",
-            codex_candidates[0],
-            "Multiple candidates exist; selected the sole official codex bucket.",
+            matching[0],
+            "Multiple candidates exist; selected the sole matching allowance bucket.",
         )
     return FiveHourSelection(
         "ambiguous",

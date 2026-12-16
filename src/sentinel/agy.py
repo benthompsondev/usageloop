@@ -1,7 +1,7 @@
 """Read-only subset of dongyue-19's Antigravity adapter (UsageLoop #14).
 
 Only recognized quota fields reach the dashboard.
-There is intentionally no provider registration, prompt or scheduler here.
+The separate scheduler uses stricter admission checks than this display parser.
 """
 from __future__ import annotations
 
