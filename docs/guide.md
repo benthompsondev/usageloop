@@ -125,7 +125,6 @@ window to schedule. A separate model limit isn’t a substitute.
 
 ## Antigravity monitoring
 
-These steps are for the **v1.6.0 preview**. v1.5.3 only supports Codex.
 All Antigravity options start off. Turning them off leaves your Codex settings alone.
 
 1. Install the [official Antigravity CLI](https://antigravity.google/docs/getting-started/)

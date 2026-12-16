@@ -1,11 +1,11 @@
 # UsageLoop screenshots
 
-These images show the Windows app with sample data. The Dashboard and activity views show v1.5.3.
+These images show the Windows app with sample data. The Dashboard and activity views show v1.6.0.
 Use the [README](../README.md) to download the Windows or Linux build.
 
 ## Dashboard
 
-![Weekly routine with its next scheduled start and the current allowance](screenshots/1.5.3/dashboard.png)
+![Weekly routine with its next scheduled start and the current allowance](screenshots/1.6.0/dashboard.png)
 
 ## Mini usage view
 
@@ -13,7 +13,7 @@ Use the [README](../README.md) to download the Windows or Linux build.
 
 ## Antigravity
 
-Optional in the v1.6.0 preview. The Dashboard, tray and mini view share a quota check.
+The Dashboard, tray and mini view share a quota check.
 Windows users can also set up a separate Gemini routine. All images use sample data.
 
 ![Gemini and partner model groups with separate five-hour and weekly allowances](screenshots/1.6.0/antigravity.png)
@@ -28,7 +28,7 @@ Windows users can also set up a separate Gemini routine. All images use sample d
 
 ## Codex activity
 
-![Seven days of token activity with a missing day marked](screenshots/1.5.3/activity.png)
+![Seven days of token activity with a missing day marked](screenshots/1.6.0/activity.png)
 
 ## Weekly routine
 

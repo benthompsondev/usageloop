@@ -5,7 +5,7 @@
 **[下载 Windows 安装程序][windows]** · **[下载 Linux x86_64 压缩包][linux]** ·
 [安装](#安装) · [English](README.md)
 
-![UsageLoop 简体中文概览，显示五小时额度、重置倒计时和已存重置，使用模拟数据](docs/screenshots/1.5.3/dashboard-zh.png)
+![UsageLoop 简体中文概览，显示五小时额度、重置倒计时和已存重置，使用模拟数据](docs/screenshots/1.6.0/dashboard-zh.png)
 
 电脑保持唤醒、UsageLoop 正在运行且 Codex 已登录时，安全检查通过后可在你离开电脑期间启动下一个窗口。每次自动启动会从现有订阅额度中发送一次小请求。
 
@@ -41,11 +41,11 @@ $expected = (Get-Content .\UsageLoop-Setup.exe.sha256).Split()[0]
 
 ## 同时使用 Antigravity？
 
-**v1.6.0 预览版。** 当前可下载的 v1.5.3 仅支持 Codex。在预览版中，可在设置里开启“显示 Antigravity”，通过已登录的官方 CLI 在概览、托盘或迷你窗口中查看 Gemini 和其他模型组的额度。每 10 分钟自动刷新和自动启动均需单独开启。所有 Antigravity 选项默认关闭。
+在设置里开启“显示 Antigravity”，通过已登录的官方 CLI 在概览、托盘或迷你窗口中查看 Gemini 和其他模型组的额度。每 10 分钟自动刷新和自动启动均需单独开启。所有 Antigravity 选项默认关闭。
 
 Windows 版提供独立的 Gemini 启动计划。Google 可能会自动更新五小时窗口。这时 UsageLoop 只跟踪新的重置时间，不会发送提示。确认需要启动时，才会发送一次简短的请求，消耗套餐内额度。计划无法更改 Google 已设定的重置时间。
 
-启动功能需要经过验证的 Windows CLI 1.5.31，并使用独立配置登录同一个 Google 账号。Linux 和合作方模型组仅支持查看额度。若只有每周额度，则无法启动五小时窗口。
+启动功能需要经过验证的 Windows CLI 1.5.31，并使用独立配置登录同一个 Google 账号。每次启动时，UsageLoop 都会关闭额外点数扣费。Linux 和合作方模型组仅支持查看额度。若只有每周额度，则无法启动五小时窗口。
 
 [设置与 CLI 要求（英文）](docs/guide.md#antigravity-monitoring) · [查看额度卡片](docs/screenshots/1.6.0/antigravity-zh.png) · [查看启动计划](docs/screenshots/1.6.0/gemini-schedule-zh.png) · 感谢 [dongyue-19 的贡献](https://github.com/benthompsondev/usageloop/pull/14)。
 
@@ -59,7 +59,7 @@ UsageLoop 与本机 Codex 通信，无需 API 密钥，不发送遥测，也不�
 
 [windows]: https://github.com/benthompsondev/usageloop/releases/latest/download/UsageLoop-Setup.exe
 [windows-sha]: https://github.com/benthompsondev/usageloop/releases/latest/download/UsageLoop-Setup.exe.sha256
-[linux]: https://github.com/benthompsondev/usageloop/releases/download/v1.5.3/UsageLoop-1.5.3-linux-x86_64.tar.gz
-[linux-sha]: https://github.com/benthompsondev/usageloop/releases/download/v1.5.3/UsageLoop-1.5.3-linux-x86_64.tar.gz.sha256
+[linux]: https://github.com/benthompsondev/usageloop/releases/download/v1.6.0/UsageLoop-1.6.0-linux-x86_64.tar.gz
+[linux-sha]: https://github.com/benthompsondev/usageloop/releases/download/v1.6.0/UsageLoop-1.6.0-linux-x86_64.tar.gz.sha256
 [release]: https://github.com/benthompsondev/usageloop/releases/latest
 [bug]: https://github.com/benthompsondev/usageloop/issues/new?template=bug_report.yml

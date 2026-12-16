@@ -8,7 +8,7 @@ check the reset countdown from the tray.
 **[Download for Windows][windows]** · **[Download for Linux x86_64][linux]** ·
 [Install](#install) · [简体中文](README.zh-CN.md)
 
-![UsageLoop Dashboard showing remaining Codex allowance, the live five-hour reset countdown, two banked resets and an upcoming automatic start](docs/screenshots/1.5.3/dashboard.png)
+![UsageLoop Dashboard showing remaining Codex allowance, the live five-hour reset countdown, two banked resets and an upcoming automatic start](docs/screenshots/1.6.0/dashboard.png)
 
 *UsageLoop on Windows with sample data.*
 
@@ -70,14 +70,19 @@ active window.
 
 ## Also using Antigravity?
 
-**v1.6.0 preview.** The current v1.5.3 download is for Codex. In the preview,
-turn on **Show Antigravity** to check Gemini and partner allowances from the
-Dashboard, tray or mini view. Antigravity and automatic starts are off by default.
+Turn on **Show Antigravity** in Settings to check Gemini and partner
+allowances from the Dashboard, tray or mini view. You'll need the signed-in
+Antigravity CLI. Checking every ten minutes and automatic starts are
+separate options. All three are off by default.
 
 On Windows, Gemini gets its own schedule. Google can renew a five-hour
 window on its own. When that happens, UsageLoop follows the new reset
 without sending a prompt. If a window needs starting, one short request
 uses your included allowance. A schedule can’t move a reset Google already set.
+
+Starts require the verified Windows CLI 1.5.31 and a separate sign-in.
+UsageLoop turns off credit fallback for each start. Linux and partner
+models support monitoring only.
 
 [Setup and CLI requirements](docs/guide.md#antigravity-monitoring) ·
 [See the schedule and quota card](docs/gallery.md#antigravity)
@@ -99,8 +104,8 @@ times matched what you saw in Codex.
 
 [windows]: https://github.com/benthompsondev/usageloop/releases/latest/download/UsageLoop-Setup.exe
 [windows-sha]: https://github.com/benthompsondev/usageloop/releases/latest/download/UsageLoop-Setup.exe.sha256
-[linux]: https://github.com/benthompsondev/usageloop/releases/download/v1.5.3/UsageLoop-1.5.3-linux-x86_64.tar.gz
-[linux-sha]: https://github.com/benthompsondev/usageloop/releases/download/v1.5.3/UsageLoop-1.5.3-linux-x86_64.tar.gz.sha256
+[linux]: https://github.com/benthompsondev/usageloop/releases/download/v1.6.0/UsageLoop-1.6.0-linux-x86_64.tar.gz
+[linux-sha]: https://github.com/benthompsondev/usageloop/releases/download/v1.6.0/UsageLoop-1.6.0-linux-x86_64.tar.gz.sha256
 [release]: https://github.com/benthompsondev/usageloop/releases/latest
 [site]: https://benthompsondev.github.io/usageloop/
 [bug]: https://github.com/benthompsondev/usageloop/issues/new?template=bug_report.yml
