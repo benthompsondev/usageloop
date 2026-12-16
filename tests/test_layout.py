@@ -9,10 +9,13 @@ These assert containment directly rather than checking a minimum width, because
 a wider minimum window would have hidden the bug instead of fixing it.
 """
 
+import math
+from pathlib import Path
 import unittest
+from unittest.mock import patch
 
 from PySide6.QtCore import QSize
-from PySide6.QtGui import QFont, QFontMetrics
+from PySide6.QtGui import QFont, QFontMetrics, QFontMetricsF
 from PySide6.QtWidgets import QApplication, QFrame, QLabel, QPushButton, QSizePolicy
 
 from sentinel.app_controller import ApplicationController
@@ -205,8 +208,8 @@ class ElidingLabelTests(unittest.TestCase):
     def test_size_hint_reports_the_full_text(self):
         text = "Keep your Codex reset clock running."
         label = ElidingLabel(text)
-        expected = QFontMetrics(label.font()).horizontalAdvance(text)
-        self.assertEqual(expected, label.sizeHint().width())
+        expected = QFontMetricsF(label.font()).horizontalAdvance(text)
+        self.assertEqual(math.ceil(expected), label.sizeHint().width())
 
     def test_text_is_elided_when_the_label_is_too_narrow(self):
         label = ElidingLabel("Keep your Codex reset clock running.")
@@ -236,6 +239,38 @@ class ElidingLabelTests(unittest.TestCase):
         self.assertEqual("second", label.full_text())
 
 
+
+
+class ScaledDisplayLabelTests(unittest.TestCase):
+    """Text is a fraction of a pixel wider on scaled displays, such as 150%."""
+
+    def setUp(self):
+        self.app = QApplication.instance() or QApplication([])
+
+    def test_label_at_its_own_preferred_width_is_not_shortened(self) -> None:
+        fractional = 0
+        for size in range(9, 25):
+            for text in ("for ChatGPT & Codex", "Check usage. Plan your next window."):
+                with self.subTest(size=size, text=text):
+                    label = ElidingLabel(text)
+                    font = label.font()
+                    font.setPixelSize(size)
+                    # Unhinted text has the fractional widths a scaled display gives.
+                    font.setHintingPreference(QFont.HintingPreference.PreferNoHinting)
+                    label.setFont(font)
+                    width = QFontMetricsF(font).horizontalAdvance(text)
+                    fractional += 0 < width % 1 < 0.5
+                    label.resize(label.sizeHint())
+                    label.setText(text)
+                    self.assertEqual(text, QLabel.text(label))
+        if not fractional:
+            self.skipTest("this platform measures text in whole pixels")
+
+    def test_preferred_width_rounds_up(self) -> None:
+        label = ElidingLabel("for ChatGPT & Codex")
+        with patch("sentinel.ui_components.QFontMetricsF") as metrics:
+            metrics.return_value.horizontalAdvance.return_value = 151.078
+            self.assertEqual(152, label.sizeHint().width())
 
 
 class LargerUiFontTests(unittest.TestCase):

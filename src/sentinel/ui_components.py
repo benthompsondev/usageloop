@@ -4,12 +4,13 @@ from __future__ import annotations
 
 from dataclasses import dataclass, replace
 from datetime import datetime, timedelta, tzinfo
+import math
 import re
 import time
 
 from PySide6.QtCore import QPointF, QRectF, QSize, QTime, Qt
 from PySide6.QtGui import (
-    QColor, QFontMetrics, QGuiApplication, QIcon, QLinearGradient, QPainter, QPen,
+    QColor, QFontMetrics, QFontMetricsF, QGuiApplication, QIcon, QLinearGradient, QPainter, QPen,
 )
 from PySide6.QtWidgets import (
     QAbstractSpinBox, QCheckBox, QComboBox, QFrame, QGridLayout, QHBoxLayout, QLabel,
@@ -1224,7 +1225,10 @@ class ElidingLabel(QLabel):
         self._apply_elision()
 
     def sizeHint(self):
-        return QSize(QFontMetrics(self.font()).horizontalAdvance(self._full_text), super().sizeHint().height())
+        # Text can end partway through a pixel on scaled displays. Rounding down
+        # cut the last letters off at 125% and above.
+        width = math.ceil(QFontMetricsF(self.font()).horizontalAdvance(self._full_text))
+        return QSize(width, super().sizeHint().height())
 
     def minimumSizeHint(self):
         return QSize(0, super().minimumSizeHint().height())
