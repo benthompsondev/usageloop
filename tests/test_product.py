@@ -230,7 +230,8 @@ class ProductMetadataTests(unittest.TestCase):
         for label in ("Download for Windows", "Download for Linux", "[Install]"):
             with self.subTest(label=label):
                 self.assertLess(intro.index(label), screenshot)
-        self.assertIn("Codex window scheduler and usage companion for Windows and Linux", intro)
+        self.assertIn("Know how much AI usage you have left.", intro)
+        self.assertIn("start your next five-hour Codex window on a schedule", " ".join(intro.split()))
         self.assertIn("Refresh usage", readme)
         self.assertIn("scheduling are optional", readme)
         self.assertIn(example, guide.replace("\n", " "))
@@ -263,12 +264,17 @@ class ProductMetadataTests(unittest.TestCase):
         index = (root / "docs" / "index.html").read_text(encoding="utf-8")
 
         hero = index[index.index('id="hero-title">'):index.index('id="download"')]
-        self.assertIn("Keep your Codex windows rolling", hero)
+        self.assertIn("Know how much AI usage you have left", hero)
+        self.assertIn("start your next five-hour Codex window on a schedule", hero)
         self.assertIn(f"screenshots/{self.published_version()}/dashboard.png", hero)
         self.assertIn('href="#download"', hero)
         self.assertIn('id="usage-snapshot"', index)
         self.assertLess(index.index('id="download"'), index.index('id="weekly"'))
-        self.assertIn("Pick weekday and weekend start times", index)
+        self.assertIn("pick weekday and weekend start times", index)
+        for page in ("chatgpt-codex-shared-usage.html", "zh-CN/chatgpt-codex-shared-usage.html",
+                     "check-chatgpt-usage.html", "antigravity-usage.html"):
+            self.assertTrue((root / "docs" / page).is_file())
+            self.assertIn(page, (root / "docs" / "sitemap.xml").read_text(encoding="utf-8"))
         self.assertIn("scheduled start uses a small request", index)
         self.assertIn("cannot add quota, bypass a limit, or reset an active window", index)
         self.assertIn("The installer is currently unsigned", index)

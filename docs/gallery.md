@@ -1,11 +1,23 @@
 # UsageLoop screenshots
 
-These images show the Windows app with sample data. The Dashboard shows v1.6.2. The activity and Antigravity views are from v1.6.1 and look the same.
+These images show the Windows app with sample data. The Dashboard, history and allowance guide show v1.7.0. The other views are from earlier versions.
 Use the [README](../README.md) to download the Windows or Linux build.
 
 ## Dashboard
 
-![Weekly routine with its next scheduled start and the current allowance](screenshots/1.6.2/dashboard.png)
+![ChatGPT and Codex allowance, weekly pace and the next scheduled start](screenshots/1.7.0/dashboard.png)
+
+## Usage history
+
+![Five-hour allowance chart with an even-pace line and an estimate](screenshots/1.7.0/usage-history.png)
+
+## What uses your allowance
+
+![What counts toward the shared allowance, with a button to measure it](screenshots/1.7.0/allowance-guide.png)
+
+## First-run setup
+
+![Three setup steps with every extra turned off](screenshots/1.7.0/welcome.png)
 
 ## Mini usage view
 

@@ -41,6 +41,7 @@ class IssueFormTests(unittest.TestCase):
                 "what_went_wrong",
                 "platform",
                 "versions",
+                "area",
                 "anything_else",
                 "diagnostic_summary",
             ],
@@ -99,7 +100,7 @@ class IssueFormTests(unittest.TestCase):
         required_warnings = (
             "passwords",
             "api keys",
-            "private codex conversations",
+            "private chatgpt or codex conversations",
             "other sensitive information",
         )
         for name in ("bug_report.yml", "feature_request.yml", "setup_feedback.yml"):

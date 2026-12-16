@@ -6,7 +6,7 @@ body:
     attributes:
       value: |
         Successful installs are useful feedback too. Tell me what worked or where you got stuck.
-        This is public. Please don't include passwords, API keys, private Codex conversations, or other sensitive information.
+        This is public. Please don't include passwords, API keys, private ChatGPT or Codex conversations, or other sensitive information.
   - type: textarea
     id: result
     attributes:
@@ -25,4 +25,4 @@ body:
     id: versions
     attributes:
       label: Versions (if known)
-      description: UsageLoop version from About, Windows version or Linux distribution, and Codex version if available.
+      description: UsageLoop version from About, Windows version or Linux distribution, and the ChatGPT app or Codex version if you know it.

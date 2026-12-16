@@ -7,7 +7,7 @@ body:
       value: |
         Thanks for taking a minute to help improve UsageLoop.
 
-        Please don't include passwords, API keys, private Codex conversations, or other sensitive information.
+        Please don't include passwords, API keys, private ChatGPT or Codex conversations, or other sensitive information.
         For a security vulnerability, use GitHub's private reporting link instead of this public form:
         https://github.com/benthompsondev/usageloop/security/advisories/new
   - type: textarea
@@ -28,8 +28,19 @@ body:
     id: versions
     attributes:
       label: Versions (if known)
-      description: UsageLoop version from About, Windows version or Linux distribution, and Codex version if available. No account details needed.
-      placeholder: "UsageLoop 1.4.0; Windows 11 or Ubuntu 24.04; Codex version if known"
+      description: UsageLoop version from About, Windows version or Linux distribution, and the ChatGPT app or Codex version if you know it. No account details needed.
+      placeholder: "UsageLoop 1.7.0; Windows 11 or Ubuntu 24.04"
+  - type: dropdown
+    id: area
+    attributes:
+      label: What were you using?
+      options:
+        - Checking ChatGPT or Codex usage
+        - First-time setup
+        - Codex scheduling
+        - Antigravity or Gemini
+        - Installing or updating
+        - Something else
   - type: textarea
     id: anything_else
     attributes:
