@@ -1249,7 +1249,7 @@ class DesktopTests(unittest.TestCase):
         )
         sections = (
             guide.split("Automation has three local schedule choices:", 1)[1].split("##", 1)[0],
-            guide.split("## First run", 1)[1].split("##", 1)[0],
+            guide.split("### Set up scheduling", 1)[1].split("##", 1)[0],
         )
         for section in sections:
             for index in range(window.schedule_mode.count()):
