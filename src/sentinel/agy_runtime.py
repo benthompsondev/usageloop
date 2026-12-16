@@ -14,7 +14,7 @@ from typing import Callable
 
 from .agy import Bucket
 from .agy_schedule import RECOVERY_LIMIT
-from .agy_trigger import AGY_MODEL, AgyBlocked, AgyHeadlessRunner
+from .agy_trigger import AgyBlocked, AgyHeadlessRunner
 from .classifier import classify
 from .history import SafeHistory, HistoryStateError, _snapshot_from_row
 from .quota import QuotaSnapshot, QuotaWindow
@@ -23,7 +23,6 @@ from .single_instance import SingleInstanceGuard
 
 
 GROUP = "agy-gemini"
-VERSION = "1.5.31"
 ERRORS = (AgyBlocked, HistoryStateError, OSError, ValueError, RuntimeError,
           subprocess.SubprocessError, RecursionError, TypeError, OverflowError)
 
@@ -35,6 +34,12 @@ class Outcome:
     sent: bool = False
     recheck_at: int | None = None
     account_tag: str = ""
+    version: str = ""
+    detail: str = ""
+
+    @classmethod
+    def blocked(cls, reason: AgyBlocked) -> Outcome:
+        return cls(str(reason), version=reason.version, detail=reason.detail)
 
 
 class AgyHistory(SafeHistory):
@@ -42,11 +47,12 @@ class AgyHistory(SafeHistory):
     # continuation clock from the profile authorized for this schedule.
     account_tag = ""
     origin = "manual"
+    cli_version = ""
 
     def _append(self, row):
         if row.get("event") == "observation":
             row.pop("codex_version", None)
-            row.update(agy_version=VERSION, account_tag=self.account_tag)
+            row.update(agy_version=self.cli_version, account_tag=self.account_tag)
         if row.get("event") == "trigger_state" and row.get("state") == "reserved":
             row.update(origin=self.origin, account_tag=self.account_tag)
         super()._append(row)
@@ -207,7 +213,7 @@ class AgyOperationRunner:
 
     def _record(self, observations, classification):
         for item in observations:
-            self.history.record_observation(item, classification, VERSION)
+            self.history.record_observation(item, classification, self.cli.version)
 
     @staticmethod
     def _verify_window(observations, submitted_at, classification):
@@ -249,7 +255,7 @@ class AgyOperationRunner:
         try:
             return self._run(mode, boundary, due)
         except AgyBlocked as exc:
-            return Outcome(str(exc))
+            return Outcome.blocked(exc)
         except ERRORS:
             return Outcome("preflight_failed")
         finally:
@@ -266,6 +272,7 @@ class AgyOperationRunner:
             return Outcome("unknown_boundary")
         self.cli.preflight()
         self.history.account_tag = self.cli.account_tag
+        self.history.cli_version = self.cli.version
         observations, classification = self.collect()
         latest = observations[-1]
         self._check_cancelled()
@@ -334,7 +341,7 @@ class AgyOperationRunner:
             self._check_cancelled()
             attempt = self.history.reserve_trigger(
                 mode=mode, idempotency_key=key, boundary_reset_at=boundary,
-                model=AGY_MODEL, reasoning_effort="medium", now=now,
+                model=self.cli.model, reasoning_effort=self.cli.model.rsplit("-", 1)[-1], now=now,
             )
         launched = False
 
@@ -374,4 +381,4 @@ class AgyOperationRunner:
                 return Outcome("needs_review", sent=True)
             self.history.transition_trigger(attempt.attempt_id, "failed_recoverable",
                                             outcome="not_sent", now=self._clock())
-            return Outcome(str(exc) if isinstance(exc, AgyBlocked) else "preflight_failed")
+            return Outcome.blocked(exc) if isinstance(exc, AgyBlocked) else Outcome("preflight_failed")

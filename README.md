@@ -80,7 +80,8 @@ window on its own. When that happens, UsageLoop follows the new reset
 without sending a prompt. If a window needs starting, one short request
 uses your included allowance. A schedule can’t move a reset Google already set.
 
-Starts require the verified Windows CLI 1.5.31 and a separate sign-in.
+Starts require Antigravity CLI 1.5.31 or later and a separate sign-in.
+You can keep the CLI updated as usual.
 UsageLoop turns off credit fallback for each start. Linux and partner
 models support monitoring only.
 

@@ -23,6 +23,8 @@ from sentinel.trigger import TriggerRunResult
 class SimulatedCLI:
     def __init__(self):
         self.account_tag = "a"*64
+        self.model = AGY_MODEL
+        self.version = "1.5.32"
         self.now = 1800000000
         self.reset = None
         self.week = 94
@@ -211,7 +213,7 @@ class SchedulingTests(unittest.TestCase):
         hooks.write_text("{}")
         with self.assertRaisesRegex(AgyBlocked, "profile_unsafe"):
             cli._check_files()
-        with patch.object(cli, "_check_binary"), patch.object(cli, "_read") as read:
+        with patch.object(cli, "_check_runtime"), patch.object(cli, "_read") as read:
             auth = b"Signed in as first@example.invalid (Google OAuth)."
             read.side_effect = [auth, b"[{}]"]
             with self.assertRaisesRegex(AgyBlocked, "profile_unsafe"):
