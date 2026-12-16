@@ -35,6 +35,7 @@ def _message(status):
         return tr("Start already handled safely")
     return {
         "verified": tr("Confirmed"),
+        "provider_continued": tr("Google renewed the window. No request needed."),
         "already_anchored": tr("Confirmed"),
         "weekly_exhausted": tr("Weekly allowance too low"),
         "unanchored": tr("No active Gemini window"),
@@ -206,7 +207,7 @@ class AgyControls(QObject):
             parts.append(tr("Verified reset in {0}").format(_time_left(self.reset - now)))
         opportunity = plan.opportunity(now, self.reset)
         if opportunity.target and opportunity.target > now:
-            parts.append(tr("Next start around ") + activity_time(opportunity.target))
+            parts.append(tr("Next check around {0}").format(activity_time(opportunity.target)))
         if self.notice and not (self.reset and self.reset > now and self.notice == tr("Confirmed")):
             parts.append(self.notice)
         self.status.setText(" · ".join(parts))

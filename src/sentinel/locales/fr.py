@@ -1,6 +1,9 @@
 """Generated translations; native review is pending. English source keys are stable."""
 
 MESSAGES = {
+    "Google renewed the window. No request needed.": "Google a renouvelé la fenêtre. Aucune requête nécessaire.",
+    "Next check around {0}": "Prochaine vérification vers {0}",
+    "No usage reported": "Aucune utilisation signalée",
     "Start once a day. Wait until tomorrow for the next start.": "Un seul démarrage par jour. Le suivant aura lieu demain.",
     "Cancel": "Annuler",
     "Save schedule": "Enregistrer",

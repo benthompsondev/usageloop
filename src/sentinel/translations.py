@@ -1,6 +1,9 @@
 """Simplified Chinese display catalogue; English source text is the key."""
 
 ZH_CN = {
+    "Google renewed the window. No request needed.": "Google 已更新窗口，无需发送请求。",
+    "Next check around {0}": "下次检查时间约为 {0}",
+    "No usage reported": "暂无用量记录",
     "Start once a day. Wait until tomorrow for the next start.": "每天只启动一次，次日再启动。",
     "Cancel": "取消",
     "Save schedule": "保存计划",

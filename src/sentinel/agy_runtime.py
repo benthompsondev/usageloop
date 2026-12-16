@@ -68,6 +68,10 @@ class AgyHistory(SafeHistory):
                 self._append({"event": "agy_reviewed_boundary", "attempt_id": attempt.attempt_id,
                               "reset_at": reset, "observed_at": observed})
 
+    def record_continuation(self, prior, reset, observed):
+        self._append({"event": "agy_provider_continued", "previous_reset": prior,
+                      "reset_at": reset, "observed_at": observed})
+
     def latest_reset(self) -> int | None:
         rows = self._read_rows(strict=True)
         for index in range(len(rows) - 1, 2, -1):
@@ -88,7 +92,7 @@ class AgyHistory(SafeHistory):
                     continue
                 if not 30 <= samples[-1].observed_at - samples[0].observed_at <= 100:
                     continue
-                if not 0 < samples[-1].windows[0].used_percent <= 100:
+                if not 0 <= samples[-1].windows[0].used_percent <= 100:
                     continue
                 if any(s.windows[0].limit_id != GROUP or s.windows[0].duration_minutes != 300
                        or type(s.windows[0].resets_at) is not int
@@ -97,7 +101,18 @@ class AgyHistory(SafeHistory):
                     continue
                 classification = classify(samples, limit_id=GROUP)
                 if classification.state == "ANCHORED" and classification.confidence == "high":
-                    return max(s.windows[0].resets_at for s in samples)
+                    reset = max(s.windows[0].resets_at for s in samples)
+                    if samples[-1].windows[0].used_percent:
+                        return reset
+                    # A full bucket is only useful when it extends a known
+                    # boundary. It does not count as a start or clear a guard.
+                    if index + 1 < len(rows):
+                        marker = rows[index + 1]
+                        if (marker.get("event") == "agy_provider_continued"
+                                and marker.get("reset_at") == reset
+                                and marker.get("previous_reset") == reset - FIVE_HOUR_WINDOW_SECONDS
+                                and all(s.windows[0].used_percent == 0 for s in samples)):
+                            return reset
         return None
 
 
@@ -208,8 +223,25 @@ class AgyOperationRunner:
         if not 30 <= latest.observed_at - observations[0].observed_at <= 100:
             return Outcome("not_eligible")
         if classification.state == "ANCHORED" and not latest.windows[0].used_percent:
-            # A cached, still-full placeholder cannot establish a boundary.
-            return Outcome("not_eligible")
+            # On Pro a new, unused window can already have its own fixed
+            # reset. First use did not shift that clock in live testing.
+            # Only follow an exact one-period advance for this sign-in.
+            prior = self.history.latest_reset()
+            reset = latest.windows[0].resets_at
+            if any(item.windows[1].used_percent >= 99 for item in observations):
+                return Outcome("weekly_exhausted")
+            if (not prior or classification.confidence != "high"
+                    or any(item.windows[0].resets_at != reset or item.windows[0].used_percent
+                           for item in observations)):
+                return Outcome("not_eligible")
+            if reset == prior:
+                return Outcome("already_anchored", reset)
+            if (reset != prior + FIVE_HOUR_WINDOW_SECONDS
+                    or observations[0].observed_at < prior):
+                return Outcome("not_eligible")
+            self._record(observations, classification)
+            self.history.record_continuation(prior, reset, latest.observed_at)
+            return Outcome("provider_continued", reset)
         self._record(observations, classification)
         if any(item.windows[1].used_percent >= 99 for item in observations):
             return Outcome("weekly_exhausted")

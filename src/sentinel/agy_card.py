@@ -198,6 +198,8 @@ class AntigravityCard:
             left = bucket.countdown(now)
             if left:
                 parts.append(tr("Reset in {0}").format(_time_left(left)))
+            elif bucket.remaining == 100 and bucket.reset_at:
+                parts.append(tr("No usage reported"))
             else:
                 parts.append(tr("Start unconfirmed") if bucket.remaining == 100 else tr("Reset time unavailable"))
             label.setText(" · ".join(parts))

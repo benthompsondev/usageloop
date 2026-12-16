@@ -1,6 +1,9 @@
 """Generated translations; native review is pending. English source keys are stable."""
 
 MESSAGES = {
+    "Google renewed the window. No request needed.": "Google が利用枠を更新しました。リクエストは不要です。",
+    "Next check around {0}": "次の確認予定は {0} 頃です",
+    "No usage reported": "使用の報告なし",
     "Start once a day. Wait until tomorrow for the next start.": "開始は 1 日 1 回です。次の開始は翌日です。",
     "Cancel": "キャンセル",
     "Save schedule": "スケジュールを保存",

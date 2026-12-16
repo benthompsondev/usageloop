@@ -16,6 +16,7 @@ from sentinel.app_state import AppStateStore
 from sentinel.app_controller import ApplicationController
 from sentinel.classifier import classify
 from sentinel.schedule import DAILY, CONTINUOUS, WEEKLY
+from sentinel.single_instance import SingleInstanceGuard
 from sentinel.trigger import TriggerRunResult
 
 
@@ -54,6 +55,10 @@ class SchedulingTests(unittest.TestCase):
         temp = tempfile.TemporaryDirectory()
         self.addCleanup(temp.cleanup)
         self.root = Path(temp.name)
+        # Exercise a real OS lock without taking the installed scheduler's
+        # mutex or racing a parallel acceptance run.
+        self.enterContext(patch("sentinel.agy_runtime.SingleInstanceGuard",
+                                lambda name: SingleInstanceGuard(name + "-" + self.root.name, lock_root=self.root)))
         self.history = AgyHistory(self.root / "agy-gemini.jsonl")
         self.cli = SimulatedCLI()
 
@@ -221,6 +226,45 @@ class SchedulingTests(unittest.TestCase):
         lines = self.history.path.read_text().splitlines()
         self.history.path.write_text("\n".join(lines[1:]))
         self.assertIsNone(self.history.latest_reset())
+
+    def test_provider_renews_full_period_without_a_turn_then_survives_restart(self):
+        # Four identical full readings one period after a known deadline,
+        # as observed with a live Pro subscription. No model turn is due.
+        first = self.cli.now + 1200
+        self.cli.reset = first
+        self.assertEqual("already_anchored", self.runner().run("sync").status)
+        self.cli.now = first + 60
+        next_reset = first + 18000
+        original = self.cli.read_usage
+        self.cli.read_usage = lambda: (Bucket("5h", 100, next_reset), Bucket("weekly", 99.985, 1800600000))
+        result = self.runner().run("rollover", boundary=first)
+        self.assertEqual(("provider_continued", next_reset, False), (result.status, result.reset_at, result.sent))
+        self.assertEqual(next_reset, self.history.latest_reset())
+        self.assertEqual("already_anchored", self.runner().run("bootstrap").status)
+        self.assertFalse(self.history.trigger_attempts())
+        self.assertEqual(0, self.cli.sends)
+        self.history.account_tag = "b"*64
+        self.assertIsNone(self.history.latest_reset())
+        self.cli.now = next_reset + 60
+        self.cli.read_usage = original
+        self.assertEqual("verified", self.runner().run("rollover", boundary=next_reset).status)
+        self.assertEqual(1, self.cli.sends)
+
+    def test_full_clock_must_match_previous_and_not_clear_ambiguous_turn(self):
+        self.cli.result = "headless_timeout"
+        self.assertEqual("needs_review", self.runner().run("bootstrap").status)
+        prior = self.cli.reset
+        self.runner().run("sync")
+        self.cli.now = prior + 60
+        candidate = prior + 18045
+        self.cli.read_usage = lambda: (Bucket("5h", 100, candidate), Bucket("weekly", 95, 1800600000))
+        self.assertEqual("not_eligible", self.runner().run("review").status)
+        self.assertEqual(prior, self.history.latest_reset())
+        candidate = prior + 18000
+        self.assertEqual("provider_continued", self.runner().run("review").status)
+        self.assertFalse(self.history.reviewed(self.history.trigger_attempts()[0], candidate))
+        self.assertEqual("needs_review", self.runner().run("bootstrap").status)
+        self.assertEqual(1, self.cli.sends)
 
     def test_full_static_cache_cannot_confirm_or_release(self):
         self.cli.read_usage = lambda: (Bucket("5h", 100, 1800017990), Bucket("weekly", 100, 1800600000))
