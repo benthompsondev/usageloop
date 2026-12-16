@@ -1,16 +1,18 @@
 """Generated translations; native review is pending. English source keys are stable."""
 
 MESSAGES = {
+    "Refresh Antigravity every 10 minutes": "Actualiser Antigravity toutes les 10 minutes",
+    "Check model limits through your signed-in Antigravity CLI. Each check contacts Google. Scheduling applies to Codex only.": "Consultez les quotas via votre session Antigravity CLI. Chaque vérification contacte Google. La planification concerne uniquement Codex.",
+    "Scheduling applies to Codex only.": "La planification concerne uniquement Codex.",
+    "Couldn’t read Antigravity limits. Check your CLI version and sign-in.": "Quotas Antigravity indisponibles. Vérifiez la version de la CLI et votre connexion.",
+    "Start unconfirmed": "Début non confirmé",
+    "5-hour": "5 h",
+    "Weekly": "Semaine",
     "Codex automation": "Automatisation de Codex",
     "Refresh Codex": "Actualiser Codex",
-    "Antigravity · Gemini": "Antigravity · Gemini",
-    "Antigravity · Preview": "Antigravity · Aperçu",
     "Check Antigravity": "Vérifier Antigravity",
     "Checking Antigravity…": "Vérification d’Antigravity…",
     "Show Antigravity": "Afficher Antigravity",
-    "Show Gemini limits on the Dashboard. Each check contacts Google through the signed-in Antigravity CLI. No automatic starts.": "Affiche les limites de Gemini sur le tableau de bord. Chaque vérification contacte Google via votre session Antigravity CLI. Aucun démarrage automatique.",
-    "Manual checks only. Scheduling applies to Codex.": "Vérification manuelle uniquement. La planification concerne Codex.",
-    "Couldn’t read Gemini limits. Check your CLI version and sign-in.": "Limites de Gemini indisponibles. Vérifiez la version de la CLI et votre connexion.",
     "Install Antigravity CLI 1.5.22 or later and sign in.": "Installez Antigravity CLI 1.5.22 ou une version ultérieure et connectez-vous.",
     "Check Antigravity again for current limits.": "Vérifiez à nouveau Antigravity pour actualiser les limites.",
     "Your plan may share this allowance with ChatGPT. Activity only shows Codex tokens.": "Selon votre forfait, ce quota peut être partagé avec ChatGPT. L’activité affiche uniquement les jetons de Codex.",

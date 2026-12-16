@@ -39,9 +39,13 @@ $expected = (Get-Content .\UsageLoop-Setup.exe.sha256).Split()[0]
 
 结果应为 `True`。[Linux 校验、升级和卸载说明（英文）](docs/guide.md#install)
 
-## 预览功能
+## 同时使用 Antigravity？
 
-正在测试可选的 Antigravity 额度卡片，感谢 [dongyue-19 的贡献](https://github.com/benthompsondev/usageloop/pull/14)。当前下载版本尚未包含此功能。预览版默认关闭，开启后仅在手动查询时通过已登录的 Antigravity CLI 向 Google 获取 Gemini 额度，不会自动启动窗口，也不会读取对话记录。
+从 v1.6.0 开始，可在设置中开启“显示 Antigravity”。需要安装并登录 [Antigravity CLI](https://antigravity.google/docs/getting-started/)（1.5.22 或更高版本）。在概览、托盘或迷你窗口中手动查看 Gemini 和其他模型组的剩余额度，也可单独开启每 10 分钟自动刷新。两项设置默认关闭。
+
+每次查询均通过官方 CLI 连接 Google。额度为 100% 时，重置时间可能随查询变化，因此显示“尚未确认开始时间”。UsageLoop 不读取对话记录，也不向 Antigravity 发送提示。自动启动仅适用于 Codex。
+
+[查看额度卡片](docs/screenshots/1.6.0/antigravity-zh.png) · 感谢 [dongyue-19 的贡献](https://github.com/benthompsondev/usageloop/pull/14)。
 
 ## 隐私与帮助
 

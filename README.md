@@ -68,12 +68,18 @@ active window.
 [How usage checks and scheduling work](docs/guide.md#how-it-works) ·
 [Report a security issue][security]
 
-## In preview
+## Also using Antigravity?
 
-I’m testing an optional [Antigravity quota card](docs/guide.md#antigravity-preview)
-based on [dongyue-19’s contribution](https://github.com/benthompsondev/usageloop/pull/14).
-It’s off by default and checks Gemini limits on demand. It doesn’t start
-Antigravity windows. The current download doesn’t include this preview.
+In v1.6.0, turn on **Show Antigravity** in Settings to see Gemini and
+partner model limits alongside Codex. Check them when you want or turn on
+a separate ten-minute refresh. You’ll need the signed-in Antigravity CLI.
+Scheduling stays with Codex.
+
+[Setup and quota details](docs/guide.md#antigravity-monitoring) ·
+[See the card and mini view](docs/gallery.md#antigravity)
+
+Thanks to [dongyue-19](https://github.com/benthompsondev/usageloop/pull/14)
+for the original Antigravity integration and dashboard work.
 
 ## Help and feedback
 

@@ -1,16 +1,18 @@
 """Simplified Chinese display catalogue; English source text is the key."""
 
 ZH_CN = {
+    "Refresh Antigravity every 10 minutes": "每 10 分钟刷新 Antigravity",
+    "Check model limits through your signed-in Antigravity CLI. Each check contacts Google. Scheduling applies to Codex only.": "通过已登录的 Antigravity CLI 查询模型额度。每次查询都会连接 Google。计划仅适用于 Codex。",
+    "Scheduling applies to Codex only.": "计划仅适用于 Codex。",
+    "Couldn’t read Antigravity limits. Check your CLI version and sign-in.": "无法读取 Antigravity 额度。请检查 CLI 版本和登录状态。",
+    "Start unconfirmed": "尚未确认开始时间",
+    "5-hour": "5 小时",
+    "Weekly": "每周",
     "Codex automation": "Codex 自动化",
     "Refresh Codex": "刷新 Codex",
-    "Antigravity · Gemini": "Antigravity · Gemini",
-    "Antigravity · Preview": "Antigravity · 预览",
     "Check Antigravity": "查看 Antigravity 用量",
     "Checking Antigravity…": "正在查询 Antigravity…",
     "Show Antigravity": "显示 Antigravity",
-    "Show Gemini limits on the Dashboard. Each check contacts Google through the signed-in Antigravity CLI. No automatic starts.": "在仪表板中显示 Gemini 额度。每次查询都会通过已登录的 Antigravity CLI 连接 Google。不会自动启动窗口。",
-    "Manual checks only. Scheduling applies to Codex.": "仅手动查询。计划仅适用于 Codex。",
-    "Couldn’t read Gemini limits. Check your CLI version and sign-in.": "无法获取 Gemini 额度。请检查 CLI 版本和登录状态。",
     "Install Antigravity CLI 1.5.22 or later and sign in.": "请安装 Antigravity CLI 1.5.22 或更高版本并登录。",
     "Check Antigravity again for current limits.": "请重新查询 Antigravity 以获取最新额度。",
     "Your plan may share this allowance with ChatGPT. Activity only shows Codex tokens.": "根据你的套餐，此额度可能与 ChatGPT 共享。活动页面仅显示 Codex 的令牌用量。",

@@ -1,16 +1,18 @@
 """Generated translations; native review is pending. English source keys are stable."""
 
 MESSAGES = {
+    "Refresh Antigravity every 10 minutes": "Atualizar Antigravity a cada 10 minutos",
+    "Check model limits through your signed-in Antigravity CLI. Each check contacts Google. Scheduling applies to Codex only.": "Veja os limites pela sua sessão da CLI do Antigravity. Cada consulta acessa o Google. O agendamento só vale para o Codex.",
+    "Scheduling applies to Codex only.": "O agendamento só vale para o Codex.",
+    "Couldn’t read Antigravity limits. Check your CLI version and sign-in.": "Não foi possível consultar o Antigravity. Confira a versão da CLI e o login.",
+    "Start unconfirmed": "Início não confirmado",
+    "5-hour": "5 horas",
+    "Weekly": "Semanal",
     "Codex automation": "Automação do Codex",
     "Refresh Codex": "Atualizar Codex",
-    "Antigravity · Gemini": "Antigravity · Gemini",
-    "Antigravity · Preview": "Antigravity · Prévia",
     "Check Antigravity": "Consultar Antigravity",
     "Checking Antigravity…": "Consultando Antigravity…",
     "Show Antigravity": "Mostrar Antigravity",
-    "Show Gemini limits on the Dashboard. Each check contacts Google through the signed-in Antigravity CLI. No automatic starts.": "Mostra os limites do Gemini no painel. Cada consulta acessa o Google pela sua sessão da CLI do Antigravity. Sem inícios automáticos.",
-    "Manual checks only. Scheduling applies to Codex.": "Apenas consultas manuais. O agendamento só vale para o Codex.",
-    "Couldn’t read Gemini limits. Check your CLI version and sign-in.": "Não foi possível ler os limites do Gemini. Confira a versão da CLI e seu login.",
     "Install Antigravity CLI 1.5.22 or later and sign in.": "Instale a CLI do Antigravity 1.5.22 ou posterior e entre na sua conta.",
     "Check Antigravity again for current limits.": "Consulte o Antigravity novamente para ver os limites atuais.",
     "Your plan may share this allowance with ChatGPT. Activity only shows Codex tokens.": "Seu plano pode compartilhar essa cota com o ChatGPT. A atividade só mostra tokens do Codex.",

@@ -230,17 +230,30 @@ def run_ui_acceptance(app: QApplication, output: Path) -> int:
                             "Optional monitoring changed scheduling")
                     observed = time.time()
                     window.antigravity.present((Bucket("5h", 64, observed + 9100),
-                                                Bucket("weekly", 37, observed + 250000)), observed)
+                                                Bucket("weekly", 37, observed + 250000),
+                                                Bucket("5h", 100, None, "Claude / GPT"),
+                                                Bucket("weekly", 83, observed + 400000, "Claude / GPT")), observed)
                     for width in (720, 1366):
                         window.resize(width, 900)
                         for _ in range(4):
                             app.processEvents()
                         require(window.width() == width and window.antigravity.card.isVisible()
-                                and window.antigravity.rows["weekly"][1].value() == 37,
+                                and window.antigravity.rows["Gemini", "weekly"][1].value() == 37,
                                 "Optional provider display failed")
                         window.pages.widget(0).ensureWidgetVisible(window.antigravity.card)
                         app.processEvents()
-                        require(window.grab().save(str(target / f"providers-{width}.png")), "Capture failed")
+                        require(window.antigravity.card.width() <= width
+                                and all(panel.isVisible() for panel in window.antigravity.panels.values()),
+                                "Provider card exceeds the viewport or lost a group")
+                        require(window.antigravity.card.grab().save(str(target / f"providers-{width}.png")),
+                                "Capture failed")
+                    window.show_mini_usage()
+                    app.processEvents()
+                    require("Claude / GPT" in window.mini_usage_window.agy_summary.text()
+                            and window.mini_usage_window.agy_check.isVisible(), "Missing mini quota")
+                    require(window.mini_usage_window.grab().save(str(target / "providers-mini.png")), "Capture failed")
+                    window.mini_usage_window.close()
+                    window.resize(1366, 900)
                     window.antigravity_toggle.click()
                     require(window.antigravity.card.isHidden() and asdict(store.load()) == before,
                             "Disabling Antigravity changed existing preferences")

@@ -1,16 +1,18 @@
 """Generated translations; native review is pending. English source keys are stable."""
 
 MESSAGES = {
+    "Refresh Antigravity every 10 minutes": "Antigravity を 10 分ごとに更新",
+    "Check model limits through your signed-in Antigravity CLI. Each check contacts Google. Scheduling applies to Codex only.": "ログイン済みの Antigravity CLI でモデルの上限を確認します。確認時に Google に接続します。スケジュールは Codex 専用です。",
+    "Scheduling applies to Codex only.": "スケジュールは Codex 専用です。",
+    "Couldn’t read Antigravity limits. Check your CLI version and sign-in.": "Antigravity の上限を取得できません。CLI のバージョンとログイン状態を確認してください。",
+    "Start unconfirmed": "開始未確認",
+    "5-hour": "5 時間",
+    "Weekly": "週間",
     "Codex automation": "Codex の自動化",
     "Refresh Codex": "Codex を更新",
-    "Antigravity · Gemini": "Antigravity · Gemini",
-    "Antigravity · Preview": "Antigravity · プレビュー",
     "Check Antigravity": "Antigravity を確認",
     "Checking Antigravity…": "Antigravity を確認中…",
     "Show Antigravity": "Antigravity を表示",
-    "Show Gemini limits on the Dashboard. Each check contacts Google through the signed-in Antigravity CLI. No automatic starts.": "ダッシュボードに Gemini の上限を表示します。確認時にログイン済みの Antigravity CLI から Google に接続します。自動開始は行いません。",
-    "Manual checks only. Scheduling applies to Codex.": "確認は手動です。スケジュールの対象は Codex のみです。",
-    "Couldn’t read Gemini limits. Check your CLI version and sign-in.": "Gemini の上限を取得できません。CLI のバージョンとログイン状態を確認してください。",
     "Install Antigravity CLI 1.5.22 or later and sign in.": "Antigravity CLI 1.5.22 以降をインストールし、ログインしてください。",
     "Check Antigravity again for current limits.": "最新の上限は Antigravity を再度確認してください。",
     "Your plan may share this allowance with ChatGPT. Activity only shows Codex tokens.": "プランによってはこの枠を ChatGPT と共有します。アクティビティには Codex のトークンのみが表示されます。",

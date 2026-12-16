@@ -1,6 +1,6 @@
 """Read-only subset of dongyue-19's Antigravity adapter (UsageLoop #14).
 
-Only Gemini quota fields cross the process boundary into the dashboard.
+Only recognized quota fields reach the dashboard.
 There is intentionally no provider registration, prompt or scheduler here.
 """
 from __future__ import annotations
@@ -45,6 +45,14 @@ class Bucket:
     window: str
     remaining: float
     reset_at: float | None
+    group: str = "Gemini"
+
+    def countdown(self, now: float) -> float | None:
+        # A full unused bucket can return now + duration on every check.
+        # Display the reported amount without implying a clock has started.
+        if self.remaining == 100 or self.reset_at is None or self.reset_at <= now:
+            return None
+        return self.reset_at - now
 
 
 def _bucket_fraction(bucket: dict) -> float:
@@ -67,27 +75,35 @@ def parse_usage_payload(output: bytes, now: float) -> tuple[Bucket, ...]:
     groups = data.get("groups") if isinstance(data, dict) else None
     if not isinstance(groups, list):
         raise ValueError("Missing model groups")
-    candidates = [g for g in groups if isinstance(g, dict)
-                  and str(g.get("name")).strip().casefold() == "gemini models"]
-    if len(candidates) != 1 or not isinstance(candidates[0].get("buckets"), list):
-        raise ValueError("Ambiguous Gemini quota")
-    values = {}
-    for item in candidates[0]["buckets"]:
-        if not isinstance(item, dict) or item.get("window") not in ("5h", "weekly"):
+    results = []
+    for name, label in (("gemini models", "Gemini"), ("claude and gpt models", "Claude / GPT")):
+        matches = [g for g in groups if isinstance(g, dict)
+                   and str(g.get("name")).strip().casefold() == name]
+        if len(matches) != 1 or not isinstance(matches[0].get("buckets"), list):
             continue
-        window = item["window"]
-        if window in values:
-            raise ValueError("Duplicate quota")
-        reset = item.get("reset_time")
-        deadline = None
-        if reset is not None:
-            if not isinstance(reset, str):
-                raise ValueError("Invalid reset")
-            stamp = datetime.fromisoformat(reset)
-            if stamp.tzinfo is None or stamp.timestamp() <= now:
-                raise ValueError("Stale or ambiguous reset")
-            deadline = stamp.timestamp()
-        values[window] = Bucket(window, _bucket_fraction(item) * 100, deadline)
-    if not values:
-        raise ValueError("Missing Gemini quota")
-    return tuple(values[key] for key in ("5h", "weekly") if key in values)
+        for window in ("5h", "weekly"):
+            items = [b for b in matches[0]["buckets"]
+                     if isinstance(b, dict) and b.get("window") == window]
+            if len(items) != 1:
+                continue
+            try:
+                results.append(_parse_bucket(items[0], window, label, now))
+            except (ValueError, OSError, OverflowError):
+                # One malformed or expired limit cannot erase another group.
+                continue
+    if not results:
+        raise ValueError("No unambiguous current quota")
+    return tuple(results)
+
+
+def _parse_bucket(item: dict, window: str, group: str, now: float) -> Bucket:
+    reset = item.get("reset_time")
+    deadline = None
+    if reset is not None:
+        if not isinstance(reset, str):
+            raise ValueError("Invalid reset")
+        stamp = datetime.fromisoformat(reset)
+        if stamp.tzinfo is None or stamp.timestamp() <= now:
+            raise ValueError("Stale or ambiguous reset")
+        deadline = stamp.timestamp()
+    return Bucket(window, _bucket_fraction(item) * 100, deadline, group)

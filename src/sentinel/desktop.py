@@ -398,7 +398,7 @@ class MainWindow(QMainWindow):
             picker.setMinimumWidth(max(picker.minimumWidth(), text_width + picker.width() - contents.width() + 2))
         direction = (QBoxLayout.Direction.TopToBottom if self.width() < 1000
                      else QBoxLayout.Direction.LeftToRight)
-        for name in ("dashboard_columns", "dashboard_status_header", "settings_columns",
+        for name in ("dashboard_columns", "agy_columns", "dashboard_status_header", "settings_columns",
                      "weekly_group_columns", "about_columns", "about_support_columns"):
             layout = getattr(self, name, None)
             if layout is not None:
@@ -653,12 +653,15 @@ class MainWindow(QMainWindow):
             lambda: self.show_usage_snapshot(tab=UsageSnapshotDialog.ACTIVITY_TAB, refresh=False))
         activity_layout.addWidget(self.activity_dashboard_button, 0, Qt.AlignmentFlag.AlignLeft)
         activity_layout.addStretch(1)
-        self.antigravity = AntigravityCard(self.controller.settings.antigravity_enabled)
+        self.antigravity = AntigravityCard(
+            self.controller.settings.antigravity_enabled, self.controller.settings.antigravity_background
+        )
         self._label_codex_controls()
-        scheduling_column.addWidget(self.antigravity.card)
+        self.agy_columns = self.antigravity.columns
         scheduling_column.addWidget(activity, 1)
         columns.addLayout(scheduling_column, 9)
         root.addLayout(columns)
+        root.addWidget(self.antigravity.card)
         root.addStretch(1)
         return page
 
@@ -1022,8 +1025,8 @@ class MainWindow(QMainWindow):
         root.addWidget(language_card)
         root.addWidget(monitoring_card)
         optional, options = make_surface_card(
-            tr("Antigravity · Preview"),
-            tr("Show Gemini limits on the Dashboard. Each check contacts Google through the signed-in Antigravity CLI. No automatic starts."),
+            "Antigravity",
+            tr("Check model limits through your signed-in Antigravity CLI. Each check contacts Google. Scheduling applies to Codex only."),
             icon="layers",
         )
         self.antigravity_toggle = ToggleSwitch(tr("Show Antigravity"))
@@ -1031,6 +1034,11 @@ class MainWindow(QMainWindow):
         self.antigravity_toggle.setChecked(self.controller.settings.antigravity_enabled)
         self.antigravity_toggle.toggled.connect(self._antigravity_changed)
         options.addWidget(self.antigravity_toggle, alignment=Qt.AlignmentFlag.AlignLeft)
+        self.agy_background = ToggleSwitch(tr("Refresh Antigravity every 10 minutes"))
+        self.agy_background.setChecked(self.controller.settings.antigravity_background)
+        self.agy_background.setVisible(self.antigravity_toggle.isChecked())
+        self.agy_background.toggled.connect(self._agy_background_changed)
+        options.addWidget(self.agy_background, alignment=Qt.AlignmentFlag.AlignLeft)
         root.addWidget(optional)
         root.addStretch()
         return page
@@ -1344,6 +1352,8 @@ class MainWindow(QMainWindow):
             self.usage_snapshot.present(now=current)
         if self.mini_usage_window is not None and self.mini_usage_window.isVisible():
             settings = self.controller.settings
+            self.mini_usage_window.show_antigravity(
+                self.antigravity.summaries(current), self.antigravity.button.isEnabled())
             self.mini_usage_window.present(self.monitor_snapshot, now=current,
                 interval=settings.monitoring.interval_minutes, automation=settings.automation_enabled,
                 can_refresh=installed and not busy)
@@ -1399,6 +1409,7 @@ class MainWindow(QMainWindow):
         if self.mini_usage_window is None:
             self.mini_usage_window = MiniUsageWindow()
             self.mini_usage_window.setStyleSheet(self.styleSheet())
+            self.mini_usage_window.agy_check.clicked.connect(self.antigravity.check)
             self.mini_usage_window.refresh_requested.connect(lambda: self._start_monitor_read("snapshot"))
         self.mini_usage_window.show()
         self.refresh_clock()
@@ -1523,12 +1534,29 @@ class MainWindow(QMainWindow):
 
     def _antigravity_changed(self, enabled: bool) -> None:
         if self.controller.set_antigravity(enabled):
+            self.agy_background.blockSignals(True)
+            self.agy_background.setChecked(False)
+            self.agy_background.blockSignals(False)
+            self.agy_background.setVisible(enabled)
             self.antigravity.set_enabled(enabled)
+            self.refresh_clock()
             self._label_codex_controls()
         else:
             self.antigravity_toggle.blockSignals(True)
             self.antigravity_toggle.setChecked(self.controller.settings.antigravity_enabled)
             self.antigravity_toggle.blockSignals(False)
+            self._show_persistence_warning()
+
+    def _agy_background_changed(self, checked: bool) -> None:
+        if not self.controller.settings.antigravity_enabled:
+            return
+        if self.controller.set_antigravity(True, background=checked):
+            self.antigravity.set_background(checked)
+            self.refresh_clock()
+        else:
+            self.agy_background.blockSignals(True)
+            self.agy_background.setChecked(self.controller.settings.antigravity_background)
+            self.agy_background.blockSignals(False)
             self._show_persistence_warning()
 
     def _monitoring_changed(self, settings: MonitoringSettings) -> None:
@@ -2236,6 +2264,11 @@ class DesktopShell:
         self.usage_status_action.setEnabled(False)
         self.reset_status_action = menu.addAction("")
         self.reset_status_action.setEnabled(False)
+        self.agy_lines = [menu.addAction(""), menu.addAction("")]
+        for line in self.agy_lines:
+            line.setEnabled(False)
+        self.agy_check = menu.addAction(tr("Check Antigravity"))
+        self.agy_check.triggered.connect(window.antigravity.check)
         self.pause_action = menu.addAction(tr("Pause until tomorrow's first start"))
         self.pause_action.triggered.connect(window.toggle_temporary_pause)
         menu.addSeparator()
@@ -2282,6 +2315,13 @@ class DesktopShell:
         resets = self.window.monitor_tray_resets(now=current)
         self.reset_status_action.setText(resets)
         self.reset_status_action.setVisible(bool(resets))
+        agy = self.window.antigravity
+        lines = agy.summaries(current)
+        for index, action in enumerate(self.agy_lines):
+            action.setText(lines[index] if index < len(lines) else "")
+            action.setVisible(index < len(lines))
+        self.agy_check.setVisible(agy.enabled)
+        self.agy_check.setEnabled(agy.button.isEnabled())
         target = settings.tomorrow_first_start(current)
         self.pause_action.setVisible(paused or target is not None)
         self.pause_action.setText(

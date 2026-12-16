@@ -367,7 +367,7 @@ class DesktopTests(unittest.TestCase):
             discover.assert_called_once()
             self.assertIn("1.5.22", card.status.text())
             card.present((Bucket("5h", 0, 1001),), 1000)
-            self.assertEqual(0, card.rows["5h"][1].value())
+            self.assertEqual(0, card.rows["Gemini", "5h"][1].value())
             card.tick(1001)
             self.assertFalse(card.buckets)
             card.present((Bucket("weekly", 60, None),), 1000)
@@ -378,6 +378,67 @@ class DesktopTests(unittest.TestCase):
             self.assertFalse(card.buckets)
             self.assertTrue(card.card.isHidden())
             self.assertEqual(before, window.controller.store.load())
+
+    def test_antigravity_background_is_separate_and_cannot_replay_missed_checks(self):
+        from sentinel.agy_card import REFRESH_SECONDS
+        with patch("sentinel.agy_card.find_agy_executable", return_value=None) as discover:
+            window, _ = self.make_window(ProviderViewState.waiting("codex", "Codex", installed=False))
+            card = window.antigravity
+            window.antigravity_toggle.click()
+            window.agy_background.click()
+            discover.assert_called_once()
+            state = window.controller.store.load()
+            self.assertTrue(state.antigravity_background)
+            self.assertFalse(state.automation_enabled)
+            self.assertEqual(0, state.monitoring.interval_minutes)
+            with patch("sentinel.agy_card.time.monotonic", return_value=card.next_read + 8 * REFRESH_SECONDS):
+                window.refresh_clock()
+                window.refresh_clock()
+                self.assertEqual(2, discover.call_count)
+            window.antigravity_toggle.click()
+            self.assertFalse(window.controller.store.load().antigravity_background)
+            window.antigravity_toggle.click()
+            self.assertFalse(window.agy_background.isChecked())
+            self.assertEqual(2, discover.call_count)
+
+    def test_antigravity_restart_stays_idle_unless_background_opted_in(self):
+        from sentinel.agy_card import AntigravityCard
+        with patch("sentinel.agy_card.find_agy_executable", return_value=None) as discover:
+            for enabled, background in ((False, True), (True, False), (True, True)):
+                card = AntigravityCard(enabled, background)
+                card.tick(1000)
+                card.tick(1001)
+                self.assertEqual(int(enabled and background), discover.call_count)
+                card.set_enabled(False)
+                self.assertFalse(card.background)
+
+    def test_antigravity_presents_one_snapshot_everywhere_and_clears_on_failure(self):
+        from sentinel.agy import Bucket
+        import time
+        window, _ = self.make_window(ProviderViewState.waiting("codex", "Codex", installed=False))
+        shell = DesktopShell(window)
+        self.addCleanup(shell.tray.hide)
+        window.antigravity_toggle.click()
+        window.show_mini_usage()
+        now = time.time()
+        card = window.antigravity
+        card.present((Bucket("weekly", 0, now + 600), Bucket("5h", 100, None, "Claude / GPT")), now)
+        window.refresh_clock(now=now)
+        self.assertIn("0%", shell.agy_lines[0].text())
+        self.assertIn("Claude / GPT", window.mini_usage_window.agy_summary.text())
+        self.assertIn("Start unconfirmed", card.rows["Claude / GPT", "5h"][0].text())
+        window.refresh_clock(now=now+601)
+        self.assertFalse(card.panels["Gemini"].isVisibleTo(card.card))
+        self.assertIn("Claude / GPT", shell.agy_lines[0].text())
+        card._fail()
+        window.refresh_clock()
+        self.assertNotIn("100%", window.mini_usage_window.agy_summary.text())
+        window.antigravity_toggle.click()
+        self.assertFalse(shell.agy_check.isVisible())
+        self.assertTrue(window.mini_usage_window.agy_panel.isHidden())
+        self.assertTrue(all(not h.text() for h in card.headings.values()))
+        self.assertTrue(all(not l.text() and not l.toolTip() and m.value() == -1
+                            for l, m in card.rows.values()))
 
     def test_antigravity_real_process_transport_with_synthetic_cli(self):
         import json
@@ -407,7 +468,7 @@ class DesktopTests(unittest.TestCase):
             while card.process and time.monotonic() < deadline:
                 QTest.qWait(10)
         self.assertEqual([["--version"], ["usage", "--json"]], calls)
-        self.assertEqual(63, card.rows["5h"][1].value())
+        self.assertEqual(63, card.rows["Gemini", "5h"][1].value())
         self.assertIsNone(card.process)
         self.assertTrue(card.button.isEnabled())
         self.assertFalse(window.controller.settings.automation_enabled)

@@ -1,10 +1,9 @@
-"""Manual Antigravity checks, separate from Codex's worker and timer policy."""
+"""One read-only Antigravity snapshot shared by the dashboard, tray and mini view."""
 import os
-import tempfile
 import time
 
-from PySide6.QtCore import QProcess, QProcessEnvironment, QTimer, Qt
-from PySide6.QtWidgets import QApplication, QLabel, QPushButton
+from PySide6.QtCore import QProcess, QProcessEnvironment, QTemporaryDir, QTimer
+from PySide6.QtWidgets import QApplication, QHBoxLayout, QLabel, QPushButton, QVBoxLayout, QWidget
 
 from .activity import activity_time
 from .agy import Bucket, compatible_version, find_agy_executable, parse_usage_payload
@@ -13,44 +12,81 @@ from .ui_components import MeterBar, make_surface_card, set_button_icon
 from .usage_snapshot import _time_left, window_label
 
 
+GROUPS = ("Gemini", "Claude / GPT")
+REFRESH_SECONDS = 600
+STALE_SECONDS = 900
+
+
 class AntigravityCard:
-    def __init__(self, enabled: bool):
-        self.card, layout = make_surface_card(tr("Antigravity · Gemini"), icon="layers")
+    def __init__(self, enabled: bool, background: bool = False):
+        self.card, layout = make_surface_card("Antigravity", icon="layers")
         self.rows = {}
-        for window, key in (("5h", "five_hour"), ("weekly", "weekly")):
-            label = QLabel()
-            label.setWordWrap(True)
-            meter = MeterBar(8)
-            meter.setAccessibleName(window_label(key))
-            layout.addWidget(label)
-            layout.addWidget(meter)
-            self.rows[window] = (label, meter)
+        self.panels = {}
+        self.headings = {}
+        self.columns = QHBoxLayout()
+        self.columns.setSpacing(24)
+        layout.addLayout(self.columns)
+        for group in GROUPS:
+            panel = self.panels[group] = QWidget()
+            group_layout = QVBoxLayout(panel)
+            group_layout.setContentsMargins(0, 0, 0, 0)
+            group_layout.setSpacing(9)
+            self.columns.addWidget(panel, 1)
+            heading = self.headings[group] = QLabel()
+            heading.setObjectName("secondaryMetric")
+            group_layout.addWidget(heading)
+            for window in ("5h", "weekly"):
+                label = QLabel()
+                label.setWordWrap(True)
+                meter = MeterBar(8)
+                group_layout.addWidget(label)
+                group_layout.addWidget(meter)
+                self.rows[group, window] = (label, meter)
         self.status = QLabel()
         self.status.setWordWrap(True)
         self.status.setProperty("muted", True)
-        layout.addWidget(self.status)
+        actions = QHBoxLayout()
+        layout.addLayout(actions)
+        actions.addWidget(self.status, 1)
         self.button = QPushButton(tr("Check Antigravity"))
         self.button.setObjectName("secondaryButton")
         set_button_icon(self.button, "refresh")
         self.button.clicked.connect(self.check)
-        layout.addWidget(self.button, alignment=Qt.AlignmentFlag.AlignLeft)
+        actions.addWidget(self.button)
         self.process = None
         self.timeout = QTimer(self.card)
         self.timeout.setSingleShot(True)
         self.timeout.timeout.connect(self._fail)
         QApplication.instance().aboutToQuit.connect(self.cancel)
-        self.set_enabled(enabled)
+        self.set_enabled(enabled, background)
 
-    def set_enabled(self, enabled):
+    def set_enabled(self, enabled: bool, background: bool = False):
         self.enabled = enabled
+        self.background = enabled and background
+        self.next_read = 0.0
         self.cancel()
         self.card.setVisible(enabled)
-        self._clear(tr("Manual checks only. Scheduling applies to Codex."))
+        self._clear(tr("Scheduling applies to Codex only."))
+
+    def set_background(self, enabled: bool):
+        self.background = self.enabled and enabled
+        if self.background:
+            self.next_read = 0.0
+        elif self.process is not None and self.automatic_read:
+            self.cancel()
+            self._clear(tr("Scheduling applies to Codex only."))
 
     def _clear(self, message):
         self.buckets = ()
+        for group, panel in self.panels.items():
+            self.headings[group].clear()
+            panel.hide()
         for label, meter in self.rows.values():
+            label.clear()
+            label.setToolTip("")
             label.hide()
+            meter.reset()
+            meter.setAccessibleName("")
             meter.hide()
         self.status.setText(message)
 
@@ -64,11 +100,13 @@ class AntigravityCard:
 
     def _fail(self):
         self.cancel()
-        self._clear(tr("Couldn’t read Gemini limits. Check your CLI version and sign-in."))
+        self._clear(tr("Couldn’t read Antigravity limits. Check your CLI version and sign-in."))
 
-    def check(self):
+    def check(self, *, automatic=False):
         if not self.enabled or self.process is not None:
             return
+        self.automatic_read = automatic
+        self.next_read = time.monotonic() + REFRESH_SECONDS
         self._clear(tr("Checking Antigravity…"))
         executable = find_agy_executable()
         if not executable:
@@ -91,7 +129,13 @@ class AntigravityCard:
         env.insert("AGY_CLI_DISABLE_AUTO_UPDATE", "true")
         env.insert("NO_COLOR", "1")
         process.setProcessEnvironment(env)
-        process.setWorkingDirectory(tempfile.gettempdir())
+        # Keep workspace discovery away from projects and the shared temp root.
+        workspace = QTemporaryDir()
+        if not workspace.isValid():
+            self._fail()
+            return
+        process.setWorkingDirectory(workspace.path())
+        process.destroyed.connect(lambda: workspace.remove())
         process.setStandardInputFile(QProcess.nullDevice())
         process.setStandardErrorFile(QProcess.nullDevice())
         process.errorOccurred.connect(lambda _: self._fail() if self.process is process else None)
@@ -134,21 +178,50 @@ class AntigravityCard:
         self.tick(now)
 
     def tick(self, now):
+        if self.background and self.process is None and time.monotonic() >= self.next_read:
+            self.check(automatic=True)
         if not self.buckets:
             return
-        if (not 0 <= now - self.checked < 900
-                or any(b.reset_at is not None and b.reset_at <= now for b in self.buckets)):
+        if not 0 <= now - self.checked < STALE_SECONDS:
             self._clear(tr("Check Antigravity again for current limits."))
             return
+        current = tuple(b for b in self.buckets if b.reset_at is None or b.reset_at > now)
+        if current != self.buckets:
+            self._clear(tr("Check Antigravity again for current limits."))
+            self.buckets = current
         for bucket in self.buckets:
-            label, meter = self.rows[bucket.window]
+            self.headings[bucket.group].setText(bucket.group)
+            self.panels[bucket.group].show()
+            label, meter = self.rows[bucket.group, bucket.window]
             title = window_label("five_hour" if bucket.window == "5h" else "weekly")
-            value = tr("{0:g}% remaining").format(bucket.remaining)
-            parts = [title, value]
-            if bucket.reset_at is not None:
-                parts.append(tr("Reset in {0}").format(_time_left(bucket.reset_at - now)))
+            parts = [title, tr("{0:g}% remaining").format(bucket.remaining)]
+            left = bucket.countdown(now)
+            if left:
+                parts.append(tr("Reset in {0}").format(_time_left(left)))
+            else:
+                parts.append(tr("Start unconfirmed") if bucket.remaining == 100 else tr("Reset time unavailable"))
             label.setText(" · ".join(parts))
+            label.setToolTip(activity_time(bucket.reset_at) if left else "")
+            meter.setAccessibleName(bucket.group + " · " + title)
             meter.setValue(round(bucket.remaining))
             meter.setProperty("low", bucket.remaining <= 20)
             label.show()
             meter.show()
+
+    def summaries(self, now: float) -> list[str]:
+        if not self.enabled:
+            return []
+        lines = []
+        for group in GROUPS:
+            values = []
+            for b in self.buckets:
+                if (b.group != group or not 0 <= now - self.checked < STALE_SECONDS
+                        or (b.reset_at is not None and b.reset_at <= now)):
+                    continue
+                period = tr("5-hour") if b.window == "5h" else tr("Weekly")
+                text = f"{period} {b.remaining:g}%"
+                # The full dashboard keeps both countdowns. Quick views stay compact.
+                values.append(text)
+            if values:
+                lines.append(group + " · " + " · ".join(values))
+        return lines or [self.status.text()]

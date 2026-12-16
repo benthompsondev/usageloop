@@ -123,23 +123,37 @@ Codex activity chart. UsageLoop can’t tell how much each app used. If Codex
 reports only a weekly limit, you can monitor it but there’s no five-hour
 window to schedule. A separate model limit isn’t a substitute.
 
-## Antigravity preview
+## Antigravity monitoring
 
-This is in the development build only. Install and sign in to the
-[Antigravity CLI](https://antigravity.google/docs/cli/commands/usage/) (1.5.22 or later).
-In Settings, turn on **Show Antigravity**. On the Dashboard, choose
-**Check Antigravity**. The card shows the Gemini group’s reported limits.
-If a period is missing, UsageLoop leaves it out. Check again after a reset
-or after 15 minutes. Codex refresh and scheduling run separately.
+If you use Antigravity as well as Codex, install the
+[official Antigravity CLI](https://antigravity.google/docs/getting-started/)
+(1.5.22 or later). The desktop app alone may not install the CLI.
+Check that `agy usage` works in your terminal. Sign in through Google if prompted.
 
-The switch starts off, including after an upgrade. Turning it on alone
-doesn’t run anything. Each manual check runs `agy --version` and, for a
-compatible CLI, `agy usage --json`. The CLI contacts Google using your
-existing sign-in. [Google’s data terms](https://antigravity.google/terms/)
-apply. UsageLoop doesn’t send a prompt, scan transcripts or save the
-response. Turn the switch off to cancel a check and clear the card.
-Antigravity scheduling isn’t included. A signed-in check on a fresh
-installation is still pending.
+1. Open **Settings** and turn on **Show Antigravity**.
+2. Choose **Check Antigravity** on the Dashboard, in the tray or in the mini view.
+3. If you’d like it to update while you work, turn on **Refresh Antigravity every 10 minutes**.
+   This is separate from Codex background refresh. Both Antigravity switches start off.
+
+The bars show how much is left in each [model group](https://antigravity.google/docs/cli/commands/usage/).
+Google calls one group “Claude and GPT models” even when your account only
+lists Claude models. Availability depends on your account. An omitted group
+or period disappears from the next reading. It doesn’t count as zero.
+
+**Start unconfirmed** means the allowance is full. A reset time can move
+forward on each check while it’s full, so UsageLoop waits for a reading below
+100% with a future reset time before counting down. Hover over that line for
+the local reset date. When the deadline passes, check again. A failed check
+clears the old reading, and readings expire after 15 minutes.
+
+All three views use the same check. UsageLoop runs `agy --version` and then
+`agy usage --json` in an empty temporary folder. The CLI contacts Google
+through your existing sign-in. [Google’s terms](https://antigravity.google/terms/)
+apply. UsageLoop keeps the readings in memory and never reads Antigravity
+transcripts or sends prompts. Switching the integration off cancels any
+check, clears the readings and turns off its background refresh.
+
+Scheduling, banked resets, usage alerts and the activity chart apply to Codex.
 
 ## Interface language
 
@@ -374,10 +388,10 @@ it. Feedback is public, so leave out account details and private conversations.
 
 ## Privacy and trust
 
-Codex owns authentication and network communication. UsageLoop launches the
+Codex handles its own sign-in and quota requests. UsageLoop launches the
 installed `codex app-server` locally, but it does not:
 
-- read `auth.json`, tokens, credentials, email, or account identifiers;
+- open your sign-in files or store credentials, email or account identifiers;
 - call private ChatGPT endpoints such as WHAM;
 - scrape the Codex or ChatGPT UI;
 - record prompts, model responses, conversations, or thread contents;
@@ -387,7 +401,7 @@ installed `codex app-server` locally, but it does not:
 Safe local history contains only timestamps, window duration, usage, reset
 times, classifier evidence, attempt states, and sanitized error categories.
 Automation and start at sign-in are both off on a new install. While automation
-is off, UsageLoop sends no window-start request. The 1.5.1 monitor keeps
+is off, UsageLoop sends no window-start request. The usage monitor keeps
 readings in memory. If you turn on alerts, UsageLoop saves only local
 deduplication hashes and expiry timestamps in the app's state directory.
 It does not save raw reset IDs or token activity.

@@ -242,8 +242,9 @@ class ApplicationController:
         # Removing a pause never turns the main automation switch on.
         return self._save_settings(replace(self.settings, automation_paused_until=None))
 
-    def set_antigravity(self, enabled: bool) -> bool:
-        return self._save_settings(replace(self.settings, antigravity_enabled=enabled))
+    def set_antigravity(self, enabled: bool, *, background: bool = False) -> bool:
+        return self._save_settings(replace(self.settings, antigravity_enabled=enabled,
+                                           antigravity_background=enabled and background))
 
     def set_monitoring(self, settings: MonitoringSettings) -> bool:
         return self._save_settings(replace(self.settings, monitoring=settings))

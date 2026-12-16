@@ -38,6 +38,26 @@ class GeminiQuotaTests(unittest.TestCase):
             with self.subTest(output=output), self.assertRaises(ValueError):
                 parse_usage_payload(output, 1)
 
+    def test_partner_periods_are_independent_and_optional(self):
+        payload = json.loads(report(FIVE, WEEK))
+        partner = payload["command"]["data"]["groups"][0]
+        partner["buckets"] = [dict(WEEK, remaining_fraction=0), dict(window="5h", remaining_fraction=1)]
+        both = parse_usage_payload(json.dumps(payload).encode(), 1)
+        self.assertEqual([("Gemini", 0), ("Gemini", 65), ("Claude / GPT", 100),
+                          ("Claude / GPT", 0)], [(b.group, b.remaining) for b in both])
+        self.assertIsNone(both[2].countdown(1))
+        self.assertEqual(1893455999, both[0].countdown(1))
+        partner["buckets"].append(dict(WEEK, remaining_fraction=0.9))
+        self.assertEqual(both[:3], parse_usage_payload(json.dumps(payload).encode(), 1))
+        payload["command"]["data"]["groups"].pop()
+        self.assertEqual(both[2:3], parse_usage_payload(json.dumps(payload).encode(), 1))
+
+    def test_full_moving_deadlines_do_not_start_a_clock(self):
+        for now in (1893438000, 1893438052):
+            bucket, = parse_usage_payload(report(dict(FIVE, remaining_fraction=1)), now)
+            self.assertIsNone(bucket.countdown(now))
+        self.assertEqual((Bucket("weekly", 65, None),), parse_usage_payload(report(WEEK, FIVE), 1893456000))
+
     def test_cli_contract(self):
         self.assertTrue(compatible_version(b"1.5.22\n"))
         self.assertTrue(compatible_version(b"1.5.31"))
