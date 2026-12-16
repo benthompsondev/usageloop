@@ -84,11 +84,17 @@ class MonitoringSnapshot:
     def is_fresh(self, now: float, interval_minutes: int) -> bool:
         return 0 <= now - self.quota.observed_at <= (max(5, interval_minutes) + 1) * 60
 
-    def five_hour_pace(self, *, now: float, interval_minutes: int) -> tuple[int, int] | None:
+    @property
+    def weekly_only(self) -> bool:
+        """The plan is known to have no five-hour window and none was reported."""
+        return (_FULL_RESET_COVERAGE.get(self.plan) == ("weekly",) and self.window("five_hour") is None
+                and self.window("weekly") is not None)
+
+    def pace(self, name: str, *, now: float, interval_minutes: int) -> tuple[int, int] | None:
         """Compare reported usage with elapsed time at the same observation."""
-        window = self.window("five_hour")
+        window = self.window(name)
         if (not self.is_fresh(now, interval_minutes) or window is None
-                or window.resets_at is None or window.duration_minutes != 300
+                or window.resets_at is None or window.duration_minutes not in (300, 10_080)
                 or window.used_percent == 0 or window.resets_at <= now):
             return None
         # A full or longer remaining time can be a sliding, unstarted window.
@@ -97,6 +103,15 @@ class MonitoringSnapshot:
         if not 0 < remaining < duration:
             return None
         return window.used_percent, round(100 * (1 - remaining / duration))
+
+    def daily_share(self, name: str, *, now: float, interval_minutes: int) -> int | None:
+        """What is left, spread evenly over the days until the reset. Plain arithmetic, not a forecast."""
+        window = self.window(name)
+        if not self.is_fresh(now, interval_minutes) or window is None or window.resets_at is None:
+            return None
+        days = (window.resets_at - now) / DAY
+        share = int((100 - window.used_percent) / days) if days >= 1.5 else 0
+        return share or None
 
 
 @dataclass(frozen=True)

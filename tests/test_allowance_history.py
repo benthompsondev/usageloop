@@ -71,6 +71,14 @@ class ForecastTests(unittest.TestCase):
         self.assertEqual((10, 30), (result.rise, result.minutes))
 
 
+def snapshot(minute, used, *, account="account-secret", resets_at=RESET):
+    return normalize_monitoring({"accountId": account, "rateLimits": {
+        "limitId": "codex", "planType": "plus",
+        "primary": {"usedPercent": used, "windowDurationMins": 300, "resetsAt": resets_at},
+        "secondary": {"usedPercent": 40, "windowDurationMins": 10080, "resetsAt": RESET + 90_000}}},
+        START + minute * 60 + 0.5)
+
+
 class HistoryTests(unittest.TestCase):
     def setUp(self):
         folder = tempfile.TemporaryDirectory()
@@ -78,50 +86,76 @@ class HistoryTests(unittest.TestCase):
         self.path = Path(folder.name) / "state/allowance.jsonl"
         self.history = AllowanceHistory(self.path)
 
-    def test_keeps_changes_and_heartbeats_only(self):
-        for minute, used in ((0, 10), (1, 10), (5, 11), (6, 11), (5 + HEARTBEAT // 60, 11)):
-            self.assertTrue(self.history.record([reading(minute, used)]))
-        self.assertEqual([0, 5, 20], [(r.at - START) // 60 for r in self.history.load()])
+    def used(self, history=None, window="five_hour"):
+        return [r.used for r in (history or self.history).view(window)]
+
+    def test_nothing_is_written_until_history_is_kept(self):
+        for minute, used in ((0, 10), (10, 20)):
+            self.history.add(snapshot(minute, used), keep=False)
+        self.assertEqual([10, 20], self.used())
+        self.assertFalse(self.path.parent.exists())
+        self.history.add(snapshot(20, 30), keep=True)
+        self.assertTrue(self.history.saved)
         again = AllowanceHistory(self.path)
-        again.record([reading(21, 11)])
-        self.assertEqual(3, len(again.load()))
+        again.add(snapshot(21, 30), keep=False)
+        self.assertEqual([30, 30], self.used(again))
+
+    def test_keeps_changes_and_heartbeats_only(self):
+        for minute, used in ((0, 10), (1, 10), (5, 11), (6, 11), (5 + HEARTBEAT // 60, 11), (21, 11)):
+            self.history.add(snapshot(minute, used), keep=True)
+        saved = [json.loads(line) for line in self.path.read_text(encoding="utf-8").splitlines()]
+        self.assertEqual([0, 5, 20], [(r["at"] - START) // 60 for r in saved if r["window"] == "five_hour"])
+        # The newest check still closes the line, saved or not.
+        self.assertEqual(21, (self.history.view("five_hour")[-1].at - START) // 60)
+
+    def test_accounts_never_mix(self):
+        self.history.add(snapshot(0, 80), keep=True)
+        self.history.add(snapshot(10, 5, account="another"), keep=True)
+        self.assertEqual([5], self.used())
+        self.assertEqual(1, len(self.history.period("five_hour")))
+        self.history.add(snapshot(20, 82), keep=True)
+        self.assertEqual([80, 82], self.used())
+        self.assertEqual(1, len(self.history.period("five_hour")), "use between the two checks is unknown")
 
     def test_damage_is_skipped_and_old_readings_expire(self):
-        self.history.record([reading(0, 10)])
+        self.history.add(snapshot(0, 10), keep=True)
         with self.path.open("a", encoding="utf-8") as stream:
             stream.write('{"at": 1\n[]\n{"at":5,"account":"a","window":"five_hour","used":900,"resets_at":1}\n')
-        self.history.record([reading(30, 20)])
-        self.assertEqual([10, 20], [r.used for r in self.history.load()])
+        self.history.add(snapshot(30, 20), keep=True)
         self.history.prune(START + RETENTION + 60)
-        self.assertEqual([20], [r.used for r in self.history.load()])
-        self.assertEqual(1, len(self.path.read_text(encoding="utf-8").splitlines()))
+        self.assertEqual([20], [r.used for r in self.history.readings if r.window == "five_hour"])
+        self.assertEqual(2, len(self.path.read_text(encoding="utf-8").splitlines()))
 
     def test_clear_removes_everything(self):
-        self.history.record([reading(0, 10)])
+        self.history.add(snapshot(0, 10), keep=True)
+        tag = self.history.account
         self.assertTrue(self.history.clear())
-        self.assertFalse(self.path.exists())
-        self.assertEqual([], self.history.load())
-        self.history.record([reading(1, 10)])
-        self.assertEqual(1, len(self.history.load()))
+        self.assertEqual([], list(self.path.parent.iterdir()))
+        self.assertEqual([], self.used())
+        self.history.add(snapshot(1, 10), keep=True)
+        self.assertEqual([10], self.used())
+        self.assertNotEqual(tag, self.history.account)
+
+    def test_a_failed_save_is_reported_and_the_session_carries_on(self):
+        self.path.parent.parent.joinpath("state").write_text("in the way", encoding="utf-8")
+        self.history.add(snapshot(0, 10), keep=True)
+        self.assertTrue(self.history.save_failed)
+        self.assertEqual([10], self.used())
 
     def test_only_percentages_times_and_a_salted_tag_are_saved(self):
-        payload = {"accountId": "account-secret", "rateLimits": {
-            "limitId": "codex", "planType": "plus",
-            "primary": {"usedPercent": 12, "windowDurationMins": 300, "resetsAt": RESET},
-            "secondary": {"usedPercent": 40, "windowDurationMins": 10080, "resetsAt": RESET + 90_000}}}
         self.assertNotEqual(account_tag("account-secret", b"salt"), account_tag("account-secret", b"other"))
         self.assertEqual("", account_tag(None, b"salt"))
-        snapshot = normalize_monitoring(payload, START + 5.5)
-        self.assertNotIn("secret", repr(snapshot))
-        self.assertTrue(self.history.add(snapshot))
-        self.assertEqual(16, len(self.history.load()[0].account))
-        self.assertTrue(AllowanceHistory(self.path).add(snapshot))
-        self.assertEqual(1, len({r.account for r in self.history.load()}))
+        self.assertNotIn("secret", repr(snapshot(0, 12)))
+        self.history.add(snapshot(0, 12), keep=True)
+        AllowanceHistory(self.path).add(snapshot(30, 12), keep=True)
+        rows = [json.loads(line) for line in self.path.read_text(encoding="utf-8").splitlines()]
+        self.assertEqual(4, len(rows))
+        self.assertEqual(1, len({row["account"] for row in rows}))
+        self.assertEqual(16, len(rows[0]["account"]))
+        self.assertEqual({"at", "account", "window", "used", "resets_at"}, set(rows[0]))
         text = self.path.read_text(encoding="utf-8")
         self.assertNotIn("secret", text)
         self.assertNotIn("plus", text)
-        self.assertEqual([("five_hour", 12), ("weekly", 40)], [(r.window, r.used) for r in self.history.load()])
-        self.assertEqual({"at", "account", "window", "used", "resets_at"}, set(json.loads(text.splitlines()[0])))
 
 
 if __name__ == "__main__":

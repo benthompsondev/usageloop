@@ -49,3 +49,8 @@ def package_version(value: str) -> tuple[int, ...]:
     if len(parts) == 4 and all(part.isascii() and part.isdecimal() and len(part) <= 5 for part in parts):
         return tuple(map(int, parts))
     return ()
+
+
+def chatgpt_app_target() -> str | None:
+    """The Start menu entry for the installed ChatGPT desktop app, if there is one."""
+    return f"shell:AppsFolder\\{_CODEX_PACKAGE_FAMILY}!App" if registered_codex_packages() else None

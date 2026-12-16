@@ -170,6 +170,10 @@ def desktop_stylesheet(tokens: ThemeTokens = TOKENS) -> str:
     QLabel#metricValue {{ font-size: 24px; font-weight: 700; color: {tokens.text}; }}
     QLabel#metricCaption {{ font-size: 13px; color: {tokens.text_muted}; }}
     QLabel#weeklyValue {{ font-size: 24px; font-weight: 700; color: {tokens.text}; }}
+    QLabel#stepBadge {{
+        background: {tokens.accent_tint}; color: {tokens.accent}; border: 1px solid {tokens.accent_line};
+        border-radius: 15px; font-size: 14px; font-weight: 700;
+    }}
     QLabel#bankedCount {{ font-size: 28px; font-weight: 700; color: {tokens.text}; }}
     QLabel#bankedCount[empty="true"] {{ font-size: 20px; font-weight: 650; color: {tokens.text_soft}; }}
     QFrame#usageMetric {{
@@ -258,7 +262,7 @@ def desktop_stylesheet(tokens: ThemeTokens = TOKENS) -> str:
     QTimeEdit::up-button:pressed, QTimeEdit::down-button:pressed {{
         background: {tokens.accent_deep};
     }}
-    QComboBox::drop-down {{ border: 0; width: 24px; }}
+    QComboBox::drop-down {{ border: 0; width: 30px; }}
     QComboBox QAbstractItemView {{
         background: {tokens.surface_raised}; color: {tokens.text};
         border: 1px solid {tokens.border_strong}; selection-background-color: {tokens.accent_deep};

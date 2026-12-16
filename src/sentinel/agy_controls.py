@@ -8,7 +8,7 @@ import time
 
 from PySide6.QtCore import QLocale, QObject, QThreadPool, QTime, Signal, Slot
 from PySide6.QtWidgets import (
-    QApplication, QCheckBox, QComboBox, QDialog, QDialogButtonBox,
+    QApplication, QCheckBox, QDialog, QDialogButtonBox,
     QGridLayout, QLabel, QMessageBox, QPushButton, QVBoxLayout,
 )
 
@@ -20,7 +20,7 @@ from .agy_trigger import MINIMUM_START_VERSION, AgyBlocked, AgyHeadlessRunner
 from .i18n import tr, ui_locale
 from .providers import file_runtime_identity
 from .schedule import CONTINUOUS, DAILY, WEEKLY
-from .ui_components import TimeEntry
+from .ui_components import Choice, TimeEntry
 from .usage_snapshot import _time_left
 
 
@@ -112,7 +112,7 @@ class ScheduleDialog(QDialog):
         self.enabled = QCheckBox(tr("Schedule Gemini windows"))
         self.enabled.setChecked(plan.enabled)
         layout.addWidget(self.enabled)
-        self.mode = QComboBox()
+        self.mode = Choice()
         self.mode.addItem(tr("Continuous"), CONTINUOUS)
         self.mode.addItem(tr("Once each day"), DAILY)
         self.mode.addItem(tr("Weekly routine"), WEEKLY)

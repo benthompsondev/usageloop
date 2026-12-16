@@ -105,6 +105,7 @@ def main(argv: list[str] | None = None) -> int:
         foreground_requested = True
         if shell is not None:
             shell.restore_window()
+            shell.window.offer_welcome()
 
     def finish_startup(detections: dict[str, ProviderViewState]) -> None:
         nonlocal shell
@@ -133,6 +134,7 @@ def main(argv: list[str] | None = None) -> int:
         application._sentinel_shell = shell  # type: ignore[attr-defined]
         if foreground_requested or not tray_available:
             window.show()
+            window.offer_welcome()
 
     def on_detected(_provider_id: str, detections: dict[str, ProviderViewState]) -> None:
         nonlocal startup_error

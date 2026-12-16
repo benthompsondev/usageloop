@@ -1,19 +1,21 @@
 """Usage monitor surfaces. These display server readings, not scheduler evidence."""
 
-from datetime import date
+from datetime import date, datetime
 from html import escape
 from math import ceil
 import re
 import time
 
-from PySide6.QtCore import QDate, QLocale, QRectF, QSignalBlocker, QSize, Qt, QUrl, Signal
+from PySide6.QtCore import QDate, QLineF, QLocale, QRectF, QSignalBlocker, QSize, Qt, QUrl, Signal
 from PySide6.QtGui import QColor, QDesktopServices, QFont, QFontMetrics, QPainter, QPen
 from PySide6.QtWidgets import (
-    QBoxLayout, QComboBox, QDialog, QFormLayout, QFrame, QGridLayout, QHBoxLayout,
+    QBoxLayout, QDialog, QFormLayout, QFrame, QGridLayout, QHBoxLayout,
     QLabel, QPushButton, QScrollArea, QTabWidget, QVBoxLayout, QWidget,
 )
 
 from .activity import activity_time
+from .allowance_history import AllowanceHistory, Forecast, forecast
+from .history_chart import HistoryChart
 from .i18n import tr, ui_locale
 from .monitoring import (
     BACKGROUND_INTERVALS, DAY, WEEK, LOW_ALLOWANCE_THRESHOLDS, BankedReset, MonitoringSettings,
@@ -21,7 +23,7 @@ from .monitoring import (
 )
 from .quota import QuotaWindow
 from .ui_components import (
-    HeaderTile, InfoChip, MeterBar, RowButton, SegmentedTabBar, StatusPill, ToggleSwitch, card_header, icon_label,
+    Choice, HeaderTile, InfoChip, MeterBar, RowButton, SegmentedTabBar, StatusPill, ToggleSwitch, card_header, icon_label,
     pin_wrapped_heights, set_button_icon, set_icon_label, vertical_rule,
 )
 from .ui_icons import make_icon, paint_icon
@@ -88,9 +90,9 @@ def remaining_markup(remaining: float, *, number_px: int, word_px: int) -> str:
             + words(template[match.end():]))
 
 
-def _pace_markup(text: str) -> str:
-    """Lead with the translated "Usage pace" label so the status scans quickly."""
-    template = tr("Usage pace · {0}")
+def _pace_markup(text: str, pattern: str = "Usage pace · {0}") -> str:
+    """Lead with the translated label so the status scans quickly."""
+    template = tr(pattern)
     label = template.split("{0}")[0].strip().rstrip("·:：").strip()
     status = text[len(template.split("{0}")[0]):] if text.startswith(template.split("{0}")[0]) else text
     return (f'<span style="color:{TOKENS.accent}; font-weight:650;">{escape(label)}</span>'
@@ -126,6 +128,12 @@ class UsageCards:
         allowance.setContentsMargins(0, 0, 0, 0)
         allowance.setSpacing(14)
         self.metrics = {}
+        self.estimate = _wrap()
+        self.estimate.setObjectName("windowPace")
+        self.estimate.setTextFormat(Qt.TextFormat.RichText)
+        self.estimate_chip = InfoChip("clock", self.estimate)
+        self.weekly_pace = _wrap()
+        self.weekly_pace.setObjectName("heroMeta")
         self.countdown = QLabel()
         self.countdown.setObjectName("windowCountdown")
         self.countdown.setAlignment(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
@@ -183,8 +191,13 @@ class UsageCards:
                 layout.addLayout(self.reset_row)
                 layout.addSpacing(12)
                 layout.addWidget(self.pace_chip)
+                layout.addSpacing(8)
+                layout.addWidget(self.estimate_chip)
             else:
                 layout.addWidget(reset)
+                if name == "weekly":
+                    layout.addSpacing(4)
+                    layout.addWidget(self.weekly_pace)
             allowance.addWidget(metric)
             self.metrics[name] = (metric, value, bar, reset)
         self.hero = self.metrics["five_hour"][0]
@@ -287,9 +300,31 @@ class UsageCards:
                                     else Qt.AlignmentFlag.AlignVCenter)
 
     def present(self, snapshot: MonitoringSnapshot | None, *, now: float, interval: int,
-                verified_reset_at: int | None = None) -> None:
+                verified_reset_at: int | None = None, estimate: Forecast | None = None) -> None:
         self._present(snapshot, now=now, interval=interval, verified_reset_at=verified_reset_at)
+        self._present_outlook(snapshot, estimate, now=now, interval=interval)
         self.fit_cards()
+
+    def _present_outlook(self, snapshot: MonitoringSnapshot | None, estimate: Forecast | None, *,
+                         now: float, interval: int) -> None:
+        # Only an estimate worth acting on earns a place here. History has the rest.
+        useful = estimate is not None and estimate.status in {"runs_out", "may_run_out"}
+        self.estimate_chip.setVisible(useful)
+        if useful:
+            # The recent rate says more than the whole window, and two verdicts would compete.
+            self.pace_chip.hide()
+            plain = estimate_copy(estimate)
+            self.estimate.setText(_pace_markup(plain, "Estimate · {0}"))
+            self.estimate.setAccessibleName(plain)
+            self.estimate.setToolTip(estimate_basis(estimate))
+            self.estimate_chip.set_tone("warning" if estimate.status == "runs_out" else "accent")
+        pace = snapshot.pace("weekly", now=now, interval_minutes=interval) if snapshot else None
+        share = snapshot.daily_share("weekly", now=now, interval_minutes=interval) if snapshot else None
+        lines = [usage_pace_copy(*pace)] if pace else []
+        if share:
+            lines.append(daily_share_copy(share))
+        self.weekly_pace.setText("\n".join(lines))
+        self.weekly_pace.setVisible(bool(lines))
 
     def _present(self, snapshot: MonitoringSnapshot | None, *, now: float, interval: int,
                  verified_reset_at: int | None = None) -> None:
@@ -320,7 +355,7 @@ class UsageCards:
             self.reset_source.setProperty("confirmed", confirmed)
             self.reset_source.style().unpolish(self.reset_source)
             self.reset_source.style().polish(self.reset_source)
-        pace = snapshot.five_hour_pace(now=now, interval_minutes=interval) if snapshot else None
+        pace = snapshot.pace("five_hour", now=now, interval_minutes=interval) if snapshot else None
         if pace is not None:
             used, elapsed = pace
             plain = usage_pace_copy(used, elapsed)
@@ -332,7 +367,8 @@ class UsageCards:
         self.pace_chip.setVisible(pace is not None)
         for name, (metric, value, bar, reset) in self.metrics.items():
             window = snapshot.window(name) if snapshot else None
-            metric.setVisible(name != "monthly" or window is not None)
+            metric.setVisible(window is not None if name == "monthly"
+                              else not (name == "five_hour" and snapshot is not None and snapshot.weekly_only))
             if (name == "five_hour" and source == "From schedule check" and window is not None
                     and window.resets_at is not None and window.resets_at <= now):
                 # The remaining allowance belonged to the earlier reported window.
@@ -395,6 +431,12 @@ class UsageCards:
             self.guidance_chip.show()
 
 
+def plan_label(plan: str | None) -> str:
+    name = {"go": "Go", "plus": "Plus", "business": "Business", "team": "Business",
+            "prolite": "Pro", "pro": "Pro", "promax": "Pro"}.get(plan)
+    return tr("{0} plan").format(name) if name else ""
+
+
 def usage_pace_copy(used: int, elapsed: int) -> str:
     ahead = used - elapsed
     if ahead >= 8:
@@ -406,20 +448,59 @@ def usage_pace_copy(used: int, elapsed: int) -> str:
     return tr("Usage pace · {0}").format(tr(status))
 
 
+def estimate_copy(estimate: Forecast) -> str:
+    """Times are rounded: whole percentages can't support minutes."""
+    early, late = (_clock(at) for at in (estimate.earliest, estimate.latest)) if estimate.earliest else ("", "")
+    if estimate.status == "runs_out":
+        text = (tr("Could run out around {0} if you keep going at this rate.").format(early) if early == late else
+                tr("Could run out between {0} and {1} if you keep going at this rate.").format(early, late))
+    elif estimate.status == "may_run_out":
+        text = tr("Could run out from {0}, or just last until the reset.").format(early)
+    elif estimate.status == "lasts":
+        text = tr("At this rate, it lasts until the reset.")
+    elif estimate.status == "quiet":
+        text = tr("No change in the last {0} minutes.").format(estimate.minutes)
+    elif estimate.status == "reached":
+        text = tr("None left until the reset.")
+    else:
+        text = tr("Not enough recent checks yet.")
+    return tr("Estimate · {0}").format(text)
+
+
+def estimate_basis(estimate: Forecast) -> str:
+    return (tr("Based on {0}% used over {1} of checks. It can’t know what you’ll do next.")
+            .format(estimate.rise, _time_left(estimate.minutes * 60)) if estimate.earliest else "")
+
+
+def daily_share_copy(share: int) -> str:
+    return tr("About {0}% a day would last until this resets.").format(share)
+
+
+def _clock(timestamp: float, *, exact: bool = False) -> str:
+    moment = datetime.fromtimestamp(timestamp if exact else round(timestamp / 300) * 300)
+    locale = ui_locale()
+    return locale.toString(moment.time(), locale.timeFormat(QLocale.FormatType.ShortFormat))
+
+
+HISTORY_PRIVACY = ("Saves the percentage and reset time from each check for 90 days. A scrambled code keeps "
+                   "accounts apart. Your name, email and messages are never saved.")
+
+
 class MonitoringOptions(QWidget):
     changed = Signal(object)
+    history_cleared = Signal()
 
     def __init__(self, settings: MonitoringSettings):
         super().__init__()
         form = QFormLayout(self)
         form.setContentsMargins(0, 0, 0, 0)
         form.setRowWrapPolicy(QFormLayout.RowWrapPolicy.WrapLongRows)
-        self.interval = QComboBox()
+        self.interval = Choice()
         for minutes in BACKGROUND_INTERVALS:
             text = tr("Off") if minutes == 0 else tr("Every {0} min").format(minutes)
             self.interval.addItem(text, minutes)
         form.addRow(tr("Background refresh"), self.interval)
-        self.low = QComboBox()
+        self.low = Choice()
         for value in LOW_ALLOWANCE_THRESHOLDS:
             text = tr("Off") if value == 0 else tr("{0:g}% remaining").format(value)
             self.low.addItem(text, value)
@@ -432,22 +513,63 @@ class MonitoringOptions(QWidget):
         controls.addWidget(self.week)
         controls.addWidget(self.day)
         form.addRow(tr("Banked reset reminders"), reminders)
+        self.keep = ToggleSwitch(tr("Keep usage history on this PC"))
+        self.clear_history = QPushButton(tr("Clear history"))
+        self.clear_history.setObjectName("secondaryButton")
+        self.clear_history.clicked.connect(self.history_cleared)
+        history = QWidget()
+        stored = QVBoxLayout(history)
+        stored.setContentsMargins(0, 0, 0, 0)
+        stored.setSpacing(8)
+        stored.addWidget(self.keep)
+        stored.addWidget(_wrap(tr(HISTORY_PRIVACY), muted=True))
+        stored.addWidget(self.clear_history, 0, Qt.AlignmentFlag.AlignLeft)
+        form.addRow(tr("Usage history"), history)
         self.set_preferences(settings)
         self.interval.currentIndexChanged.connect(self._emit_preferences)
         self.low.currentIndexChanged.connect(self._emit_preferences)
         self.week.toggled.connect(self._emit_preferences)
         self.day.toggled.connect(self._emit_preferences)
+        self.keep.toggled.connect(self._emit_preferences)
 
     def set_preferences(self, settings: MonitoringSettings) -> None:
-        with QSignalBlocker(self.interval), QSignalBlocker(self.low), QSignalBlocker(self.week), QSignalBlocker(self.day):
+        with (QSignalBlocker(self.interval), QSignalBlocker(self.low), QSignalBlocker(self.week),
+              QSignalBlocker(self.day), QSignalBlocker(self.keep)):
             self.interval.setCurrentIndex(self.interval.findData(settings.interval_minutes))
             self.low.setCurrentIndex(self.low.findData(settings.low_allowance))
             self.week.setChecked(settings.remind_week)
             self.day.setChecked(settings.remind_day)
+            self.keep.setChecked(settings.keep_history)
 
     def _emit_preferences(self) -> None:
         self.changed.emit(MonitoringSettings(self.interval.currentData(), self.week.isChecked(),
-                                            self.day.isChecked(), self.low.currentData()))
+                                            self.day.isChecked(), self.low.currentData(),
+                                            self.keep.isChecked()))
+
+
+class LegendKey(QWidget):
+    """The mark a legend entry names, drawn as it appears in the chart."""
+
+    def __init__(self, kind: str):
+        super().__init__()
+        self.kind = kind
+        self.setFixedSize(20, 12)
+
+    def paintEvent(self, event) -> None:  # noqa: N802
+        painter = QPainter(self)
+        painter.setRenderHint(QPainter.RenderHint.Antialiasing, True)
+        color = QColor(TOKENS.text_muted if self.kind == "pace" else TOKENS.accent)
+        if self.kind == "estimate":
+            color.setAlphaF(0.3)
+            painter.setPen(Qt.PenStyle.NoPen)
+            painter.setBrush(color)
+            painter.drawRoundedRect(QRectF(0, 1, 20, 10), 3, 3)
+            return
+        pen = QPen(color, 1.5 if self.kind == "pace" else 2)
+        if self.kind == "pace":
+            pen.setDashPattern([4, 3])
+        painter.setPen(pen)
+        painter.drawLine(QLineF(1, 6, 19, 6))
 
 
 class _MetricTile(QWidget):
@@ -471,9 +593,10 @@ class _MetricTile(QWidget):
 
 class UsageSnapshotDialog(QDialog):
     ALLOWANCE_TAB = 0
-    RESETS_TAB = 1
-    ACTIVITY_TAB = 2
-    TAB_ICONS = ("layers", "history", "bar_chart")
+    HISTORY_TAB = 1
+    RESETS_TAB = 2
+    ACTIVITY_TAB = 3
+    TAB_ICONS = ("layers", "trend_up", "history", "bar_chart")
     #: Below this dialog width the activity figures drop their icon tiles, so
     #: each of the three cells keeps its number on one line.
     COMPACT_WIDTH = 680
@@ -481,9 +604,12 @@ class UsageSnapshotDialog(QDialog):
     read_requested = Signal()
     activity_requested = Signal()
     connection_requested = Signal()
+    keep_history_changed = Signal(bool)
 
-    def __init__(self, parent=None):
+    def __init__(self, parent=None, *, history: AllowanceHistory | None = None):
         super().__init__(parent)
+        self.history = history
+        self._history_drawn = 0.0
         self.snapshot: MonitoringSnapshot | None = None
         self.activity: TokenActivity | None = None
         self._activity_view_waiting = False
@@ -493,7 +619,7 @@ class UsageSnapshotDialog(QDialog):
         self.setWindowTitle(tr("Usage snapshot"))
         self.setObjectName("appRoot")
         self.resize(800, 740)
-        self.setMinimumSize(520, 460)
+        self.setMinimumSize(600, 460)
         root = QVBoxLayout(self)
         root.setContentsMargins(28, 24, 28, 20)
         root.setSpacing(0)
@@ -570,6 +696,7 @@ class UsageSnapshotDialog(QDialog):
         overview_layout.addLayout(self._note(tr("Reported reset times can change. A snapshot does not confirm a window start.")))
         overview_layout.addStretch()
         self.tabs.addTab(overview, tr("Allowance"))
+        self.tabs.addTab(self._build_history(), tr("History"))
 
         resets, resets_layout = _scroll_page()
         self.reset_credits = QLabel()
@@ -696,8 +823,11 @@ class UsageSnapshotDialog(QDialog):
     def set_snapshot(self, snapshot: MonitoringSnapshot | None) -> None:
         if snapshot is not self.snapshot:
             self._set_reset_rows(snapshot.resets if snapshot and snapshot.resets else ())
+        if snapshot is not None and snapshot.weekly_only and not (self.snapshot and self.snapshot.weekly_only):
+            self.history_window.setCurrentIndex(self.history_window.findData("weekly"))
         self.snapshot = snapshot
         self.set_reading(False)
+        self._history_drawn = 0.0
         self.present(now=time.time())
 
     def _set_reset_rows(self, resets: tuple[BankedReset, ...]) -> None:
@@ -730,13 +860,135 @@ class UsageSnapshotDialog(QDialog):
             self.reset_rows.append((reset, expiry, urgency, detail))
             self.reset_rows_layout.addWidget(card)
 
+    def _build_history(self) -> QScrollArea:
+        page, layout = _scroll_page()
+        filters = QHBoxLayout()
+        filters.setSpacing(10)
+        self.history_window = Choice()
+        self.history_window.setAccessibleName(tr("Allowance to show"))
+        for name in ("five_hour", "weekly", "monthly"):
+            self.history_window.addItem(window_label(name), name)
+        self.history_range = Choice()
+        self.history_range.setAccessibleName(tr("History date range"))
+        self.history_range.addItem(tr("Until this resets"), 0)
+        self.history_range.addItem(tr("Last 24 hours"), 1)
+        for days in (7, 30, 90):
+            self.history_range.addItem(tr({7: "Last 7 days", 30: "Last 30 days", 90: "Last 90 days"}[days]), days)
+        for choice in (self.history_window, self.history_range):
+            choice.currentIndexChanged.connect(self._render_history)
+            filters.addWidget(choice)
+        filters.addStretch()
+        layout.addLayout(filters)
+
+        self.history_panel = QFrame()
+        self.history_panel.setObjectName("chartPanel")
+        chart_layout = QVBoxLayout(self.history_panel)
+        chart_layout.setContentsMargins(18, 14, 14, 10)
+        chart_layout.setSpacing(6)
+        legend = QHBoxLayout()
+        legend.setSpacing(16)
+        self.history_legend = {}
+        for key, text in (("checked", "Allowance left at each check"), ("pace", "Even pace"), ("estimate", "Estimate")):
+            item = QWidget()
+            row = QHBoxLayout(item)
+            row.setContentsMargins(0, 0, 0, 0)
+            row.setSpacing(7)
+            row.addWidget(LegendKey(key))
+            caption = QLabel(tr(text))
+            caption.setObjectName("metricCaption")
+            row.addWidget(caption)
+            self.history_legend[key] = item
+            legend.addWidget(item)
+        legend.addStretch()
+        chart_layout.addLayout(legend)
+        self.history_chart = HistoryChart()
+        chart_layout.addWidget(self.history_chart)
+        layout.addWidget(self.history_panel)
+        self.history_empty = _wrap(muted=True)
+        layout.addWidget(self.history_empty)
+        self.history_outlook = _wrap()
+        layout.addWidget(self.history_outlook)
+        layout.addLayout(self._note(tr(
+            "These are account totals. On plans that share usage, ChatGPT and Codex are counted together, "
+            "and nothing here can show which app, model or message used it.")))
+
+        storage = QFrame()
+        storage.setObjectName("allowanceCard")
+        storage_layout = QVBoxLayout(storage)
+        storage_layout.setContentsMargins(22, 16, 22, 16)
+        storage_layout.setSpacing(8)
+        self.keep_history = ToggleSwitch(tr("Keep usage history on this PC"))
+        self.keep_history.toggled.connect(self.keep_history_changed)
+        storage_layout.addWidget(self.keep_history)
+        storage_layout.addWidget(_wrap(tr(HISTORY_PRIVACY), muted=True))
+        self.history_status = _wrap(muted=True)
+        storage_layout.addWidget(self.history_status)
+        layout.addWidget(storage)
+        layout.addStretch()
+        return page
+
+    def set_keep_history(self, keep: bool) -> None:
+        with QSignalBlocker(self.keep_history):
+            self.keep_history.setChecked(keep)
+
+    def redraw_history(self) -> None:
+        self._history_drawn = 0.0
+        self.present(now=time.time())
+
+    def _render_history(self) -> None:
+        now = time.time()
+        self._history_drawn = now
+        name, days = self.history_window.currentData(), self.history_range.currentData()
+        window = self.snapshot.window(name) if self.snapshot else None
+        readings = self.history.view(name) if self.history is not None else []
+        estimate, even_pace = None, False
+        if days:
+            start, end = now - days * DAY, now
+        elif window is not None and window.resets_at and window.duration_minutes and window.resets_at > now:
+            start, end = window.resets_at - window.duration_minutes * 60, window.resets_at
+            readings = self.history.period(name) if self.history is not None else []
+            estimate = forecast(readings, now)
+            # A window that hasn't started keeps sliding forward, so it has no pace yet.
+            even_pace = end - self.snapshot.quota.observed_at < window.duration_minutes * 60
+        else:
+            start, end, readings = now - 5 * 3600, now, []
+        self.history_chart.set_data(readings, start, end, even_pace=even_pace, forecast=estimate)
+        self.history_legend["pace"].setVisible(even_pace)
+        self.history_legend["estimate"].setVisible(self.history_chart.forecast is not None)
+        shown = len(self.history_chart.readings)
+        self.history_panel.setVisible(bool(shown))
+        self.history_empty.setText(
+            tr("No checks in this range yet. Refresh usage to add one.") if not shown else
+            tr("One check so far. The line appears after the next one.") if shown == 1 else "")
+        self.history_empty.setVisible(shown < 2)
+        lines = []
+        if estimate is not None and name == "five_hour" and shown:
+            lines = [line for line in (estimate_copy(estimate), estimate_basis(estimate)) if line]
+        share = (self.snapshot.daily_share(name, now=now, interval_minutes=self.interval_minutes)
+                 if self.snapshot and not days else None)
+        if share:
+            lines.append(daily_share_copy(share))
+        self.history_outlook.setText("\n".join(lines))
+        self.history_outlook.setVisible(bool(lines))
+        status = ""
+        if self.history is not None and self.history.save_failed:
+            status = tr("The last check couldn’t be saved to this PC.")
+        elif self.keep_history.isChecked() and not self.interval_minutes:
+            status = tr("Only your own refreshes are recorded. Turn on Background refresh in Settings for a fuller picture.")
+        elif not self.keep_history.isChecked():
+            status = tr("Off. Earlier checks stay here until you clear them in Settings."
+                        if self.history is not None and self.history.saved else
+                        "Off. Checks from this session are shown until you close UsageLoop.")
+        self.history_status.setText(status)
+        self.history_status.setVisible(bool(status))
+
     def _build_activity(self) -> QScrollArea:
         page, layout = _scroll_page()
         intro = QHBoxLayout()
         intro.setSpacing(16)
         self.activity_note = _wrap(tr("Codex totals can arrive late or change after a check."), muted=True)
         intro.addWidget(self.activity_note, 1)
-        self.activity_range = QComboBox()
+        self.activity_range = Choice()
         self.activity_range.setAccessibleName(tr("Activity date range"))
         self.activity_range.addItem(tr("Last 7 days"), 7)
         self.activity_range.addItem(tr("Last 14 days"), 14)
@@ -907,10 +1159,13 @@ class UsageSnapshotDialog(QDialog):
 
     def present(self, *, now: float) -> None:
         snapshot = self.snapshot
+        if now - self._history_drawn >= 60:
+            self._render_history()
         fresh = snapshot is not None and snapshot.is_fresh(now, self.interval_minutes)
         for name, (card, value, bar, reset) in self.allowance_rows.items():
             window = snapshot.window(name) if snapshot else None
-            card.setVisible(name != "monthly" or window is not None)
+            card.setVisible(window is not None if name == "monthly"
+                            else not (name == "five_hour" and snapshot is not None and snapshot.weekly_only))
             remaining = 100 - window.used_percent if window else None
             value.setText(tr("{0:g}% remaining").format(remaining) if remaining is not None else "—")
             bar.setValue(remaining if remaining is not None else 0)
@@ -1007,7 +1262,7 @@ class MiniUsageWindow(QDialog):
         readings = QVBoxLayout(card)
         readings.setContentsMargins(18, 16, 18, 16)
         readings.setSpacing(0)
-        header, _ = card_header(tr("Codex allowance"), "clock", object_name="sectionTitle", icon_size=18)
+        header, _ = card_header(tr("ChatGPT & Codex"), "clock", object_name="sectionTitle", icon_size=18)
         readings.addLayout(header)
         readings.addSpacing(6)
         self.five_hour = QLabel()
@@ -1100,8 +1355,9 @@ class MiniUsageWindow(QDialog):
     def present(self, snapshot: MonitoringSnapshot | None, *, now: float, interval: int,
                 automation: bool, can_refresh: bool) -> None:
         current = snapshot is not None and snapshot.is_fresh(now, interval)
-        five_hour = snapshot.window("five_hour") if snapshot else None
-        remaining = 100 - five_hour.used_percent if five_hour else None
+        weekly_only = snapshot is not None and snapshot.weekly_only
+        headline = snapshot.window("weekly" if weekly_only else "five_hour") if snapshot else None
+        remaining = 100 - headline.used_percent if headline else None
         plain = (tr("{0:g}% remaining").format(remaining) if remaining is not None
                  else tr("Not reported" if snapshot else "Not checked"))
         self.five_hour.setText(remaining_markup(remaining, number_px=34, word_px=16)
@@ -1109,17 +1365,19 @@ class MiniUsageWindow(QDialog):
         self.five_hour.setAccessibleName(plain)
         self.bar.setValue(remaining if remaining is not None else 0)
         self.bar.setEnabled(remaining is not None)
-        low = bool(current and five_hour is not None and five_hour.used_percent >= 90)
+        self.bar.setAccessibleName(window_label("weekly" if weekly_only else "five_hour"))
+        low = bool(current and headline is not None and headline.used_percent >= 90)
         if self.bar.property("low") != low:
             self.bar.setProperty("low", low)
             self.bar.update()
         clock = window_countdown(snapshot, now=now, interval=interval)
-        if not clock and five_hour is not None:
-            clock = _reset_time(five_hour, now=now)
+        if not clock and headline is not None:
+            clock = _reset_time(headline, now=now)
         self.countdown.setText(clock)
         self.countdown.setVisible(bool(clock))
         weekly = snapshot.window("weekly") if snapshot else None
-        self.weekly.setText(tr("Week {0:g}% left").format(100 - weekly.used_percent) if weekly else "")
+        self.weekly.setText(window_label("weekly") if weekly_only else
+                            tr("Week {0:g}% left").format(100 - weekly.used_percent) if weekly else "")
         self.weekly.setVisible(weekly is not None)
         self.weekly_row.setVisible(weekly is not None)
         resets = tray_resets(snapshot, now=now, interval=interval)

@@ -57,20 +57,6 @@ def account_tag(account_id: str | None, salt: bytes) -> str:
     return sha256(salt + account_id.encode("utf-8")).hexdigest()[:16] if account_id else ""
 
 
-def load_salt(path: Path) -> bytes:
-    """A random value that only exists on this PC, so a tag can't be matched elsewhere."""
-    try:
-        salt = path.read_bytes()
-        if len(salt) == 32:
-            return salt
-    except FileNotFoundError:
-        pass
-    salt = os.urandom(32)
-    path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_bytes(salt)
-    return salt
-
-
 def readings_from(snapshot: MonitoringSnapshot, account: str = "") -> list[AllowanceReading]:
     found = ((name, snapshot.window(name)) for name in WINDOWS)
     return [AllowanceReading(int(snapshot.quota.observed_at), account, name, window.used_percent, window.resets_at)
@@ -136,63 +122,85 @@ def forecast(period: list[AllowanceReading], now: float) -> Forecast:
     return Forecast(status, earliest, latest, last.used - run[0].used, (last.at - run[0].at) // 60)
 
 
+def used_between(before: MonitoringSnapshot, after: MonitoringSnapshot) -> dict[str, tuple[int, int] | None]:
+    """(before, after) used percentages per window, or None where they can't be compared."""
+    first = {r.window: r for r in readings_from(before, before.account_id or "")}
+    found: dict[str, tuple[int, int] | None] = {}
+    for later in readings_from(after, after.account_id or ""):
+        earlier = first.get(later.window)
+        if earlier is None:
+            continue
+        # An unused window hasn't started: its reset keeps sliding until the first use.
+        started = (earlier.account == later.account and earlier.used == 0
+                   and earlier.resets_at is not None and later.resets_at is not None
+                   and 0 <= later.resets_at - earlier.resets_at <= later.at - earlier.at + RESET_JITTER)
+        found[later.window] = (earlier.used, later.used) if started or same_period(earlier, later) else None
+    return found
+
+
 class AllowanceHistory:
-    """One small file on this PC. Damaged lines are skipped, never guessed."""
+    """Readings for this session, plus a file on this PC once history is turned on.
+
+    Damaged lines are skipped, never guessed.
+    """
 
     def __init__(self, path: Path):
         self.path = path
         self.salt_path = path.with_suffix(".salt")
-        self._latest: dict[tuple[str, str], AllowanceReading] = {}
+        self.account = ""
+        self.save_failed = False
+        self._salt: bytes | None = None
+        self._readings: list[AllowanceReading] | None = None
+        self._live: dict[str, AllowanceReading] = {}
 
-    def load(self) -> list[AllowanceReading]:
-        try:
-            if self.path.stat().st_size > _MAX_BYTES:
-                return []
-            lines = self.path.read_text(encoding="utf-8", errors="replace").splitlines()
-        except OSError:
-            return []
-        return [reading for reading in map(_parse, lines) if reading is not None]
+    @property
+    def readings(self) -> list[AllowanceReading]:
+        if self._readings is None:
+            self._readings = self._load()
+        return self._readings
 
-    def add(self, snapshot: MonitoringSnapshot) -> bool:
-        try:
-            tag = account_tag(snapshot.account_id, load_salt(self.salt_path))
-        except OSError:
-            return False
-        return self.record(readings_from(snapshot, tag))
+    @property
+    def saved(self) -> bool:
+        return self.path.is_file()
 
-    def record(self, readings: Iterable[AllowanceReading]) -> bool:
-        """Save changes and an occasional heartbeat. False means nothing could be saved."""
-        if not self._latest:
-            for reading in self.load():
-                self._latest[reading.account, reading.window] = reading
+    def add(self, snapshot: MonitoringSnapshot, *, keep: bool) -> None:
+        self.account = account_tag(snapshot.account_id, self._account_salt())
         fresh = []
-        for reading in readings:
-            before = self._latest.get((reading.account, reading.window))
+        for reading in readings_from(snapshot, self.account):
+            self._live[reading.window] = reading
+            before = next((r for r in reversed(self.readings)
+                           if (r.account, r.window) == (reading.account, reading.window)), None)
             if (before is None or before.used != reading.used or not same_period(before, reading)
                     or reading.at - before.at >= HEARTBEAT):
                 fresh.append(reading)
-        if not fresh:
-            return True
-        try:
-            self.path.parent.mkdir(parents=True, exist_ok=True)
-            with self.path.open("a", encoding="utf-8", newline="\n") as stream:
-                stream.writelines(json.dumps(asdict(r), separators=(",", ":")) + "\n" for r in fresh)
-        except OSError:
-            return False
-        for reading in fresh:
-            self._latest[reading.account, reading.window] = reading
-        return True
+        self.readings.extend(fresh)
+        if keep:
+            self._save(fresh)
+
+    def view(self, window: str) -> list[AllowanceReading]:
+        """Readings for the account checked last, ending with the newest check."""
+        return [r for r in self._with_latest(window) if r.account == self.account]
+
+    def period(self, window: str) -> list[AllowanceReading]:
+        return current_period(self._with_latest(window), self.account, window)
+
+    def _with_latest(self, window: str) -> list[AllowanceReading]:
+        found = [r for r in self.readings if r.window == window]
+        live = self._live.get(window)
+        if live is not None and (not found or live.at > found[-1].at):
+            found.append(live)
+        return found
 
     def prune(self, now: float) -> None:
         """Drop readings past the retention period, and anything unreadable."""
-        kept = [r for r in self.load() if now - r.at <= RETENTION]
+        kept = [r for r in self._load() if now - r.at <= RETENTION]
         try:
             if len(kept) == len(self.path.read_text(encoding="utf-8", errors="replace").splitlines()):
                 return
             pending = self.path.with_suffix(".tmp")
-            pending.write_text("".join(json.dumps(asdict(r), separators=(",", ":")) + "\n" for r in kept),
-                               encoding="utf-8", newline="\n")
+            pending.write_text(_lines(kept), encoding="utf-8", newline="\n")
             os.replace(pending, self.path)
+            self._readings = None
         except OSError:
             return
 
@@ -202,8 +210,45 @@ class AllowanceHistory:
             self.salt_path.unlink(missing_ok=True)
         except OSError:
             return False
-        self._latest.clear()
+        self._salt, self._readings, self.account, self.save_failed = None, None, "", False
+        self._live.clear()
         return True
+
+    def _account_salt(self) -> bytes:
+        """A random value that only exists here, so a tag can't be matched elsewhere."""
+        if self._salt is None:
+            try:
+                stored = self.salt_path.read_bytes()
+            except OSError:
+                stored = b""
+            self._salt = stored if len(stored) == 32 else os.urandom(32)
+        return self._salt
+
+    def _save(self, fresh: list[AllowanceReading]) -> None:
+        if not fresh:
+            return
+        try:
+            self.path.parent.mkdir(parents=True, exist_ok=True)
+            if not self.salt_path.is_file():
+                self.salt_path.write_bytes(self._account_salt())
+            with self.path.open("a", encoding="utf-8", newline="\n") as stream:
+                stream.write(_lines(fresh))
+            self.save_failed = False
+        except OSError:
+            self.save_failed = True
+
+    def _load(self) -> list[AllowanceReading]:
+        try:
+            if self.path.stat().st_size > _MAX_BYTES:
+                return []
+            lines = self.path.read_text(encoding="utf-8", errors="replace").splitlines()
+        except OSError:
+            return []
+        return [reading for reading in map(_parse, lines) if reading is not None]
+
+
+def _lines(readings: Iterable[AllowanceReading]) -> str:
+    return "".join(json.dumps(asdict(r), separators=(",", ":")) + "\n" for r in readings)
 
 
 def _parse(line: str) -> AllowanceReading | None:

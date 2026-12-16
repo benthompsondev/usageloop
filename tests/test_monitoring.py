@@ -45,8 +45,8 @@ class MonitoringTests(unittest.TestCase):
                     "usedPercent": used, "windowDurationMins": duration, "resetsAt": reset,
                 }
                 snapshot = normalize_monitoring(payload, NOW)
-                self.assertEqual(expected, snapshot.five_hour_pace(now=NOW + 60, interval_minutes=5))
-                self.assertIsNone(snapshot.five_hour_pace(now=NOW + 361, interval_minutes=5))
+                self.assertEqual(expected, snapshot.pace("five_hour", now=NOW + 60, interval_minutes=5))
+                self.assertIsNone(snapshot.pace("five_hour", now=NOW + 361, interval_minutes=5))
 
     def test_missing_zero_capped_and_nonavailable_reset_details(self):
         old = normalize_monitoring({"rateLimits": {}}, NOW)

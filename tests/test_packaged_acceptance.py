@@ -37,4 +37,5 @@ class PackagedAcceptanceTests(unittest.TestCase):
                       if os.name == "nt" else []),
                     "providers-mini.png", "providers-720.png", "providers-1366.png",
                     "update-available.png", "usage-snapshot.png", "weekly-schedule.png",
+                    "usage-history.png", "allowance-guide.png", "welcome.png",
                 }, screenshots, entry["language"])

@@ -518,7 +518,7 @@ class DesktopTests(unittest.TestCase):
         self.assertEqual(
             "NOT CHECKED", window.provider_cards["codex"].status_label.text()
         )
-        self.assertEqual("Check your Codex usage", window.overall_title.text())
+        self.assertEqual("See how much you have left", window.overall_title.text())
         self.assertIn("Scheduling is optional", window.overall_detail.text())
         self.assertEqual("primaryButton", window.refresh_usage_button.objectName())
         self.assertTrue(window.recheck_dashboard_button.isHidden())
