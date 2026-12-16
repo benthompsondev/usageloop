@@ -49,7 +49,7 @@ from .agy_controls import AgyControls
 from .app_controller import ApplicationController, detect_provider
 from .activity import RecentStartsDialog, activity_time
 from .allowance_guide import AllowanceGuide
-from .allowance_history import AllowanceHistory, forecast
+from .allowance_history import AllowanceHistory, forecast, recent_use
 from .app_state import (
     AppSettings,
     ProviderViewState,
@@ -1364,7 +1364,7 @@ class MainWindow(QMainWindow):
             self.compatibility_status.setText(
                 tr("Checking usage and models. Allow about 30 seconds. No model request is sent."
                 if checking else
-                "Codex is not detected. Install and open Codex, then reopen UsageLoop."
+                "ChatGPT or Codex was not found. Install one, sign in, then reopen UsageLoop."
                 if not codex.installed else
                 codex.detail if needs_check else
                 "Compatibility confirmed. Your saved schedule and safety checks still apply.")
@@ -1460,7 +1460,9 @@ class MainWindow(QMainWindow):
         interval = self.controller.settings.monitoring.interval_minutes
         estimate = forecast(self.allowance_history.period("five_hour"), now) if snapshot is not None else None
         self.usage_cards.present(snapshot, now=now, interval=interval, verified_reset_at=verified_reset_at,
-                                 estimate=estimate)
+                                 estimate=estimate,
+                                 recent={name: recent_use(self.allowance_history.period(name), now)
+                                         for name in ("five_hour", "weekly")} if snapshot is not None else None)
         checked = tr("Last checked: {0}").format(activity_time(snapshot.quota.observed_at)) if snapshot else ""
         if checked and not snapshot.is_fresh(now, interval):
             checked += " · " + tr("Older reading")
@@ -1473,7 +1475,7 @@ class MainWindow(QMainWindow):
             bool(checked) and self.dashboard_status_header.direction() == QBoxLayout.Direction.LeftToRight)
         if self.monitor_read_failed and self.overall_icon.property("tone") != "warning":
             self.overall_title.setText(tr("Couldn’t refresh usage."))
-            self.overall_detail.setText(tr("Try again or check your Codex connection."))
+            self.overall_detail.setText(tr("Try again, or check that ChatGPT or Codex is signed in."))
             self._set_overall_icon("!", "warning")
         elif snapshot is not None and schedule_status in {"first_run", "automation_off", "active_window"}:
             fresh = snapshot.is_fresh(now, interval)
@@ -1506,6 +1508,7 @@ class MainWindow(QMainWindow):
             self.usage_snapshot = UsageSnapshotDialog(self, history=self.allowance_history)
             self.usage_snapshot.set_keep_history(self.controller.settings.monitoring.keep_history)
             self.usage_snapshot.keep_history_changed.connect(self.monitoring_options.keep.setChecked)
+            self.usage_snapshot.regular_checks_requested.connect(self.monitoring_options.check_regularly)
             self.usage_snapshot.read_requested.connect(lambda: self._start_monitor_read("snapshot"))
             self.usage_snapshot.activity_requested.connect(lambda: self._start_monitor_read("activity"))
             self.usage_snapshot.connection_requested.connect(self._open_connection_check)
@@ -1598,7 +1601,7 @@ class MainWindow(QMainWindow):
         provider = self.providers.get("codex")
         if state is None or not state.installed or state.runtime_identity is None or provider is None:
             if visible:
-                dialog.set_status(tr("Codex not available"), troubleshoot=True)
+                dialog.set_status(tr("ChatGPT or Codex not found"), troubleshoot=True)
             return
 
         identity = state.runtime_identity
@@ -1718,12 +1721,16 @@ class MainWindow(QMainWindow):
             self._show_persistence_warning()
 
     def _monitoring_changed(self, settings: MonitoringSettings) -> None:
-        interval_changed = settings.interval_minutes != self.controller.settings.monitoring.interval_minutes
+        before = self.controller.settings.monitoring
+        interval_changed = settings.interval_minutes != before.interval_minutes
         if not self.controller.set_monitoring(settings):
             self.monitoring_options.set_preferences(self.controller.settings.monitoring)
             self._show_persistence_warning()
-        elif interval_changed:
-            self.monitor_next_read = 0.0
+        else:
+            if interval_changed:
+                self.monitor_next_read = 0.0
+            if settings.keep_history and not before.keep_history:
+                self.allowance_history.save_latest()
         if self.usage_snapshot is not None:
             self.usage_snapshot.set_keep_history(self.controller.settings.monitoring.keep_history)
             self.usage_snapshot.redraw_history()

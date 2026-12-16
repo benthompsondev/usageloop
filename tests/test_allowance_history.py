@@ -4,7 +4,7 @@ import tempfile
 import unittest
 
 from sentinel.allowance_history import (HEARTBEAT, RETENTION, AllowanceHistory, AllowanceReading, account_tag,
-                                        current_period, forecast)
+                                        current_period, forecast, recent_use)
 from sentinel.monitoring import normalize_monitoring
 
 
@@ -79,6 +79,31 @@ def snapshot(minute, used, *, account="account-secret", resets_at=RESET):
         START + minute * 60 + 0.5)
 
 
+class RecentUseTests(unittest.TestCase):
+    def since(self, readings, later=0):
+        found = recent_use(current_period(readings, readings[-1].account, readings[-1].window), readings[-1].at + later)
+        return found and (found[0], (found[1] - START) // 60)
+
+    def test_compares_two_real_checks_in_the_same_period(self):
+        self.assertEqual((20, 30), self.since([reading(0, 5), reading(30, 10), reading(60, 25), reading(90, 30)]))
+        self.assertEqual((25, 0), self.since([reading(0, 5), reading(90, 30)]), "the check before, if none is recent")
+        self.assertEqual((0, 10), self.since([reading(10, 40), reading(40, 40)]))
+
+    def test_the_weekly_figure_looks_back_a_day(self):
+        weekly = [reading(60 * hour, used, window="weekly", resets_at=RESET + 600_000)
+                  for hour, used in ((0, 10), (20, 14), (30, 20))]
+        self.assertEqual((6, 1_200), self.since(weekly))
+
+    def test_nothing_is_claimed_without_two_comparable_checks(self):
+        for readings in ([reading(10, 40)], [reading(10, 40), reading(12, 44)],
+                         [reading(10, 40), reading(40, 5)],
+                         [reading(10, 40), reading(40, 50, account="b")],
+                         [reading(10, 40), reading(40, 50, resets_at=RESET + 18_000)]):
+            with self.subTest(readings=readings):
+                self.assertIsNone(self.since(readings))
+        self.assertIsNone(self.since([reading(10, 40), reading(40, 50)], later=18_000), "that window has ended")
+
+
 class HistoryTests(unittest.TestCase):
     def setUp(self):
         folder = tempfile.TemporaryDirectory()
@@ -99,6 +124,13 @@ class HistoryTests(unittest.TestCase):
         again = AllowanceHistory(self.path)
         again.add(snapshot(21, 30), keep=False)
         self.assertEqual([30, 30], self.used(again))
+
+    def test_turning_history_on_keeps_the_check_on_screen(self):
+        for minute, used in ((0, 10), (10, 20)):
+            self.history.add(snapshot(minute, used), keep=False)
+        self.history.save_latest()
+        self.history.save_latest()
+        self.assertEqual([20], [r.used for r in AllowanceHistory(self.path).readings if r.window == "five_hour"])
 
     def test_keeps_changes_and_heartbeats_only(self):
         for minute, used in ((0, 10), (1, 10), (5, 11), (6, 11), (5 + HEARTBEAT // 60, 11), (21, 11)):

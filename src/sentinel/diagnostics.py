@@ -64,7 +64,7 @@ def describe_connection(status: ConnectionStatus) -> tuple[str, str]:
             "Connected", "Codex responded and returned allowance data.",
         ),
         ConnectionStatus.NOT_FOUND: (
-            "Codex not available", "Install or update Codex, then check again.",
+            "ChatGPT or Codex not found", "Install the ChatGPT desktop app or Codex, then check again.",
         ),
         ConnectionStatus.INVALID_OVERRIDE: (
             "Codex path needs attention", "Fix or clear the explicit Codex executable override, then reopen UsageLoop.",
@@ -73,13 +73,13 @@ def describe_connection(status: ConnectionStatus) -> tuple[str, str]:
             "Codex changed", "Wait for UsageLoop to detect the updated runtime, then check again.",
         ),
         ConnectionStatus.SERVER_UNAVAILABLE: (
-            "Codex didn’t respond", "Open Codex to check that it starts, then try again.",
+            "Codex didn’t respond", "Open ChatGPT or Codex to check that it starts, then try again.",
         ),
         ConnectionStatus.SERVER_TIMEOUT: (
             "Codex didn’t respond in time", "Try again. If it keeps timing out, check that Codex opens and can connect.",
         ),
         ConnectionStatus.SIGN_IN_REQUIRED: (
-            "Codex sign-in needed", "Sign in to the Codex installation UsageLoop is using, then check again.",
+            "Sign-in needed", "Sign in to the ChatGPT desktop app or Codex on this PC, then check again.",
         ),
         ConnectionStatus.UNSUPPORTED: (
             "Usage protocol not supported", "Update Codex and UsageLoop, then check again.",

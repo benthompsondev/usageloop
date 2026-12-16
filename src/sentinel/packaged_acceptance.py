@@ -187,7 +187,7 @@ def run_ui_acceptance(app: QApplication, output: Path) -> int:
                     window.connection_button.click()
                     require(window.thread_pool.waitForDone(5_000), "Connection check did not finish")
                     app.processEvents()
-                    require(window.connection_status.text() == i18n.tr("Codex sign-in needed"),
+                    require(window.connection_status.text() == i18n.tr("Sign-in needed"),
                             "Connection result is missing or untranslated")
                     require(store.path.read_bytes() == state_before_connection, "Connection check changed settings")
                     card = window.settings_connection_card

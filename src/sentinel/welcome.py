@@ -12,12 +12,11 @@ from .diagnostics import ConnectionStatus
 from .i18n import tr
 from .monitoring import MonitoringSettings
 from .ui_components import HeaderTile, StatusPill, ToggleSwitch, set_button_icon
-from .usage_snapshot import HISTORY_PRIVACY, _scroll_page, _wrap
+from .usage_snapshot import HISTORY_PRIVACY, REFRESH_MINUTES, _scroll_page, _wrap
 from .windows_codex import chatgpt_app_target
 
 
 CHATGPT_DOWNLOAD = "https://chatgpt.com/download/"
-REFRESH_MINUTES = 15
 LOW_PERCENT = 20
 
 

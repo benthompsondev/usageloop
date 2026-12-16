@@ -134,6 +134,8 @@ class UsageCards:
         self.estimate_chip = InfoChip("clock", self.estimate)
         self.weekly_pace = _wrap()
         self.weekly_pace.setObjectName("heroMeta")
+        self.recent = _wrap()
+        self.recent.setObjectName("heroMeta")
         self.countdown = QLabel()
         self.countdown.setObjectName("windowCountdown")
         self.countdown.setAlignment(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
@@ -189,6 +191,7 @@ class UsageCards:
                 self.reset_row.addWidget(reset, 1, Qt.AlignmentFlag.AlignVCenter)
                 self.reset_row.addWidget(self.source_chip, 0, Qt.AlignmentFlag.AlignVCenter)
                 layout.addLayout(self.reset_row)
+                layout.addWidget(self.recent)
                 layout.addSpacing(12)
                 layout.addWidget(self.pace_chip)
                 layout.addSpacing(8)
@@ -300,8 +303,13 @@ class UsageCards:
                                     else Qt.AlignmentFlag.AlignVCenter)
 
     def present(self, snapshot: MonitoringSnapshot | None, *, now: float, interval: int,
-                verified_reset_at: int | None = None, estimate: Forecast | None = None) -> None:
+                verified_reset_at: int | None = None, estimate: Forecast | None = None,
+                recent: dict[str, tuple[int, int] | None] | None = None) -> None:
         self._present(snapshot, now=now, interval=interval, verified_reset_at=verified_reset_at)
+        self.recent_use = recent or {}
+        used = recent_use_copy(self.recent_use.get("five_hour"))
+        self.recent.setText(used)
+        self.recent.setVisible(bool(used))
         self._present_outlook(snapshot, estimate, now=now, interval=interval)
         self.fit_cards()
 
@@ -320,7 +328,10 @@ class UsageCards:
             self.estimate_chip.set_tone("warning" if estimate.status == "runs_out" else "accent")
         pace = snapshot.pace("weekly", now=now, interval_minutes=interval) if snapshot else None
         share = snapshot.daily_share("weekly", now=now, interval_minutes=interval) if snapshot else None
-        lines = [usage_pace_copy(*pace)] if pace else []
+        weekly = self.recent_use.get("weekly")
+        lines = [recent_use_copy(weekly)] if weekly and weekly[0] else []
+        if pace:
+            lines.append(usage_pace_copy(*pace))
         if share:
             lines.append(daily_share_copy(share))
         self.weekly_pace.setText("\n".join(lines))
@@ -448,6 +459,15 @@ def usage_pace_copy(used: int, elapsed: int) -> str:
     return tr("Usage pace · {0}").format(tr(status))
 
 
+def recent_use_copy(recent: tuple[int, int] | None) -> str:
+    if recent is None:
+        return ""
+    used, since = recent
+    today = datetime.fromtimestamp(since).date() == datetime.now().date()
+    when = _clock(since, exact=True) if today else activity_time(since)
+    return tr("Used {0}% since {1}.").format(used, when) if used else tr("No change since {0}.").format(when)
+
+
 def estimate_copy(estimate: Forecast) -> str:
     """Times are rounded: whole percentages can't support minutes."""
     early, late = (_clock(at) for at in (estimate.earliest, estimate.latest)) if estimate.earliest else ("", "")
@@ -482,6 +502,8 @@ def _clock(timestamp: float, *, exact: bool = False) -> str:
     return locale.toString(moment.time(), locale.timeFormat(QLocale.FormatType.ShortFormat))
 
 
+#: The interval offered wherever background refresh is turned on in one click.
+REFRESH_MINUTES = 15
 HISTORY_PRIVACY = ("Saves the percentage and reset time from each check for 90 days. A scrambled code keeps "
                    "accounts apart. Your name, email and messages are never saved.")
 
@@ -540,6 +562,10 @@ class MonitoringOptions(QWidget):
             self.week.setChecked(settings.remind_week)
             self.day.setChecked(settings.remind_day)
             self.keep.setChecked(settings.keep_history)
+
+    def check_regularly(self) -> None:
+        if not self.interval.currentData():
+            self.interval.setCurrentIndex(self.interval.findData(REFRESH_MINUTES))
 
     def _emit_preferences(self) -> None:
         self.changed.emit(MonitoringSettings(self.interval.currentData(), self.week.isChecked(),
@@ -605,6 +631,7 @@ class UsageSnapshotDialog(QDialog):
     activity_requested = Signal()
     connection_requested = Signal()
     keep_history_changed = Signal(bool)
+    regular_checks_requested = Signal()
 
     def __init__(self, parent=None, *, history: AllowanceHistory | None = None):
         super().__init__(parent)
@@ -880,6 +907,29 @@ class UsageSnapshotDialog(QDialog):
         filters.addStretch()
         layout.addLayout(filters)
 
+        # With nothing to plot yet, turning history on is the useful thing to do here.
+        self.history_invite = QFrame()
+        self.history_invite.setObjectName("allowanceCard")
+        invite = QHBoxLayout(self.history_invite)
+        invite.setContentsMargins(22, 20, 22, 20)
+        invite.setSpacing(16)
+        invite.addWidget(HeaderTile("trend_up"), 0, Qt.AlignmentFlag.AlignTop)
+        offer = QVBoxLayout()
+        offer.setSpacing(8)
+        title = _wrap(tr("Keep track of your usage"))
+        title.setObjectName("cardTitle")
+        offer.addWidget(title)
+        offer.addWidget(_wrap(tr("UsageLoop can remember each check so you can see how your allowance changes "
+                                 "over days and weeks.")))
+        offer.addWidget(_wrap(tr(HISTORY_PRIVACY), muted=True))
+        self.start_history = QPushButton(tr("Keep my usage history"))
+        self.start_history.setObjectName("primaryButton")
+        self.start_history.clicked.connect(lambda: self.keep_history.setChecked(True))
+        offer.addSpacing(4)
+        offer.addWidget(self.start_history, 0, Qt.AlignmentFlag.AlignLeft)
+        invite.addLayout(offer, 1)
+        layout.addWidget(self.history_invite)
+
         self.history_panel = QFrame()
         self.history_panel.setObjectName("chartPanel")
         chart_layout = QVBoxLayout(self.history_panel)
@@ -912,9 +962,9 @@ class UsageSnapshotDialog(QDialog):
             "These are account totals. On plans that share usage, ChatGPT and Codex are counted together, "
             "and nothing here can show which app, model or message used it.")))
 
-        storage = QFrame()
-        storage.setObjectName("allowanceCard")
-        storage_layout = QVBoxLayout(storage)
+        self.history_storage = QFrame()
+        self.history_storage.setObjectName("allowanceCard")
+        storage_layout = QVBoxLayout(self.history_storage)
         storage_layout.setContentsMargins(22, 16, 22, 16)
         storage_layout.setSpacing(8)
         self.keep_history = ToggleSwitch(tr("Keep usage history on this PC"))
@@ -923,7 +973,11 @@ class UsageSnapshotDialog(QDialog):
         storage_layout.addWidget(_wrap(tr(HISTORY_PRIVACY), muted=True))
         self.history_status = _wrap(muted=True)
         storage_layout.addWidget(self.history_status)
-        layout.addWidget(storage)
+        self.check_regularly = QPushButton(tr("Check every {0} minutes").format(REFRESH_MINUTES))
+        self.check_regularly.setObjectName("secondaryButton")
+        self.check_regularly.clicked.connect(self.regular_checks_requested)
+        storage_layout.addWidget(self.check_regularly, 0, Qt.AlignmentFlag.AlignLeft)
+        layout.addWidget(self.history_storage)
         layout.addStretch()
         return page
 
@@ -961,6 +1015,10 @@ class UsageSnapshotDialog(QDialog):
             tr("No checks in this range yet. Refresh usage to add one.") if not shown else
             tr("One check so far. The line appears after the next one.") if shown == 1 else "")
         self.history_empty.setVisible(shown < 2)
+        invite = shown < 2 and not self.keep_history.isChecked()
+        self.history_invite.setVisible(invite)
+        self.history_storage.setVisible(not invite)
+        self.check_regularly.setVisible(self.keep_history.isChecked() and not self.interval_minutes)
         lines = []
         if estimate is not None and name == "five_hour" and shown:
             lines = [line for line in (estimate_copy(estimate), estimate_basis(estimate)) if line]
@@ -974,7 +1032,7 @@ class UsageSnapshotDialog(QDialog):
         if self.history is not None and self.history.save_failed:
             status = tr("The last check couldn’t be saved to this PC.")
         elif self.keep_history.isChecked() and not self.interval_minutes:
-            status = tr("Only your own refreshes are recorded. Turn on Background refresh in Settings for a fuller picture.")
+            status = tr("Only your own refreshes are recorded. Regular checks give a fuller picture and don’t use your allowance.")
         elif not self.keep_history.isChecked():
             status = tr("Off. Earlier checks stay here until you clear them in Settings."
                         if self.history is not None and self.history.saved else

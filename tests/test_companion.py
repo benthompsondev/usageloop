@@ -142,6 +142,38 @@ class CompanionTests(unittest.TestCase):
         self.assertTrue(dialog.keep_history.isChecked())
         self.assert_no_starts(window, provider)
 
+    def test_an_empty_history_offers_to_start_one(self):
+        window, provider = self.open()
+        self.refresh(window)
+        window.show_usage_snapshot(tab=1, refresh=False)
+        dialog = window.usage_snapshot
+        self.assertFalse(dialog.history_invite.isHidden())
+        self.assertTrue(dialog.history_storage.isHidden())
+        dialog.start_history.click()
+        self.assertTrue(window.controller.store.load().monitoring.keep_history)
+        self.assertTrue(window.monitoring_options.keep.isChecked())
+        self.assertTrue(window.allowance_history.saved, "the check on screen starts the history")
+        self.assertTrue(dialog.history_invite.isHidden())
+        # Regular checks are a second choice, never bundled with the first.
+        self.assertEqual(0, window.controller.store.load().monitoring.interval_minutes)
+        self.assertFalse(dialog.check_regularly.isHidden())
+        dialog.check_regularly.click()
+        self.assertEqual(15, window.controller.store.load().monitoring.interval_minutes)
+        dialog.redraw_history()
+        self.assertTrue(dialog.check_regularly.isHidden())
+        self.assert_no_starts(window, provider)
+
+    def test_the_dashboard_says_what_was_used_recently(self):
+        window, _ = self.open()
+        for minutes, used in ((50, 30), (20, 35), (0, 42)):
+            window.allowance_history.add(check(used, at=NOW - minutes * 60), keep=False)
+        window.monitor_snapshot, window.monitor_identity = check(42), "runtime:1"
+        window.refresh_clock(now=NOW)
+        self.assertIn("Used 12% since", window.usage_cards.recent.text())
+        window.allowance_history.clear()
+        window.refresh_clock(now=NOW)
+        self.assertTrue(window.usage_cards.recent.isHidden())
+
     def test_clearing_history_asks_first(self):
         window, provider = self.open()
         window.monitoring_options.keep.click()

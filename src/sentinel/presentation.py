@@ -57,7 +57,7 @@ def operational_presentation(
     if not state.installed:
         return make("needs_attention", tr("Connect ChatGPT to see your usage"),
                     tr("UsageLoop reads your allowance through the ChatGPT desktop app or Codex on this PC."),
-                    "warning", tr("NEEDS ATTENTION"), tr("Codex not found"),
+                    "warning", tr("NEEDS ATTENTION"), tr("ChatGPT or Codex not found"),
                     tr("No local Codex runtime is available."), tr("Start blocked until Codex is available."),
                     tray=tr("Needs attention"))
     if checking or state.status == "Checking":

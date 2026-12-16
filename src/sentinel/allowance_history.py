@@ -122,6 +122,23 @@ def forecast(period: list[AllowanceReading], now: float) -> Forecast:
     return Forecast(status, earliest, latest, last.used - run[0].used, (last.at - run[0].at) // 60)
 
 
+def recent_use(period: list[AllowanceReading], now: float) -> tuple[int, int] | None:
+    """(percentage points used, since when) inside this period, from two real checks.
+
+    Compares the newest check with the first one in the last hour, or the last
+    day for longer windows. With none that recent, it uses the one before it.
+    """
+    if len(period) < 2 or (period[-1].resets_at is not None and period[-1].resets_at <= now):
+        return None
+    last = period[-1]
+    reach = RECENT if last.window == "five_hour" else 86_400
+    earlier = [r for r in period[:-1] if last.at - r.at >= 5 * 60]
+    if not earlier:
+        return None
+    base = next((r for r in earlier if last.at - r.at <= reach), earlier[-1])
+    return last.used - base.used, base.at
+
+
 def used_between(before: MonitoringSnapshot, after: MonitoringSnapshot) -> dict[str, tuple[int, int] | None]:
     """(before, after) used percentages per window, or None where they can't be compared."""
     first = {r.window: r for r in readings_from(before, before.account_id or "")}
@@ -176,6 +193,11 @@ class AllowanceHistory:
         self.readings.extend(fresh)
         if keep:
             self._save(fresh)
+
+    def save_latest(self) -> None:
+        """Start the file with what is on screen when history is turned on."""
+        saved = set(self._load())
+        self._save([reading for reading in self._live.values() if reading not in saved])
 
     def view(self, window: str) -> list[AllowanceReading]:
         """Readings for the account checked last, ending with the newest check."""

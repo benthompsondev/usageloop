@@ -219,8 +219,8 @@ def present_provider_state(
     action = _automatic_action_copy(state, now=now)
     if not state.installed:
         return ProviderPresentation(
-            tr("NEEDS ATTENTION"), "error", tr("Codex is not installed"), tr("No reset information"),
-            tr("Install and sign in to Codex, then reopen UsageLoop."), tr("No local status yet"),
+            tr("NEEDS ATTENTION"), "error", tr("ChatGPT or Codex not found"), tr("No reset information"),
+            tr("Install the ChatGPT desktop app or Codex and sign in, then reopen UsageLoop."), tr("No local status yet"),
             usage, weekly, action,
         )
 
@@ -751,7 +751,7 @@ class ProviderCard(QFrame):
             "syncing": tr("Syncing…"),
             "updated": tr("Sync complete"),
             "inconclusive": tr("Couldn’t confirm Codex usage"),
-            "unavailable": tr("Codex not available"),
+            "unavailable": tr("ChatGPT or Codex not found"),
         }
         self.sync_status.setText(tr(messages[state]))
         self.sync_status.setVisible(state != "idle")
