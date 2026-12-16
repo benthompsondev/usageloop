@@ -1,6 +1,19 @@
 """Generated translations; native review is pending. English source keys are stable."""
 
 MESSAGES = {
+    "Weekly allowance too low. Starts are on hold.": "Cuota semanal insuficiente. Inicios en pausa.",
+    "Five-hour allowance used up. Waiting for the reset.": "Cuota de cinco horas agotada. Esperando el reinicio.",
+    "Only a weekly limit is available. Five-hour starts are unavailable.": "Solo hay un límite semanal. No se pueden iniciar ventanas de cinco horas.",
+    "Reset clock recovered. No request sent.": "Se recuperó la hora de reinicio. No se envió ninguna solicitud.",
+    "No confirmed window. Check again after using Gemini.": "No hay una ventana confirmada. Comprueba de nuevo después de usar Gemini.",
+    "Google sets the reset time. Pausing UsageLoop stops automatic requests only.": "Google fija la hora de reinicio. Pausar UsageLoop solo detiene las solicitudes automáticas.",
+    "Gemini history": "Historial de Gemini",
+    "UsageLoop paused. Google’s reset clock can keep running.": "UsageLoop en pausa. El ciclo de Google puede continuar.",
+    "Manual start · UsageLoop": "Inicio manual · UsageLoop",
+    "Scheduled start · UsageLoop": "Inicio programado · UsageLoop",
+    "Continuation · UsageLoop": "Continuación · UsageLoop",
+    "Gemini activity detected. Source unknown.": "Actividad de Gemini detectada. Origen desconocido.",
+    "No Gemini activity recorded yet.": "Aún no se ha registrado actividad de Gemini.",
     "Google renewed the window. No request needed.": "Google renovó la ventana. No se necesitó ninguna solicitud.",
     "Next check around {0}": "Próxima comprobación alrededor de {0}",
     "No usage reported": "Sin uso registrado",

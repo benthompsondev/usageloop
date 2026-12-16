@@ -114,7 +114,8 @@ jobs:
           # Reproduce the released schema before testing upgrade defaults.
           path = AppStateStore().path
           legacy = json.loads(path.read_text())
-          legacy["settings"].pop("antigravity_enabled")
+          for key in ("antigravity_enabled", "antigravity_background", "agy_schedule"):
+              legacy["settings"].pop(key)
           path.write_text(json.dumps(legacy))
           SafeHistory().record_error("linux_upgrade153_synthetic")
           save_language("zh_CN")
@@ -135,7 +136,7 @@ jobs:
           from sentinel.product import PRODUCT
           state = AppStateStore().load()
           assert state.automation_enabled and state.start_with_windows
-          assert not state.antigravity_enabled
+          assert not state.antigravity_enabled and not state.antigravity_background and not state.agy_schedule.enabled
           assert state.schedule_mode == "daily"
           assert (state.daily_start_hour, state.daily_start_minute) == (6, 45)
           assert language_preference() == "zh_CN"

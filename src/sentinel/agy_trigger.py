@@ -188,7 +188,10 @@ class AgyHeadlessRunner:
             raise AgyBlocked("model_unavailable")
 
     def read_usage(self) -> tuple[Bucket, ...]:
-        data = self._read("usage", "--json")
+        try:
+            data = self._read("usage", "--json", error="usage_unavailable")
+        except subprocess.TimeoutExpired as exc:
+            raise AgyBlocked("usage_unavailable") from exc
         payload = json.loads(data)
         if (not isinstance(payload, dict) or type(payload.get("num_turns")) is not int
                 or payload["num_turns"] != 0):
@@ -202,6 +205,9 @@ class AgyHeadlessRunner:
         if len(matches) != 1 or not isinstance(matches[0].get("buckets"), list):
             raise AgyBlocked("invalid_group")
         raw = matches[0]["buckets"]
+        if (len(raw) == 1 and isinstance(raw[0], dict) and raw[0].get("id") == "gemini-weekly"
+                and raw[0].get("window") == "weekly" and payload.get("status") == "SUCCESS"):
+            raise AgyBlocked("weekly_only")
         if (len(raw) != 2 or not all(isinstance(b, dict) for b in raw)
                 or {(b.get("id"), b.get("window")) for b in raw}
                 != {("gemini-5h", "5h"), ("gemini-weekly", "weekly")}

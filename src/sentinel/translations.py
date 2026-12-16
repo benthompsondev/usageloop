@@ -1,6 +1,19 @@
 """Simplified Chinese display catalogue; English source text is the key."""
 
 ZH_CN = {
+    "Weekly allowance too low. Starts are on hold.": "每周剩余额度过低，已暂停启动。",
+    "Five-hour allowance used up. Waiting for the reset.": "五小时额度已用完，正在等待重置。",
+    "Only a weekly limit is available. Five-hour starts are unavailable.": "仅有每周额度，无法启动五小时窗口。",
+    "Reset clock recovered. No request sent.": "已恢复重置计时，未发送请求。",
+    "No confirmed window. Check again after using Gemini.": "尚未确认窗口。使用 Gemini 后请再次检查。",
+    "Google sets the reset time. Pausing UsageLoop stops automatic requests only.": "重置时间由 Google 决定。暂停 UsageLoop 仅会停止自动请求。",
+    "Gemini history": "Gemini 记录",
+    "UsageLoop paused. Google’s reset clock can keep running.": "UsageLoop 已暂停。Google 的重置计时仍可继续。",
+    "Manual start · UsageLoop": "手动启动 · UsageLoop",
+    "Scheduled start · UsageLoop": "计划启动 · UsageLoop",
+    "Continuation · UsageLoop": "自动续接 · UsageLoop",
+    "Gemini activity detected. Source unknown.": "发现 Gemini 活动，来源未知。",
+    "No Gemini activity recorded yet.": "暂无 Gemini 活动记录。",
     "Google renewed the window. No request needed.": "Google 已更新窗口，无需发送请求。",
     "Next check around {0}": "下次检查时间约为 {0}",
     "No usage reported": "暂无用量记录",

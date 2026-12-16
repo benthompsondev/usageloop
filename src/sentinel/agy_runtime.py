@@ -13,6 +13,7 @@ import time
 from typing import Callable
 
 from .agy import Bucket
+from .agy_schedule import RECOVERY_LIMIT
 from .agy_trigger import AGY_MODEL, AgyBlocked, AgyHeadlessRunner
 from .classifier import classify
 from .history import SafeHistory, HistoryStateError, _snapshot_from_row
@@ -32,17 +33,21 @@ class Outcome:
     status: str
     reset_at: int | None = None
     sent: bool = False
+    recheck_at: int | None = None
 
 
 class AgyHistory(SafeHistory):
     # Keep a single conservative guard across sign-ins. Only restore a
     # continuation clock from the profile authorized for this schedule.
     account_tag = ""
+    origin = "manual"
 
     def _append(self, row):
         if row.get("event") == "observation":
             row.pop("codex_version", None)
             row.update(agy_version=VERSION, account_tag=self.account_tag)
+        if row.get("event") == "trigger_state" and row.get("state") == "reserved":
+            row.update(origin=self.origin, account_tag=self.account_tag)
         super()._append(row)
         if row.get("event") == "trigger_state":
             with self.path.open("ab") as stream:
@@ -68,9 +73,39 @@ class AgyHistory(SafeHistory):
                 self._append({"event": "agy_reviewed_boundary", "attempt_id": attempt.attempt_id,
                               "reset_at": reset, "observed_at": observed})
 
-    def record_continuation(self, prior, reset, observed):
-        self._append({"event": "agy_provider_continued", "previous_reset": prior,
+    def record_clock(self, kind, reset, observed, prior=None):
+        self._append({"event": kind, "previous_reset": prior, "account_tag": self.account_tag,
                       "reset_at": reset, "observed_at": observed})
+
+    def recent_events(self, limit=10):
+        """Only attribute a start to UsageLoop when there is a matching attempt."""
+        attempts = {a.attempt_id: a for a in self.trigger_attempts()}
+        events = []
+        for row in self._read_rows(strict=True):
+            if self.account_tag and row.get("account_tag") != self.account_tag:
+                continue
+            kind = row.get("event")
+            if kind == "trigger_state" and row.get("state") == "reserved":
+                attempt = attempts.get(row.get("attempt_id"))
+                if attempt:
+                    events.append((attempt.created_at, row.get("origin", attempt.mode), attempt.state))
+            elif kind in ("agy_provider_continued", "agy_clock_recovered", "agy_observed_activity"):
+                if type(row.get("observed_at")) in (float, int):
+                    events.append((row["observed_at"], kind, None))
+        return list(reversed(events[-limit:]))
+
+    def visible_reset(self, now):
+        # A later sliding deadline contradicts a cached active clock. Keep
+        # the earlier guard on disk even while the UI suppresses the clock.
+        reset = self.latest_reset()
+        if reset and reset > now:
+            for row in reversed(self._read_rows(strict=True)):
+                if (row.get("event") == "observation"
+                        and (not self.account_tag or row.get("account_tag") == self.account_tag)):
+                    if row.get("classification") == "UNANCHORED":
+                        return None
+                    break
+        return reset
 
     def latest_reset(self) -> int | None:
         rows = self._read_rows(strict=True)
@@ -108,9 +143,12 @@ class AgyHistory(SafeHistory):
                     # boundary. It does not count as a start or clear a guard.
                     if index + 1 < len(rows):
                         marker = rows[index + 1]
-                        if (marker.get("event") == "agy_provider_continued"
-                                and marker.get("reset_at") == reset
-                                and marker.get("previous_reset") == reset - FIVE_HOUR_WINDOW_SECONDS
+                        previous = marker.get("previous_reset")
+                        if (marker.get("event") in {"agy_provider_continued", "agy_clock_recovered"}
+                                and marker.get("reset_at") == reset and type(previous) is int
+                                and previous <= samples[0].observed_at < reset
+                                and 0 < reset - previous <= RECOVERY_LIMIT
+                                and (reset - previous) % FIVE_HOUR_WINDOW_SECONDS == 0
                                 and all(s.windows[0].used_percent == 0 for s in samples)):
                             return reset
         return None
@@ -129,6 +167,8 @@ def group_to_snapshot(buckets: tuple[Bucket, ...], now: float) -> QuotaSnapshot:
             raise AgyBlocked("reset_unavailable")
         # Never round a partly used bucket back to zero usage.
         used = math.ceil(100 - bucket.remaining)
+        if name == "5h" and bucket.remaining > 0:
+            used = min(used, 99)
         windows.append(QuotaWindow(GROUP, slot, used, minutes, int(bucket.reset_at), None))
     return QuotaSnapshot(now, tuple(windows), valid_structure=True)
 
@@ -222,31 +262,41 @@ class AgyOperationRunner:
         self._check_cancelled()
         if not 30 <= latest.observed_at - observations[0].observed_at <= 100:
             return Outcome("not_eligible")
+        previous = self.history.latest_reset()
+        weekly_low = any(item.windows[1].used_percent >= 99 for item in observations)
+        weekly_deadline = latest.windows[1].resets_at
+        if weekly_low:
+            self._record(observations, classification)
+            return Outcome("weekly_exhausted", recheck_at=weekly_deadline + RESET_BUFFER_SECONDS)
+        if classification.state == "EXHAUSTED":
+            self._record(observations, classification)
+            return Outcome("five_exhausted", recheck_at=latest.windows[0].resets_at + RESET_BUFFER_SECONDS)
         if classification.state == "ANCHORED" and not latest.windows[0].used_percent:
             # On Pro a new, unused window can already have its own fixed
             # reset. First use did not shift that clock in live testing.
-            # Only follow an exact one-period advance for this sign-in.
-            prior = self.history.latest_reset()
+            # Never infer starts from missed periods. Accept a recovered
+            # fixed clock only on this sign-in's established five-hour grid.
+            prior = previous
             reset = latest.windows[0].resets_at
-            if any(item.windows[1].used_percent >= 99 for item in observations):
-                return Outcome("weekly_exhausted")
             if (not prior or classification.confidence != "high"
                     or any(item.windows[0].resets_at != reset or item.windows[0].used_percent
                            for item in observations)):
                 return Outcome("not_eligible")
             if reset == prior:
                 return Outcome("already_anchored", reset)
-            if (reset != prior + FIVE_HOUR_WINDOW_SECONDS
+            gap = reset - prior
+            if (not 0 < gap <= RECOVERY_LIMIT or gap % FIVE_HOUR_WINDOW_SECONDS
                     or observations[0].observed_at < prior):
                 return Outcome("not_eligible")
             self._record(observations, classification)
-            self.history.record_continuation(prior, reset, latest.observed_at)
-            return Outcome("provider_continued", reset)
+            status = "provider_continued" if gap == FIVE_HOUR_WINDOW_SECONDS else "clock_recovered"
+            self.history.record_clock("agy_" + status, reset, latest.observed_at, prior)
+            return Outcome(status, reset)
         self._record(observations, classification)
-        if any(item.windows[1].used_percent >= 99 for item in observations):
-            return Outcome("weekly_exhausted")
         if classification.state == "ANCHORED" and classification.confidence == "high":
             reset = max(item.windows[0].resets_at for item in observations)
+            if reset != previous:
+                self.history.record_clock("agy_observed_activity", reset, latest.observed_at)
             if mode == "review":
                 self.history.review_boundary(reset, latest.observed_at)
             return Outcome("already_anchored", reset)
@@ -262,8 +312,9 @@ class AgyOperationRunner:
         if previous is not None and now < previous + RESET_BUFFER_SECONDS:
             return Outcome("reset_buffer", previous)
         if mode == "rollover" and (not boundary or boundary != previous
-                                   or now - boundary > 86400):
+                                   or now - boundary >= RECOVERY_LIMIT):
             return Outcome("unknown_boundary")
+        self.history.origin = "rollover" if mode == "rollover" else "scheduled" if due else "manual"
         if mode == "bootstrap":
             boundary = None
         key = f"agy:gemini:{mode}:{boundary or int(now)}"

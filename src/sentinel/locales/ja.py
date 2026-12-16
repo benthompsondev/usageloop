@@ -1,6 +1,19 @@
 """Generated translations; native review is pending. English source keys are stable."""
 
 MESSAGES = {
+    "Weekly allowance too low. Starts are on hold.": "週間残量が少ないため、開始を保留しています。",
+    "Five-hour allowance used up. Waiting for the reset.": "5 時間枠を使い切りました。リセットを待っています。",
+    "Only a weekly limit is available. Five-hour starts are unavailable.": "週間制限のみのため、5 時間枠は開始できません。",
+    "Reset clock recovered. No request sent.": "リセット時刻を再確認しました。リクエストは送っていません。",
+    "No confirmed window. Check again after using Gemini.": "枠を確認できません。Gemini を使用してから再確認してください。",
+    "Google sets the reset time. Pausing UsageLoop stops automatic requests only.": "リセット時刻は Google が決めます。UsageLoop の一時停止で止まるのは自動リクエストだけです。",
+    "Gemini history": "Gemini 履歴",
+    "UsageLoop paused. Google’s reset clock can keep running.": "UsageLoop は一時停止中です。Google のリセット周期は続く場合があります。",
+    "Manual start · UsageLoop": "手動開始 · UsageLoop",
+    "Scheduled start · UsageLoop": "予約開始 · UsageLoop",
+    "Continuation · UsageLoop": "自動継続 · UsageLoop",
+    "Gemini activity detected. Source unknown.": "Gemini の利用を検出しました。利用元は不明です。",
+    "No Gemini activity recorded yet.": "Gemini の利用記録はまだありません。",
     "Google renewed the window. No request needed.": "Google が利用枠を更新しました。リクエストは不要です。",
     "Next check around {0}": "次の確認予定は {0} 頃です",
     "No usage reported": "使用の報告なし",

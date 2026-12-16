@@ -14,7 +14,7 @@ from PySide6.QtWidgets import (
 
 from .activity import activity_time
 from .agy_runtime import AgyHistory, AgyOperationRunner, ERRORS, Outcome
-from .agy_schedule import AgySchedule
+from .agy_schedule import AgySchedule, Opportunity
 from .agy_trigger import AgyBlocked, AgyHeadlessRunner
 from .i18n import tr, ui_locale
 from .schedule import CONTINUOUS, DAILY, WEEKLY
@@ -37,7 +37,12 @@ def _message(status):
         "verified": tr("Confirmed"),
         "provider_continued": tr("Google renewed the window. No request needed."),
         "already_anchored": tr("Confirmed"),
-        "weekly_exhausted": tr("Weekly allowance too low"),
+        "weekly_exhausted": tr("Weekly allowance too low. Starts are on hold."),
+        "five_exhausted": tr("Five-hour allowance used up. Waiting for the reset."),
+        "weekly_only": tr("Only a weekly limit is available. Five-hour starts are unavailable."),
+        "usage_unavailable": tr("Couldn’t read Antigravity limits. Check your CLI version and sign-in."),
+        "clock_recovered": tr("Reset clock recovered. No request sent."),
+        "not_eligible": tr("No confirmed window. Check again after using Gemini."),
         "unanchored": tr("No active Gemini window"),
         "sign_in_required": tr("Sign in for scheduling"),
         "signed_in": tr("Signed in for scheduling"),
@@ -56,10 +61,17 @@ def _note(text):
 class ScheduleDialog(QDialog):
     def __init__(self, plan, parent):
         super().__init__(parent)
+        self.setObjectName("appRoot")
         self.setWindowTitle(tr("Gemini schedule"))
         self.setMinimumWidth(592)
         layout = QVBoxLayout(self)
+        layout.setContentsMargins(18, 14, 18, 14)
+        title = _note(tr("Gemini schedule"))
+        title.setObjectName("sectionTitle")
+        layout.addWidget(title)
         layout.addWidget(_note(tr("Use the same Google account in both profiles. Each start sends one short Gemini request using your allowance.")))
+        layout.addWidget(_note(tr("Google sets the reset time. Pausing UsageLoop stops automatic requests only.")))
+        self.pause_until = plan.paused_until
         self.enabled = QCheckBox(tr("Automatic Gemini starts"))
         self.enabled.setChecked(plan.enabled)
         layout.addWidget(self.enabled)
@@ -104,7 +116,9 @@ class ScheduleDialog(QDialog):
                 caption.setText(ui_locale().dayName(day, QLocale.FormatType.ShortFormat))
         self.mode.currentIndexChanged.connect(self._show_fields)
         buttons = QDialogButtonBox(QDialogButtonBox.StandardButton.Save | QDialogButtonBox.StandardButton.Cancel)
-        buttons.button(QDialogButtonBox.StandardButton.Save).setText(tr("Save schedule"))
+        save = buttons.button(QDialogButtonBox.StandardButton.Save)
+        save.setText(tr("Save schedule"))
+        save.setObjectName("primaryButton")
         buttons.accepted.connect(self.accept)
         buttons.rejected.connect(self.reject)
         layout.addWidget(buttons)
@@ -125,7 +139,8 @@ class ScheduleDialog(QDialog):
 
     def plan(self):
         stamps = tuple((t.time().hour(), t.time().minute()) for t in self.times)
-        return AgySchedule(self.enabled.isChecked(), self.mode.currentData(), stamps[0], stamps[1:])
+        return AgySchedule(self.enabled.isChecked(), self.mode.currentData(), stamps[0], stamps[1:],
+                           paused_until=self.pause_until if self.enabled.isChecked() else None)
 
 
 class AgyControls(QObject):
@@ -148,6 +163,9 @@ class AgyControls(QObject):
         self.completed.connect(self._finished)
         QApplication.instance().aboutToQuit.connect(self.cancel)
         layout = card.card.layout()
+        self.settings_status = _note("")
+        self.settings_login = QPushButton(tr("Sign in for scheduling"))
+        self.settings_login.clicked.connect(lambda: self.run("login"))
         self.status = _note("")
         heading = QGridLayout()
         layout.addLayout(heading)
@@ -163,12 +181,15 @@ class AgyControls(QObject):
         self.login.clicked.connect(lambda: self.run("login"))
         self.sync = QPushButton(tr("Sync schedule"))
         self.sync.clicked.connect(self._sync_or_cancel)
-        self.recent = QPushButton(tr("Recent starts"))
+        self.recent = QPushButton(tr("Gemini history"))
+        self.pause = QPushButton(tr("Pause until tomorrow"))
+        self.pause.clicked.connect(self.toggle_pause)
+        heading.addWidget(self.pause, 0, 2)
         self.recent.clicked.connect(self.show_history)
-        buttons.addWidget(self.start, 0, 0)
-        buttons.addWidget(self.manage, 0, 1)
-        buttons.addWidget(self.login, 1, 0)
-        buttons.addWidget(self.sync, 1, 1)
+        buttons.addWidget(self.login, 0, 0)
+        buttons.addWidget(self.start, 0, 1)
+        buttons.addWidget(self.sync, 1, 0)
+        buttons.addWidget(self.manage, 1, 1)
         heading.addWidget(self.recent, 0, 1)
         self.changed()
 
@@ -183,17 +204,29 @@ class AgyControls(QObject):
         if self.active is not None:
             self.active.set()
 
+    def toggle_pause(self):
+        plan = self.controller.settings.agy_schedule
+        if plan.enabled and self.controller.set_agy_schedule(plan.toggle_pause(time.time())):
+            self.changed()
+            self.evaluate()
+        else:
+            self.window._show_persistence_warning()
+
     def changed(self):
         self.cancel()
         self.handled = self.reset = None
-        self.notice = tr("Scheduling uses a separate Google sign-in.")
+        self.retry_at = self.recheck_at = None
+        self.retry_count = 0
+        self.automatic = False
+        self.notice = ("" if self.controller.settings.agy_schedule.enabled
+                       else tr("Scheduling uses a separate Google sign-in."))
         if self.supported and self.controller.settings.antigravity_enabled:
             self._restore()
 
     def _restore(self):
         try:
             self.history.account_tag = self.controller.settings.agy_schedule.account_tag
-            self.reset = self.history.latest_reset()
+            self.reset = self.history.visible_reset(time.time())
         except ERRORS:
             self.reset = None
             self.notice = tr("Schedule needs attention")
@@ -202,19 +235,34 @@ class AgyControls(QObject):
     def render(self):
         plan = self.controller.settings.agy_schedule
         now = time.time()
-        parts = [tr("Gemini schedule"), tr("Automation is on") if plan.enabled else tr("Automation is off")]
+        opportunity = plan.opportunity(now, self.reset)
+        paused = bool(plan.paused_until and now < plan.paused_until)
+        self.pause.setVisible(plan.enabled and (paused or plan.mode != CONTINUOUS))
+        self.pause.setText(tr("Resume automation") if paused else tr("Pause until tomorrow"))
+        parts = [tr("Gemini schedule")]
+        if opportunity.mode == "pause":
+            parts.append(tr("UsageLoop paused. Google’s reset clock can keep running."))
+        else:
+            parts.append(tr("Automation is on") if plan.enabled else tr("Automation is off"))
         if self.reset and self.reset > now:
             parts.append(tr("Verified reset in {0}").format(_time_left(self.reset - now)))
-        opportunity = plan.opportunity(now, self.reset)
-        if opportunity.target and opportunity.target > now:
-            parts.append(tr("Next check around {0}").format(activity_time(opportunity.target)))
+        target = self.recheck_at or self.retry_at or opportunity.target
+        if plan.enabled and target and target > now and (opportunity.mode != "pause" or target == opportunity.target):
+            parts.append(tr("Next check around {0}").format(activity_time(target)))
         if self.notice and not (self.reset and self.reset > now and self.notice == tr("Confirmed")):
             parts.append(self.notice)
         self.status.setText(" · ".join(parts))
+        self.settings_status.setText(self.status.text())
+        # Keep profile setup in Settings once the user has a working clock.
+        active_clock = bool(self.reset and self.reset > now)
+        setup = not active_clock or self.notice == tr("Sign in for scheduling")
+        self.login.setVisible(setup)
+        self.start.setVisible(setup)
         self.sync.setText(tr("Cancel") if self.active is not None else tr("Sync schedule"))
         self.sync.setEnabled(self.active is None or not self.active.is_set())
-        for button in (self.login, self.start):
+        for button in (self.login, self.start, self.settings_login):
             button.setEnabled(self.active is None)
+        self.start.setEnabled(self.active is None and not active_clock)
 
     def configure(self):
         dialog = ScheduleDialog(self.controller.settings.agy_schedule, self.window)
@@ -241,13 +289,22 @@ class AgyControls(QObject):
             self.run("bootstrap")
 
     def show_history(self):
+        labels = {
+            "manual": tr("Manual start · UsageLoop"),
+            "scheduled": tr("Scheduled start · UsageLoop"),
+            "rollover": tr("Continuation · UsageLoop"),
+            "agy_provider_continued": tr("Google renewed the window. No request needed."),
+            "agy_clock_recovered": tr("Reset clock recovered. No request sent."),
+            "agy_observed_activity": tr("Gemini activity detected. Source unknown."),
+        }
         try:
-            rows = [activity_time(a.created_at) + " · " + _message(a.state)
-                    for a in reversed(self.history.trigger_attempts()[-10:])]
+            rows = [activity_time(stamp) + " · " + labels.get(origin, "UsageLoop")
+                    + (" · " + _message(state) if state else "")
+                    for stamp, origin, state in self.history.recent_events()]
         except ERRORS:
             rows = [tr("Schedule needs attention")]
-        QMessageBox.information(self.window, "Gemini · " + tr("Recent starts"), "\n".join(rows) or
-                                tr("No starts recorded yet. Starts made by UsageLoop will appear here after you use it."))
+        QMessageBox.information(self.window, tr("Gemini history"), "\n".join(rows)
+                                or tr("No Gemini activity recorded yet."))
 
     def evaluate(self):
         settings = self.controller.settings
@@ -259,12 +316,29 @@ class AgyControls(QObject):
         if not plan.enabled:
             return
         opportunity = plan.opportunity(now, self.reset)
-        if (plan.mode == WEEKLY and self.reset is None and self.handled is None
+        if opportunity.mode == "pause":
+            return
+        if self.recheck_at:
+            if now < self.recheck_at:
+                return
+            self.recheck_at = None
+            self.handled = ("sync", None)
+            self.run("sync", Opportunity("sync", None))
+            return
+        if self.retry_at:
+            if now < self.retry_at:
+                return
+            self.retry_at = None
+            if self.handled == ("sync", None):
+                self.run("sync", Opportunity("sync", None))
+                return
+            self.handled = None
+        if (plan.mode == WEEKLY and (self.reset is None or self.reset < now) and self.handled is None
                 and not opportunity.due(now)):
             # A user might already be working. Check once on activation so
             # an active clock can continue before the next morning start.
             self.handled = ("sync", None)
-            self.run("sync")
+            self.run("sync", Opportunity("sync", None))
             return
         key = (opportunity.mode, opportunity.boundary or opportunity.target)
         if key == self.handled or (opportunity.mode != "sync" and not opportunity.due(now)):
@@ -275,6 +349,7 @@ class AgyControls(QObject):
     def run(self, mode, opportunity=None, pending=None):
         if not self.supported or self.active is not None or not self.controller.settings.antigravity_enabled:
             return
+        self.automatic = opportunity is not None
         stop = self.active = threading.Event()
         self.notice = tr("Checking Antigravity…")
         self.render()
@@ -331,6 +406,18 @@ class AgyControls(QObject):
                                else tr("Stopped before sending"))
             else:
                 self.notice = _message(outcome.status)
+                # Only retry a failed read before any reservation. A possible
+                # send, authentication error or schema change is never retried.
+                if (self.automatic and outcome.status == "usage_unavailable"
+                        and not outcome.sent and self.retry_count < 2):
+                    self.retry_at = time.time() + (90, 300)[self.retry_count]
+                    self.retry_count += 1
+                elif outcome.status != "usage_unavailable":
+                    self.retry_at = None
+                    self.retry_count = 0
+                if outcome.recheck_at or outcome.status in {"already_anchored", "provider_continued",
+                                                            "clock_recovered", "unanchored", "verified"}:
+                    self.recheck_at = outcome.recheck_at
                 if outcome.status == "signed_in":
                     self.handled = None
             self._restore()

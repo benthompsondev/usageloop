@@ -1045,6 +1045,11 @@ class MainWindow(QMainWindow):
         self.agy_settings_button = QPushButton(tr("Gemini schedule"))
         self.agy_settings_button.setVisible(self.antigravity_toggle.isChecked() and self.agy_controls.supported)
         self.agy_settings_button.clicked.connect(self.agy_controls.configure)
+        if self.agy_controls.supported:
+            options.addWidget(self.agy_controls.settings_status)
+            options.addWidget(self.agy_controls.settings_login, alignment=Qt.AlignmentFlag.AlignLeft)
+            self.agy_controls.settings_login.setVisible(self.antigravity_toggle.isChecked())
+            self.agy_controls.settings_status.setVisible(self.antigravity_toggle.isChecked())
         options.addWidget(self.agy_settings_button, alignment=Qt.AlignmentFlag.AlignLeft)
         root.addWidget(optional)
         root.addStretch()
@@ -1547,6 +1552,9 @@ class MainWindow(QMainWindow):
             self.agy_background.setVisible(enabled)
             self.agy_controls.changed()
             self.agy_settings_button.setVisible(enabled and self.agy_controls.supported)
+            if self.agy_controls.supported:
+                self.agy_controls.settings_login.setVisible(enabled)
+                self.agy_controls.settings_status.setVisible(enabled)
             self.antigravity.set_enabled(enabled)
             self.refresh_clock()
             self._label_codex_controls()

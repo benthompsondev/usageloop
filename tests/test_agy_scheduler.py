@@ -163,7 +163,8 @@ class SchedulingTests(unittest.TestCase):
         self.assertEqual(monday+26*3600, weekly.opportunity(late, late, timezone=utc).target)
         continuous = AgySchedule(True, CONTINUOUS)
         self.assertEqual("sync", continuous.opportunity(monday, None).mode)
-        self.assertEqual("sync", continuous.opportunity(reset+20000, reset).mode)
+        self.assertEqual("rollover", continuous.opportunity(reset+20000, reset).mode)
+        self.assertEqual("sync", continuous.opportunity(reset+7*86400, reset).mode)
         self.assertFalse(AgySchedule().opportunity(monday, reset).due(monday))
 
     def test_persist_off_by_default_and_opt_out_retains_times_not_authorization(self):
@@ -330,3 +331,149 @@ class SchedulingTests(unittest.TestCase):
             panel.run("bootstrap")
             adapter.assert_not_called()
             self.assertFalse(store.load().agy_schedule.enabled)
+
+    def test_recover_after_unobserved_period_without_inventing_intervening_starts(self):
+        first = self.cli.now + 300
+        self.cli.reset = first
+        self.runner().run("sync")
+        self.cli.now = first + 18065
+        self.cli.read_usage = lambda: (Bucket("5h", 100, first + 36000), Bucket("weekly", 91, 1800600000))
+        self.assertEqual("clock_recovered", self.runner().run("sync").status)
+        self.assertEqual(first + 36000, self.history.latest_reset())
+        self.assertEqual(["agy_clock_recovered", "agy_observed_activity"],
+                         [row[1] for row in self.history.recent_events()])
+        self.assertEqual([], self.history.trigger_attempts())
+        self.assertEqual(0, self.cli.sends)
+
+    def test_no_stale_clock_after_newer_sliding_observations(self):
+        first = self.cli.now + 300
+        self.cli.reset = first
+        self.runner().run("sync")
+        self.cli.reset = None
+        self.assertEqual("unanchored", self.runner().run("sync").status)
+        self.assertIsNone(self.history.visible_reset(self.cli.now))
+        self.assertEqual("reset_buffer", self.runner().run("bootstrap").status)
+        self.assertEqual(0, self.cli.sends)
+
+    def test_history_distinguishes_manual_schedule_and_native_renewal(self):
+        self.runner().run("bootstrap")
+        self.cli.now = self.cli.reset + 65
+        self.runner().run("bootstrap", due=lambda: True)
+        reset = self.cli.reset
+        self.cli.now = reset + 65
+        self.cli.read_usage = lambda: (Bucket("5h", 100, reset+18000), Bucket("weekly", 95, 1800600000))
+        self.runner().run("rollover", boundary=reset)
+        self.runner().run("sync")
+        self.assertEqual(["agy_provider_continued", "scheduled", "manual"],
+                         [row[1] for row in self.history.recent_events()])
+        self.assertEqual(2, self.cli.sends)
+
+    def test_weekly_only_and_partner_cannot_start_gemini(self):
+        raw = {"status": "SUCCESS", "num_turns": 0, "command": {"data": {"groups": [
+            {"name": "Gemini Models", "buckets": [
+                {"id": "gemini-weekly", "window": "weekly", "remaining_fraction": 0.96}]},
+            {"name": "Claude and GPT models", "buckets": [
+                {"id": "3p-5h", "window": "5h", "remaining_fraction": 1}]}
+        ]}}}
+        with patch.object(self.cli, "_read", return_value=json.dumps(raw).encode(), create=True):
+            with self.assertRaisesRegex(AgyBlocked, "weekly_only"):
+                AgyHeadlessRunner.read_usage(self.cli)
+
+    def test_exhaustion_defers_and_a_fresh_week_allows_one_new_start(self):
+        self.cli.week = 0
+        outcome = self.runner().run("bootstrap")
+        self.assertEqual(1800600060, outcome.recheck_at)
+        self.assertEqual("weekly_exhausted", outcome.status)
+        self.cli.now = outcome.recheck_at
+        five = self.cli.now + 1200
+        self.cli.read_usage = lambda: (Bucket("5h", 0, five), Bucket("weekly", 100, 1801200000))
+        outcome = self.runner().run("bootstrap")
+        self.assertEqual(("five_exhausted", five+60), (outcome.status, outcome.recheck_at))
+        self.assertEqual(0, self.cli.sends)
+        self.cli.now = five + 60
+        def renewed():
+            active = self.cli.reset is not None
+            return (Bucket("5h", 99.94 if active else 100, self.cli.reset or self.cli.now + 17998),
+                    Bucket("weekly", 99.98, 1801200000))
+        self.cli.read_usage = renewed
+        self.assertEqual("verified", self.runner().run("bootstrap").status)
+        self.assertEqual(1, self.cli.sends)
+
+    def test_pause_is_independent_and_weekly_overnight_check_never_sends(self):
+        now = datetime(2026, 12, 14, 23, tzinfo=timezone.utc).timestamp() + 1800
+        weekly = AgySchedule(True, WEEKLY, account_tag="a"*64)
+        self.assertEqual("pause", weekly.opportunity(now, int(now-100), timezone=timezone.utc).mode)
+        paused = weekly.toggle_pause(now, timezone=timezone.utc)
+        self.assertEqual(now + 16200, paused.paused_until)
+        self.assertEqual(paused, AgySchedule.load(asdict(paused), integrated=True))
+        self.assertEqual("pause", paused.opportunity(now, None, timezone=timezone.utc).mode)
+        self.assertEqual(weekly, paused.toggle_pause(now))
+        self.assertTrue(paused.opportunity(paused.paused_until, None, timezone=timezone.utc).due(paused.paused_until))
+        corrupt = asdict(weekly) | {"paused_until": "unsure"}
+        self.assertFalse(AgySchedule.load(corrupt, integrated=True).enabled)
+
+    @unittest.skipUnless(os.name == "nt", "Windows desktop scheduler")
+    def test_offline_checks_back_off_and_recover_without_retrying_a_send(self):
+        import threading
+        from PySide6.QtWidgets import QApplication, QWidget
+        from sentinel.agy_card import AntigravityCard
+        from sentinel.agy_controls import AgyControls
+        from sentinel.agy_runtime import Outcome
+        from sentinel.app_state import AppSettings
+        from unittest.mock import Mock
+        app = QApplication.instance() or QApplication([])
+        window = QWidget()
+        self.addCleanup(window.close)
+        window.controller = ApplicationController([], AppStateStore(self.root / "state.json"))
+        window.controller.start()
+        plan = AgySchedule(True, CONTINUOUS, account_tag=self.cli.account_tag)
+        window.controller.settings = AppSettings(antigravity_enabled=True, agy_schedule=plan)
+        card = AntigravityCard(True)
+        panel = AgyControls(window, card)
+        with patch("sentinel.agy_controls.time", Mock(time=lambda: self.cli.now)), patch.object(panel, "run") as run:
+            panel.evaluate()
+            self.assertEqual(1, run.call_count)
+            panel.automatic = True
+            for wait in (90, 300):
+                panel._finished(threading.Event(), Outcome("usage_unavailable"))
+                run.reset_mock()
+                self.cli.sleep(wait-1)
+                panel.evaluate()
+                run.assert_not_called()
+                self.cli.sleep(1)
+                panel.evaluate()
+                run.assert_called_once()
+                self.assertEqual("sync", run.call_args.args[0])
+            panel._finished(threading.Event(), Outcome("usage_unavailable"))
+            self.cli.sleep(1500)
+            run.reset_mock()
+            panel.evaluate()
+            run.assert_not_called()
+            panel._finished(threading.Event(), Outcome("needs_review", sent=True))
+            self.assertIsNone(panel.retry_at)
+            panel._finished(threading.Event(), Outcome("weekly_exhausted", recheck_at=self.cli.now+100))
+            self.cli.sleep(99)
+            panel.evaluate()
+            run.assert_not_called()
+            self.cli.sleep(1)
+            panel.evaluate()
+            self.assertEqual("sync", run.call_args.args[0])
+            panel._finished(threading.Event(), Outcome("unanchored"))
+            panel.evaluate()
+            self.assertEqual(1, run.call_count)
+        app.processEvents()
+
+    def test_renewal_after_idle_in_continuous_mode_needs_no_request(self):
+        plan = AgySchedule(True, CONTINUOUS, account_tag=self.cli.account_tag)
+        self.cli.reset = self.cli.now+500
+        self.runner().run("sync")
+        old = self.cli.reset
+        self.cli.now = old+18060
+        opportunity = plan.opportunity(self.cli.now, self.history.latest_reset())
+        self.cli.read_usage = lambda: (Bucket("5h", 100, old+36000), Bucket("weekly", 96, 1800600000))
+        result = self.runner().run(opportunity.mode, boundary=opportunity.boundary,
+                                   due=lambda: opportunity.due(self.cli.now))
+        self.assertEqual("clock_recovered", result.status)
+        self.assertFalse(result.sent)
+        self.assertEqual(old+36060, plan.opportunity(self.cli.now, result.reset_at).target)
+        self.assertEqual(0, self.cli.sends)
