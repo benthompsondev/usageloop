@@ -215,6 +215,7 @@ class AgyControls(QObject):
     def changed(self):
         self.cancel()
         self.handled = self.reset = None
+        self.history.account_tag = self.controller.settings.agy_schedule.account_tag
         self.retry_at = self.recheck_at = None
         self.retry_count = 0
         self.automatic = False
@@ -225,8 +226,7 @@ class AgyControls(QObject):
 
     def _restore(self):
         try:
-            self.history.account_tag = self.controller.settings.agy_schedule.account_tag
-            self.reset = self.history.visible_reset(time.time())
+            self.reset = self.history.visible_reset(time.time()) if self.history.account_tag else None
         except ERRORS:
             self.reset = None
             self.notice = tr("Schedule needs attention")
@@ -297,6 +297,9 @@ class AgyControls(QObject):
             "agy_clock_recovered": tr("Reset clock recovered. No request sent."),
             "agy_observed_activity": tr("Gemini activity detected. Source unknown."),
         }
+        if not self.history.account_tag:
+            QMessageBox.information(self.window, tr("Gemini history"), tr("Sign in for scheduling"))
+            return
         try:
             rows = [activity_time(stamp) + " · " + labels.get(origin, "UsageLoop")
                     + (" · " + _message(state) if state else "")
@@ -376,11 +379,12 @@ class AgyControls(QObject):
                     outcome = replace(pending, account_tag=cli.account_tag)
                 elif mode == "login":
                     cli.login()
-                    outcome = Outcome("signed_in")
+                    outcome = Outcome("signed_in", account_tag=cli.account_tag)
                 else:
                     outcome = AgyOperationRunner(cli, history, sleep=stop.wait, cancelled=stop.is_set).run(
                         mode, boundary=opportunity.boundary if opportunity else None, due=due if opportunity else None,
                     )
+                    outcome = replace(outcome, account_tag=cli.account_tag)
             except AgyBlocked as exc:
                 outcome = Outcome(str(exc))
             except ERRORS:
@@ -406,6 +410,10 @@ class AgyControls(QObject):
                                else tr("Stopped before sending"))
             else:
                 self.notice = _message(outcome.status)
+                if outcome.status in {"sign_in_required", "account_changed"}:
+                    self.history.account_tag = ""
+                elif outcome.account_tag:
+                    self.history.account_tag = outcome.account_tag
                 # Only retry a failed read before any reservation. A possible
                 # send, authentication error or schema change is never retried.
                 if (self.automatic and outcome.status == "usage_unavailable"

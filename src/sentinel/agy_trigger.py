@@ -166,7 +166,7 @@ class AgyHeadlessRunner:
                 raise AgyBlocked("sign_in_required")
         self.check_isolation()
 
-    def check_isolation(self):
+    def check_account(self):
         status = self._read("login", "--status", error="sign_in_required").strip()
         if not re.fullmatch(rb"Signed in as [^\s@]+@[^\s@]+ \(Google OAuth\)\.", status):
             raise AgyBlocked("sign_in_required")
@@ -176,6 +176,9 @@ class AgyHeadlessRunner:
         if self.account_tag and self.account_tag != tag:
             raise AgyBlocked("account_changed")
         self.account_tag = tag
+
+    def check_isolation(self):
+        self.check_account()
         if json.loads(self._read("plugin", "list", "--json")) != []:
             raise AgyBlocked("profile_unsafe")
         if self._read("mcp", "list").strip() != b"No MCP servers configured.":

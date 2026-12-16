@@ -30,6 +30,9 @@ class SimulatedCLI:
         self.result = "headless_success"
         self.before = lambda: None
 
+    def check_account(self):
+        pass
+
     def preflight(self):
         pass
 
@@ -217,6 +220,25 @@ class SchedulingTests(unittest.TestCase):
             with self.assertRaisesRegex(AgyBlocked, "account_changed"):
                 cli.check_isolation()
 
+    def test_other_account_cannot_review_an_uncertain_send(self):
+        self.cli.result = "headless_timeout"
+        self.assertEqual("needs_review", self.runner().run("bootstrap").status)
+        first = self.cli.account_tag
+        self.cli.account_tag = "b"*64
+        self.assertEqual("already_anchored", self.runner().run("review").status)
+        attempt, = self.history.trigger_attempts()
+        self.assertFalse(self.history.reviewed(attempt, self.cli.reset))
+        self.cli.account_tag = first
+        self.runner().run("review")
+        self.assertTrue(self.history.reviewed(attempt, self.cli.reset))
+
+    def test_sign_in_change_during_quota_checks_discards_batch(self):
+        self.cli.reset = self.cli.now + 900
+        with patch.object(self.cli, "check_account", side_effect=AgyBlocked("account_changed")):
+            self.assertEqual("account_changed", self.runner().run("sync").status)
+        self.assertIsNone(self.history.latest_reset())
+        self.assertEqual(0, self.cli.sends)
+
     def test_history_ignores_partial_batches_and_other_sign_ins(self):
         self.cli.reset = self.cli.now + 14000
         self.assertEqual("already_anchored", self.runner().run("sync").status)
@@ -311,6 +333,18 @@ class SchedulingTests(unittest.TestCase):
                 patch("sentinel.agy_controls.AgyOperationRunner", side_effect=simulated):
             panel.evaluate()
             adapter.assert_not_called()
+            self.cli.reset = self.cli.now + 800
+            self.runner().run("sync")
+            panel.changed()
+            self.assertIsNone(panel.reset)  # No account has been selected in this UI.
+            panel.run("sync")
+            finish()
+            self.assertEqual(self.cli.reset, panel.reset)
+            self.cli.account_tag = "b"*64
+            self.cli.reset = None
+            panel.run("sync")
+            finish()
+            self.assertIsNone(panel.reset)
             panel.run("authorize", pending=plan)
             finish()
             finish()

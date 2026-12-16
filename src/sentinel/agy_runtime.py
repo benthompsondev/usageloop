@@ -34,6 +34,7 @@ class Outcome:
     reset_at: int | None = None
     sent: bool = False
     recheck_at: int | None = None
+    account_tag: str = ""
 
 
 class AgyHistory(SafeHistory):
@@ -66,8 +67,12 @@ class AgyHistory(SafeHistory):
     def review_boundary(self, reset: int, observed: float):
         if reset <= observed or reset != self.latest_reset():
             raise AgyBlocked("unknown_boundary")
+        # A clock on a different Google account cannot resolve this send.
+        owned = {row.get("attempt_id") for row in self._read_rows(strict=True)
+                 if row.get("event") == "trigger_state" and row.get("state") == "reserved"
+                 and self.account_tag and row.get("account_tag") == self.account_tag}
         for attempt in self.trigger_attempts():
-            if (attempt.state not in {"verified", "failed_recoverable"}
+            if (attempt.attempt_id in owned and attempt.state not in {"verified", "failed_recoverable"}
                     and reset >= attempt.created_at + FIVE_HOUR_WINDOW_SECONDS - 10
                     and not self.reviewed(attempt, reset)):
                 self._append({"event": "agy_reviewed_boundary", "attempt_id": attempt.attempt_id,
@@ -193,6 +198,10 @@ class AgyOperationRunner:
             buckets = self.cli.read_usage()
             self._check_cancelled()
             observations.append(group_to_snapshot(buckets, self._clock()))
+        # Sign-in can change during a multi-read batch. Never associate a
+        # clock or a review with an account that did not finish the check.
+        self.cli.check_account()
+        self._check_cancelled()
         classification = classify(observations, limit_id=GROUP)
         return observations, classification
 
