@@ -16,9 +16,11 @@ Use the [README](../README.md) to download the Windows or Linux build.
 The Dashboard, tray and mini view share a quota check.
 Windows users can also set up a separate Gemini routine. All images use sample data.
 
-![Gemini and partner model groups with separate five-hour and weekly allowances](screenshots/1.6.0/antigravity.png)
+![Antigravity setup in Settings with background checks off](screenshots/1.6.1/antigravity-settings.png)
 
-![Gemini weekly routine with weekday and weekend start times](screenshots/1.6.0/gemini-schedule.png)
+![Gemini and partner model groups with separate five-hour and weekly allowances](screenshots/1.6.1/gemini-active-1366.png)
+
+![Gemini weekly routine with weekday and weekend start times](screenshots/1.6.1/gemini-schedule.png)
 
 ![Codex and Antigravity allowances in the mini view](screenshots/1.6.0/mini-both.png)
 

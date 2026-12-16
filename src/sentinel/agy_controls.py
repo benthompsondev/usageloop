@@ -44,8 +44,8 @@ def _message(status):
         "clock_recovered": tr("Reset clock recovered. No request sent."),
         "not_eligible": tr("No confirmed window. Check again after using Gemini."),
         "unanchored": tr("No active Gemini window"),
-        "sign_in_required": tr("Sign in for scheduling"),
-        "signed_in": tr("Signed in for scheduling"),
+        "sign_in_required": tr("Sign in to start Gemini windows"),
+        "signed_in": tr("Ready to schedule Gemini"),
         "failed_recoverable": tr("Not sent"),
         "busy": tr("Waiting"),
         "cancelled": tr("Not sent"),
@@ -69,10 +69,9 @@ class ScheduleDialog(QDialog):
         title = _note(tr("Gemini schedule"))
         title.setObjectName("sectionTitle")
         layout.addWidget(title)
-        layout.addWidget(_note(tr("Use the same Google account in both profiles. Each start sends one short Gemini request using your allowance.")))
-        layout.addWidget(_note(tr("Google sets the reset time. Pausing UsageLoop stops automatic requests only.")))
+        layout.addWidget(_note(tr("Google sets reset times. If it renews a window, no prompt is sent. Otherwise a short request uses your included quota to start it.")))
         self.pause_until = plan.paused_until
-        self.enabled = QCheckBox(tr("Automatic Gemini starts"))
+        self.enabled = QCheckBox(tr("Schedule Gemini windows"))
         self.enabled.setChecked(plan.enabled)
         layout.addWidget(self.enabled)
         self.mode = QComboBox()
@@ -127,9 +126,9 @@ class ScheduleDialog(QDialog):
     def _show_fields(self):
         mode = self.mode.currentData()
         self.hint.setText({
-            CONTINUOUS: tr("Start the next window after the current reset and safety check."),
-            DAILY: tr("Start once a day. Wait until tomorrow for the next start."),
-            WEEKLY: tr("Start at these times, then continue after resets until the overnight pause."),
+            CONTINUOUS: tr("Follow an existing window after each reset. Start the first one manually."),
+            DAILY: tr("Check once a day at your chosen time, for example 8 AM. No further starts that day."),
+            WEEKLY: tr("Pick a first check for each day. Continue after resets, then pause overnight."),
         }[mode])
         for i in range(len(self.times)):
             visible = mode == (DAILY if i == 0 else WEEKLY)
@@ -164,7 +163,7 @@ class AgyControls(QObject):
         QApplication.instance().aboutToQuit.connect(self.cancel)
         layout = card.card.layout()
         self.settings_status = _note("")
-        self.settings_login = QPushButton(tr("Sign in for scheduling"))
+        self.settings_login = QPushButton(tr("Sign in to start Gemini windows"))
         self.settings_login.clicked.connect(lambda: self.run("login"))
         self.status = _note("")
         heading = QGridLayout()
@@ -173,11 +172,11 @@ class AgyControls(QObject):
         heading.addWidget(self.status, 0, 0)
         buttons = QGridLayout()
         layout.addLayout(buttons)
-        self.start = QPushButton(tr("Start Gemini window"))
+        self.start = QPushButton(tr("Start one Gemini window"))
         self.start.clicked.connect(self.manual)
         self.manage = QPushButton(tr("Gemini schedule"))
         self.manage.clicked.connect(self.configure)
-        self.login = QPushButton(tr("Sign in for scheduling"))
+        self.login = QPushButton(tr("Sign in to start Gemini windows"))
         self.login.clicked.connect(lambda: self.run("login"))
         self.sync = QPushButton(tr("Sync schedule"))
         self.sync.clicked.connect(self._sync_or_cancel)
@@ -220,7 +219,7 @@ class AgyControls(QObject):
         self.retry_count = 0
         self.automatic = False
         self.notice = ("" if self.controller.settings.agy_schedule.enabled
-                       else tr("Scheduling uses a separate Google sign-in."))
+                       else tr("Scheduling needs a separate Google sign-in."))
         if self.supported and self.controller.settings.antigravity_enabled:
             self._restore()
 
@@ -252,13 +251,15 @@ class AgyControls(QObject):
         if self.notice and not (self.reset and self.reset > now and self.notice == tr("Confirmed")):
             parts.append(self.notice)
         self.status.setText(" · ".join(parts))
-        self.settings_status.setText(self.status.text())
+        # The sign-in explanation already sits underneath this heading.
+        initial = self.notice == tr("Scheduling needs a separate Google sign-in.")
+        self.settings_status.setText(" · ".join(parts[:-1]) if initial else self.status.text())
         # Keep profile setup in Settings once the user has a working clock.
         active_clock = bool(self.reset and self.reset > now)
-        setup = not active_clock or self.notice == tr("Sign in for scheduling")
-        self.login.setVisible(setup)
+        setup = not active_clock or self.notice == tr("Sign in to start Gemini windows")
+        self.login.setVisible(setup and not self.history.account_tag)
         self.start.setVisible(setup)
-        self.sync.setText(tr("Cancel") if self.active is not None else tr("Sync schedule"))
+        self.sync.setText(tr("Cancel") if self.active is not None else tr("Check the clock"))
         self.sync.setEnabled(self.active is None or not self.active.is_set())
         for button in (self.login, self.start, self.settings_login):
             button.setEnabled(self.active is None)
@@ -282,7 +283,7 @@ class AgyControls(QObject):
 
     def manual(self):
         if QMessageBox.question(
-            self.window, tr("Start Gemini window"),
+            self.window, tr("Start one Gemini window"),
             tr("Use the same Google account in both profiles. Each start sends one short Gemini request using your allowance."),
             QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No, QMessageBox.StandardButton.No,
         ) == QMessageBox.StandardButton.Yes:
@@ -298,7 +299,7 @@ class AgyControls(QObject):
             "agy_observed_activity": tr("Gemini activity detected. Source unknown."),
         }
         if not self.history.account_tag:
-            QMessageBox.information(self.window, tr("Gemini history"), tr("Sign in for scheduling"))
+            QMessageBox.information(self.window, tr("Gemini history"), tr("Sign in to start Gemini windows"))
             return
         try:
             rows = [activity_time(stamp) + " · " + labels.get(origin, "UsageLoop")
@@ -379,6 +380,7 @@ class AgyControls(QObject):
                     outcome = replace(pending, account_tag=cli.account_tag)
                 elif mode == "login":
                     cli.login()
+                    cli.preflight()
                     outcome = Outcome("signed_in", account_tag=cli.account_tag)
                 else:
                     outcome = AgyOperationRunner(cli, history, sleep=stop.wait, cancelled=stop.is_set).run(

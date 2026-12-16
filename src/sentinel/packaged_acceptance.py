@@ -225,7 +225,24 @@ def run_ui_acceptance(app: QApplication, output: Path) -> int:
                     from .agy import Bucket
                     require(window.antigravity.card.isHidden(), "Antigravity must start hidden")
                     window.refresh_clock()
+                    window.show_page(1)
+                    app.processEvents()
+                    require(window.antigravity_toggle.isVisible() and window.agy_setup.isHidden()
+                            and window.agy_setup_card.y() < window.settings_connection_card.y(),
+                            "Antigravity setup should be near the top and collapsed")
                     window.antigravity_toggle.click()
+                    app.processEvents()
+                    require(window.agy_check.isVisible() and not window.agy_background.isChecked()
+                            and not store.load().agy_schedule.enabled, "Monitoring opt-in changed defaults")
+                    with patch("sentinel.agy_card.find_agy_executable", return_value=None):
+                        window.agy_check.click()
+                        require("CLI" in window.antigravity.setup_status.text(), "Missing CLI guidance")
+                    window.antigravity.set_enabled(True)
+                    app.processEvents()
+                    require(window.agy_setup_card.grab().save(str(target / "antigravity-settings.png")),
+                            "Missing setup screenshot")
+                    window.show_page(0)
+                    app.processEvents()
                     require(store.load().antigravity_enabled and not controller.settings.automation_enabled,
                             "Optional monitoring changed scheduling")
                     if window.agy_controls.supported:
