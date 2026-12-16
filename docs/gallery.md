@@ -1,11 +1,11 @@
 # UsageLoop screenshots
 
-These images show the Windows app with sample data. The Dashboard and activity views show v1.5.3.
+These images show the Windows app with sample data. The Dashboard and activity views show v1.6.0.
 Use the [README](../README.md) to download the Windows or Linux build.
 
 ## Dashboard
 
-![Weekly routine with its next scheduled start and the current allowance](screenshots/1.5.3/dashboard.png)
+![Weekly routine with its next scheduled start and the current allowance](screenshots/1.6.0/dashboard.png)
 
 ## Mini usage view
 
@@ -25,7 +25,7 @@ Optional in v1.6.0. The same reading appears on the Dashboard, in the tray and i
 
 ## Codex activity
 
-![Seven days of token activity with a missing day marked](screenshots/1.5.3/activity.png)
+![Seven days of token activity with a missing day marked](screenshots/1.6.0/activity.png)
 
 ## Weekly routine
 

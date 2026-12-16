@@ -8,7 +8,7 @@ check the reset countdown from the tray.
 **[Download for Windows][windows]** · **[Download for Linux x86_64][linux]** ·
 [Install](#install) · [简体中文](README.zh-CN.md)
 
-![UsageLoop Dashboard showing remaining Codex allowance, the live five-hour reset countdown, two banked resets and an upcoming automatic start](docs/screenshots/1.5.3/dashboard.png)
+![UsageLoop Dashboard showing remaining Codex allowance, the live five-hour reset countdown, two banked resets and an upcoming automatic start](docs/screenshots/1.6.0/dashboard.png)
 
 *UsageLoop on Windows with sample data.*
 
@@ -70,7 +70,7 @@ active window.
 
 ## Also using Antigravity?
 
-In v1.6.0, turn on **Show Antigravity** in Settings to see Gemini and
+Turn on **Show Antigravity** in Settings to see Gemini and
 partner model limits alongside Codex. Check them when you want or turn on
 a separate ten-minute refresh. You’ll need the signed-in Antigravity CLI.
 Scheduling stays with Codex.
@@ -95,8 +95,8 @@ times matched what you saw in Codex.
 
 [windows]: https://github.com/benthompsondev/usageloop/releases/latest/download/UsageLoop-Setup.exe
 [windows-sha]: https://github.com/benthompsondev/usageloop/releases/latest/download/UsageLoop-Setup.exe.sha256
-[linux]: https://github.com/benthompsondev/usageloop/releases/download/v1.5.3/UsageLoop-1.5.3-linux-x86_64.tar.gz
-[linux-sha]: https://github.com/benthompsondev/usageloop/releases/download/v1.5.3/UsageLoop-1.5.3-linux-x86_64.tar.gz.sha256
+[linux]: https://github.com/benthompsondev/usageloop/releases/download/v1.6.0/UsageLoop-1.6.0-linux-x86_64.tar.gz
+[linux-sha]: https://github.com/benthompsondev/usageloop/releases/download/v1.6.0/UsageLoop-1.6.0-linux-x86_64.tar.gz.sha256
 [release]: https://github.com/benthompsondev/usageloop/releases/latest
 [site]: https://benthompsondev.github.io/usageloop/
 [bug]: https://github.com/benthompsondev/usageloop/issues/new?template=bug_report.yml
