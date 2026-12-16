@@ -3,23 +3,23 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>UsageLoop | See your ChatGPT and Codex usage on Windows &amp; Linux</title>
-  <meta name="description" content="See how much ChatGPT and Codex you have left and when it resets. Free desktop app for Windows and Linux with usage history, alerts and Codex scheduling.">
+  <title>UsageLoop | ChatGPT and Codex usage tracker for Windows &amp; Linux</title>
+  <meta name="description" content="Know how much AI usage you have left. See your ChatGPT, Codex and Antigravity limits and reset times, and start Codex windows on a schedule. Free and open source.">
   <link rel="canonical" href="https://benthompsondev.github.io/usageloop/">
   <meta name="theme-color" content="#08131f">
 
   <meta property="og:type" content="website">
   <meta property="og:site_name" content="UsageLoop">
-  <meta property="og:title" content="UsageLoop | See your ChatGPT and Codex usage on Windows &amp; Linux">
-  <meta property="og:description" content="See how much ChatGPT and Codex you have left and when it resets. Free desktop app for Windows and Linux with usage history, alerts and Codex scheduling.">
+  <meta property="og:title" content="UsageLoop | ChatGPT and Codex usage tracker for Windows &amp; Linux">
+  <meta property="og:description" content="Know how much AI usage you have left. See your ChatGPT, Codex and Antigravity limits and reset times, and start Codex windows on a schedule. Free and open source.">
   <meta property="og:url" content="https://benthompsondev.github.io/usageloop/">
   <meta property="og:image" content="https://benthompsondev.github.io/usageloop/social-preview.png?v=1.7.0">
   <meta property="og:image:width" content="1280">
   <meta property="og:image:height" content="640">
-  <meta property="og:image:alt" content="See what’s left of ChatGPT and Codex. Free desktop app for Windows and Linux.">
+  <meta property="og:image:alt" content="Know how much AI usage you have left. Free desktop app for Windows and Linux.">
   <meta name="twitter:card" content="summary_large_image">
-  <meta name="twitter:title" content="UsageLoop | See your ChatGPT and Codex usage on Windows &amp; Linux">
-  <meta name="twitter:description" content="See how much ChatGPT and Codex you have left and when it resets. Free desktop app for Windows and Linux with usage history, alerts and Codex scheduling.">
+  <meta name="twitter:title" content="UsageLoop | ChatGPT and Codex usage tracker for Windows &amp; Linux">
+  <meta name="twitter:description" content="Know how much AI usage you have left. See your ChatGPT, Codex and Antigravity limits and reset times, and start Codex windows on a schedule. Free and open source.">
   <meta name="twitter:image" content="https://benthompsondev.github.io/usageloop/social-preview.png?v=1.7.0">
 
   <link rel="icon" href="favicon.ico" sizes="any">
@@ -75,9 +75,9 @@
   <main id="main">
     <section class="hero" id="top" aria-labelledby="hero-title">
       <div class="hero-copy">
-        <p class="eyebrow">UsageLoop for Windows and Linux</p>
-        <h1 id="hero-title">See what’s left of ChatGPT and Codex</h1>
-        <p class="lede">UsageLoop is a free desktop app that shows your remaining allowance, when it resets and how fast you’re using it. If you use Codex, it can also start your next five-hour window on a schedule.</p>
+        <p class="eyebrow">For ChatGPT, Codex and Antigravity</p>
+        <h1 id="hero-title">Know how much AI usage you have left</h1>
+        <p class="lede">UsageLoop is a free app for Windows and Linux. It shows what’s left of ChatGPT and Codex, when it resets and how fast you’re using it. It can also start your next five-hour Codex window on a schedule, so the clock is already running when you sit down.</p>
         <div class="hero-actions">
           <a class="button primary" href="#download">Get UsageLoop</a>
           <a class="button secondary" href="https://github.com/benthompsondev/usageloop">View on GitHub</a>
@@ -123,7 +123,7 @@
         <h2 id="shared-title">ChatGPT and Codex now share an allowance</h2>
         <p>On Plus, Pro and Business, higher reasoning, advanced models, Voice, images and Codex all count toward the same total. Text chats on Instant don’t.</p>
         <p>UsageLoop can take a reading before and after a chat or Codex task, so you can see the difference yourself. It only sees account totals. It can’t tell which app, model or message used them.</p>
-        <p><a href="chatgpt-codex-shared-usage.html">What counts toward your ChatGPT and Codex allowance</a></p>
+        <p><a href="chatgpt-codex-shared-usage.html">What counts toward your ChatGPT and Codex allowance</a> · <a href="check-chatgpt-usage.html">How to check your ChatGPT usage</a></p>
       </div>
       <a class="product-shot" href="screenshots/1.7.0/allowance-guide.png" data-lightbox>
         <img src="screenshots/1.7.0/allowance-guide.png" loading="lazy" width="640" height="860" alt="UsageLoop guide listing what counts toward the shared allowance, what doesn’t, and a button to start measuring">
@@ -134,7 +134,7 @@
       <div class="prose">
         <h2 id="history-title">See your allowance over time</h2>
         <p>The chart shows each check, an even pace and the next reset. When there are enough recent checks, UsageLoop estimates when your five-hour allowance could run out. When there aren’t, it says so.</p>
-        <p>History only covers the current session unless you choose to save it. Saved checks stay on your computer for 90 days, and you can delete them any time.</p>
+        <p>History only covers the current session until you choose <strong>Keep my usage history</strong>. Saved checks stay on your computer for 90 days, and you can delete them any time.</p>
       </div>
       <a class="product-shot" href="screenshots/1.7.0/usage-history.png" data-lightbox>
         <img src="screenshots/1.7.0/usage-history.png" loading="lazy" width="760" height="880" alt="Usage history chart of a five-hour window with an even-pace line and an estimated range for running out. Sample data.">
@@ -170,7 +170,7 @@
         <p>Choose <strong>Settings → Track Antigravity usage</strong> to check your limits. The optional ten-minute refresh reads your quota without sending prompts or starting windows.</p>
         <p>On Windows, Gemini can follow its own schedule. If Google renews a window, UsageLoop follows the new reset without sending a prompt. When it needs to start a window, it uses a short request with credit fallback off.</p>
         <p>Starts require a separate sign-in and Antigravity CLI 1.5.31 or later. You can keep the CLI updated as usual. Linux and partner models support monitoring only. All Antigravity options start off.</p>
-        <p><a href="https://github.com/benthompsondev/usageloop/blob/main/docs/guide.md#antigravity-monitoring">Set up Antigravity</a> · <a href="screenshots/1.6.1/antigravity-settings.png">See Settings</a> · <a href="screenshots/1.6.1/gemini-schedule.png">See the schedule</a> · <a href="https://github.com/benthompsondev/usageloop/releases/tag/v1.7.0">What changed in v1.7.0</a></p>
+        <p><a href="antigravity-usage.html">Set up Antigravity</a> · <a href="screenshots/1.6.1/antigravity-settings.png">See Settings</a> · <a href="screenshots/1.6.1/gemini-schedule.png">See the schedule</a> · <a href="https://github.com/benthompsondev/usageloop/releases/tag/v1.7.0">What changed in v1.7.0</a></p>
       </div>
       <a class="product-shot" href="screenshots/1.6.1/antigravity-compact.png" data-lightbox>
         <img src="screenshots/1.6.1/antigravity-compact.png" width="638" height="476" loading="lazy" alt="Antigravity card with sample Gemini and partner model allowances and separate reset countdowns">
@@ -198,7 +198,7 @@
         </details>
         <details>
           <summary>Does it work if I only use ChatGPT in a browser or on my phone?</summary>
-          <p>You’ll still need the ChatGPT desktop app signed in on your computer. The website and phone app can’t share your allowance with UsageLoop. On plans with shared usage, chats on those devices count toward the same total.</p>
+          <p>You’ll still need the ChatGPT desktop app signed in on your computer. The website, phone app and older ChatGPT Classic app can’t share your allowance with UsageLoop. On plans with shared usage, chats on those devices count toward the same total.</p>
         </details>
         <details>
           <summary>Why do I only see a weekly limit?</summary>

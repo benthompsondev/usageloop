@@ -1,8 +1,11 @@
 # UsageLoop
 
-See how much ChatGPT and Codex you have left, and when it resets.
-UsageLoop is a free desktop app for Windows and Linux. If you use Codex,
-it can also start your next five-hour window on a schedule.
+**Know how much AI usage you have left.**
+
+UsageLoop shows what’s left of ChatGPT and Codex, when it resets and how fast
+you’re using it. It can also start your next five-hour Codex window on a
+schedule. It’s a free desktop app for Windows and Linux, with optional
+Google Antigravity support.
 
 **[Download for Windows][windows]** · **[Download for Linux x86_64][linux]** ·
 [Install](#install) · [简体中文](README.zh-CN.md)
@@ -21,9 +24,9 @@ you’ve never opened Codex.
 
 - **Check what’s left.** See your five-hour and weekly allowance with a live reset
   countdown. Keep the mini view on your desktop or check from the tray.
-- **See how fast it’s going.** Chart your allowance over time. With enough
-  recent checks, UsageLoop estimates when your five-hour allowance could run out. It
-  tells you when it doesn’t have enough to go on.
+- **See how fast it’s going.** See what you’ve used since an earlier check and chart
+  it over time. With enough recent checks, UsageLoop estimates when your five-hour
+  allowance could run out. It tells you when it doesn’t have enough to go on.
 - **Find out what counts.** Measure your allowance before and after a chat or
   Codex task. UsageLoop shows account totals. It can’t tell you which app,
   model or message used them.
@@ -50,7 +53,7 @@ can still track it, but there’s no five-hour window to schedule.
 
 You’ll need the [ChatGPT desktop app](https://chatgpt.com/download), signed in on
 the same computer. A signed-in Codex CLI works too. UsageLoop can’t read your
-allowance from the ChatGPT website or phone app.
+allowance from the ChatGPT website, phone app or older ChatGPT Classic app.
 
 Open UsageLoop and follow the short setup. Click **Refresh usage** whenever you
 want a new reading. Background checks, alerts, saved history and
@@ -116,6 +119,9 @@ and window scheduling so you can use Gemini alongside Codex.
 If allowance won’t load, try **Settings → Codex connection → Check connection**.
 If you try the app, I’d like to know whether it connected and whether the numbers
 matched what you see in ChatGPT under **Settings → Usage**.
+
+Want to help? [CONTRIBUTING.md](CONTRIBUTING.md) covers running it from source, tests
+and translations.
 
 [Report a problem][bug] · [Share how setup went][feedback] ·
 [User and developer guide](docs/guide.md) · [Release notes][release] · [Website][site]

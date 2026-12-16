@@ -7,7 +7,7 @@ body:
       value: |
         Thanks for helping make UsageLoop better.
 
-        Please don't include passwords, API keys, private Codex conversations, or other sensitive information.
+        Please don't include passwords, API keys, private ChatGPT or Codex conversations, or other sensitive information.
   - type: textarea
     id: usefulness
     attributes:
