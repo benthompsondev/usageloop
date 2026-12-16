@@ -1,11 +1,11 @@
 # UsageLoop screenshots
 
-These images show the Windows app with sample data. The Dashboard and activity views show v1.6.0.
+These images show the Windows app with sample data. The Dashboard and activity views show v1.6.1.
 Use the [README](../README.md) to download the Windows or Linux build.
 
 ## Dashboard
 
-![Weekly routine with its next scheduled start and the current allowance](screenshots/1.6.0/dashboard.png)
+![Weekly routine with its next scheduled start and the current allowance](screenshots/1.6.1/dashboard.png)
 
 ## Mini usage view
 
@@ -22,7 +22,7 @@ Windows users can also set up a separate Gemini routine. All images use sample d
 
 ![Gemini weekly routine with weekday and weekend start times](screenshots/1.6.1/gemini-schedule.png)
 
-![Codex and Antigravity allowances in the mini view](screenshots/1.6.0/mini-both.png)
+![Codex and Antigravity allowances in the mini view](screenshots/1.6.1/mini-both.png)
 
 ## Banked resets
 
@@ -30,7 +30,7 @@ Windows users can also set up a separate Gemini routine. All images use sample d
 
 ## Codex activity
 
-![Seven days of token activity with a missing day marked](screenshots/1.6.0/activity.png)
+![Seven days of token activity with a missing day marked](screenshots/1.6.1/activity.png)
 
 ## Weekly routine
 

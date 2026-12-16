@@ -114,7 +114,7 @@ It checks whether UsageLoop can open the local Codex runtime and read
 allowance. It also tells you when to check sign-in, update Codex, or try again.
 
 [See the reset details](screenshots/1.5.1/banked-resets.png) ·
-[See Codex activity](screenshots/1.6.0/activity.png) ·
+[See Codex activity](screenshots/1.6.1/activity.png) ·
 [Read the v1.6.1 notes](1.6.1-release-notes.md)
 
 On [plans with shared usage](https://help.openai.com/en/articles/20001625-understanding-chatgpt-and-codex-shared-usage-limits),
