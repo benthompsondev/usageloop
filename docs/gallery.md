@@ -1,11 +1,11 @@
 # UsageLoop screenshots
 
-These images show the Windows app with sample data. The Dashboard and activity views show v1.6.1.
+These images show the Windows app with sample data. The Dashboard shows v1.6.2. The activity and Antigravity views are from v1.6.1 and look the same.
 Use the [README](../README.md) to download the Windows or Linux build.
 
 ## Dashboard
 
-![Weekly routine with its next scheduled start and the current allowance](screenshots/1.6.1/dashboard.png)
+![Weekly routine with its next scheduled start and the current allowance](screenshots/1.6.2/dashboard.png)
 
 ## Mini usage view
 
