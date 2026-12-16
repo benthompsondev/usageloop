@@ -114,8 +114,8 @@ It checks whether UsageLoop can open the local Codex runtime and read
 allowance. It also tells you when to check sign-in, update Codex, or try again.
 
 [See the reset details](screenshots/1.5.1/banked-resets.png) ·
-[See Codex activity](screenshots/1.5.3/activity.png) ·
-[Read the v1.5.3 notes](1.5.3-release-notes.md)
+[See Codex activity](screenshots/1.6.0/activity.png) ·
+[Read the v1.6.0 notes](1.6.0-release-notes.md)
 
 On [plans with shared usage](https://help.openai.com/en/articles/20001625-understanding-chatgpt-and-codex-shared-usage-limits),
 work in ChatGPT can move the allowance bar without adding anything to the
@@ -258,15 +258,15 @@ alone would report Codex as missing on a machine that clearly has it.
 
 Download the archive and matching checksum:
 
-- [UsageLoop-1.5.3-linux-x86_64.tar.gz](https://github.com/benthompsondev/usageloop/releases/download/v1.5.3/UsageLoop-1.5.3-linux-x86_64.tar.gz)
-- [UsageLoop-1.5.3-linux-x86_64.tar.gz.sha256](https://github.com/benthompsondev/usageloop/releases/download/v1.5.3/UsageLoop-1.5.3-linux-x86_64.tar.gz.sha256)
+- [UsageLoop-1.6.0-linux-x86_64.tar.gz](https://github.com/benthompsondev/usageloop/releases/download/v1.6.0/UsageLoop-1.6.0-linux-x86_64.tar.gz)
+- [UsageLoop-1.6.0-linux-x86_64.tar.gz.sha256](https://github.com/benthompsondev/usageloop/releases/download/v1.6.0/UsageLoop-1.6.0-linux-x86_64.tar.gz.sha256)
 
 From the folder containing both downloads:
 
 ```bash
-sha256sum -c UsageLoop-1.5.3-linux-x86_64.tar.gz.sha256
-tar -xzf UsageLoop-1.5.3-linux-x86_64.tar.gz
-cd UsageLoop-1.5.3-linux-x86_64
+sha256sum -c UsageLoop-1.6.0-linux-x86_64.tar.gz.sha256
+tar -xzf UsageLoop-1.6.0-linux-x86_64.tar.gz
+cd UsageLoop-1.6.0-linux-x86_64
 ./UsageLoop/UsageLoop
 ```
 
