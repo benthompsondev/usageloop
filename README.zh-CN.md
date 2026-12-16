@@ -1,31 +1,31 @@
 # UsageLoop
 
-适用于 Windows 和 Linux 的 Codex 窗口调度和用量工具。安排下一个五小时窗口的开始时间，并按每周计划在白天衔接窗口。也能查看剩余额度、重置倒计时和已存重置的到期时间。
+查看 ChatGPT 和 Codex 还剩多少额度，以及何时重置。UsageLoop 是适用于 Windows 和 Linux 的免费桌面应用。如果你使用 Codex，还可以按计划启动下一个五小时窗口。
 
 **[下载 Windows 安装程序][windows]** · **[下载 Linux x86_64 压缩包][linux]** ·
 [安装](#安装) · [English](README.md)
 
-![UsageLoop 简体中文概览，显示五小时额度、重置倒计时和已存重置，使用模拟数据](docs/screenshots/1.6.2/dashboard-zh.png)
+![UsageLoop 简体中文概览，显示 ChatGPT 与 Codex 剩余额度、重置倒计时和每周用量节奏，使用模拟数据](docs/screenshots/1.7.0/dashboard-zh.png)
 
-电脑保持唤醒、UsageLoop 正在运行且 Codex 已登录时，安全检查通过后可在你离开电脑期间启动下一个窗口。每次自动启动会从现有订阅额度中发送一次小请求。
+在 Plus、Pro 和 Business 套餐中，[ChatGPT 与 Codex 现在共用一份额度](https://help.openai.com/en/articles/20001625-understanding-chatgpt-and-codex-shared-usage-limits)。长时间的推理对话和 Codex 任务会消耗同一份额度，所以即使从未用过 Codex，也可以用 UsageLoop 查看用量。
 
 ## 可以做什么
 
-- **按自己的时间开始下一个五小时窗口。** 如果账号提供五小时窗口，可设置工作日和周末的开始时间。在“最近启动”查看已确认的启动和其他结果。
-- **看剩余额度和重置时间。** 概览显示 Codex 报告的五小时和每周额度。可从托盘查看，或打开可移动的迷你用量窗口。
-- **留意已存重置的到期时间。** 可开启到期提醒。需要使用重置时，请在 Codex 的“设置 → 用量和账单 → 用量限制重置”中确认。
+- **查看剩余额度。** 概览显示五小时和每周额度以及重置倒计时，也可从托盘或迷你窗口查看。
+- **了解用量走势。** 用图表查看额度变化。近期记录足够时，会估算五小时额度可能何时用完；记录不足时会直接说明。
+- **弄清哪些操作会消耗额度。** 在聊天或 Codex 任务前后各查询一次，查看差值。UsageLoop 只能看到账号总量，无法区分应用、模型或消息。
+- **按计划启动 Codex 窗口。** 可分别设置工作日和周末的时间，白天衔接窗口，夜间暂停。默认关闭。
+- **留意已存重置的到期时间。** 可开启到期提醒。
 
-[查看迷你窗口、重置详情、活动和每周计划截图](docs/gallery.md)
+[查看迷你窗口、历史、重置详情和每周计划截图](docs/gallery.md)
 
-“用量节奏”比较上次检查时的额度消耗和窗口进度。“Codex 活动”单独显示每日令牌数。“同步计划”只检查计划使用的重置时间。
+每次自动启动会从现有额度中发送一条简短的 Codex 请求，只有通过安全检查才会发送。电脑需要保持唤醒，并运行 UsageLoop。UsageLoop 不会增加额度、绕过限制或提前重置当前窗口。[了解五小时窗口](https://benthompsondev.github.io/usageloop/zh-CN/codex-five-hour-window.html)
 
-如果开启自动启动，可选择连续启动、每天一次或每周计划。每周计划可为工作日和周末分别设置时间。电脑睡眠期间错过的启动不会逐次补发，请在“最近启动记录”查看结果。[了解五小时窗口](https://benthompsondev.github.io/usageloop/zh-CN/codex-five-hour-window.html)
-
-**只看到每周额度？** 仍然可以查看剩余额度。只有 Codex 报告了五小时窗口，才能安排自动启动。部分套餐与 ChatGPT [共享额度](https://help.openai.com/en/articles/20001625-understanding-chatgpt-and-codex-shared-usage-limits)，活动图表只显示 Codex 的令牌用量。
+**只看到每周额度？** Pro 和 Business Premium 套餐本来就只有每周额度。仍然可以查看剩余额度，但没有可安排的五小时窗口。
 
 ## 安装
 
-先安装并登录 Codex 桌面应用或 CLI。打开 UsageLoop，点击“刷新用量”。后台刷新、提醒和自动化均可按需开启。
+需要在同一台电脑上安装并登录 [ChatGPT 桌面应用](https://chatgpt.com/download)，也可以使用已登录的 Codex CLI。UsageLoop 无法从 ChatGPT 网页版或手机应用读取额度。打开 UsageLoop 后按提示设置即可。后台刷新、提醒、保存历史和自动启动均可按需开启。
 
 - **Windows** 下载[安装程序][windows]及 [SHA-256 校验文件][windows-sha]。安装程序未签名，无需管理员权限。升级时从托盘退出，再覆盖安装。设置和历史记录单独保存。
 - **Linux** 使用较新的 Linux 桌面环境，例如 Ubuntu 24.04。下载 [x86_64 压缩包][linux]及 [SHA-256 校验文件][linux-sha]。校验并解压后运行 `./install.sh`。也可直接运行 `./UsageLoop/UsageLoop`。托盘和通知支持取决于桌面环境。
@@ -55,7 +55,7 @@ UsageLoop 的 Antigravity 集成源自 [dongyue-19 的贡献](https://github.com
 
 ## 隐私与帮助
 
-UsageLoop 与本机 Codex 通信，无需 API 密钥，不发送遥测，也不读取对话和登录文件。用量和活动检查只读。每次启动 Codex 窗口会发送一次简短请求，消耗现有额度。UsageLoop 不会增加额度、绕过限制或提前重置当前窗口。
+UsageLoop 通过本机的 ChatGPT 应用或 Codex 查询额度，无需 API 密钥，不发送遥测，也不读取对话和登录文件。查询用量不会发送消息。用量历史只保存在这台电脑上，且仅在你开启后才会保存。UsageLoop 是独立项目，与 OpenAI 和 Google 无关联。
 
 在“设置 → 语言”中可选择简体中文。请从托盘完全退出后重新打开。若读取用量失败，请使用“设置 → Codex 连接 → 检查连接”。
 
@@ -63,7 +63,7 @@ UsageLoop 与本机 Codex 通信，无需 API 密钥，不发送遥测，也不�
 
 [windows]: https://github.com/benthompsondev/usageloop/releases/latest/download/UsageLoop-Setup.exe
 [windows-sha]: https://github.com/benthompsondev/usageloop/releases/latest/download/UsageLoop-Setup.exe.sha256
-[linux]: https://github.com/benthompsondev/usageloop/releases/download/v1.6.2/UsageLoop-1.6.2-linux-x86_64.tar.gz
-[linux-sha]: https://github.com/benthompsondev/usageloop/releases/download/v1.6.2/UsageLoop-1.6.2-linux-x86_64.tar.gz.sha256
+[linux]: https://github.com/benthompsondev/usageloop/releases/download/v1.7.0/UsageLoop-1.7.0-linux-x86_64.tar.gz
+[linux-sha]: https://github.com/benthompsondev/usageloop/releases/download/v1.7.0/UsageLoop-1.7.0-linux-x86_64.tar.gz.sha256
 [release]: https://github.com/benthompsondev/usageloop/releases/latest
 [bug]: https://github.com/benthompsondev/usageloop/issues/new?template=bug_report.yml

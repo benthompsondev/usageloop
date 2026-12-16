@@ -8,6 +8,7 @@ import os
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 import tempfile
+import time
 from unittest.mock import patch
 
 from PySide6.QtCore import QSettings, QTime, Qt
@@ -21,7 +22,7 @@ from sentinel.history import SafeHistory
 from sentinel.i18n import configure_language, tr
 from sentinel.product import PRODUCT
 from sentinel.providers import CompatibilityResult
-from sentinel.monitoring import normalize_activity, normalize_monitoring
+from sentinel.monitoring import MonitoringSettings, MonitoringSnapshot, normalize_activity, normalize_monitoring
 from sentinel.updates import ReleaseAsset, ReleaseInfo, UpdateCheckResult
 
 
@@ -80,6 +81,35 @@ class PreviewProvider:
         return CompatibilityResult(True, "Waiting", "Compatibility confirmed.", self.state.runtime_identity)
 
 
+def sample_history(history, now: float, *, reset_at: int, weekly_reset_at: int, busy: bool) -> MonitoringSnapshot:
+    """Invented readings for one week, ending in a light or busy five-hour window."""
+    def reading(at, used, resets_at, weekly):
+        return normalize_monitoring({"accountId": "sample", "rateLimits": {
+            "limitId": "codex", "planType": "plus",
+            "primary": {"usedPercent": used, "windowDurationMins": 300, "resetsAt": int(resets_at)},
+            "secondary": {"usedPercent": weekly, "windowDurationMins": 10_080, "resetsAt": weekly_reset_at},
+        }, "rateLimitResetCredits": {"availableCount": 1, "credits": [
+            {"id": "sample", "status": "available", "resetType": "codexRateLimits", "expiresAt": int(now + 9 * 86_400)},
+        ]}}, at)
+    start, at, weekly, steps = reset_at - 18_000, weekly_reset_at - 7 * 86_400, 0.0, (1, 0, 2, 3, 0, 1, 4, 0, 2)
+    used, resets_at, index = 0, 0, 0
+    while at < start - 900:
+        if not resets_at or at >= resets_at:
+            used, resets_at = 0, min(at + 18_000, start)
+        if 9 <= datetime.fromtimestamp(at).hour < 23:
+            index += 1
+            used = min(100, used + steps[index % len(steps)])
+            weekly += 0.07 * (1 + (index // 70) % 3)
+            history.add(reading(at, used, resets_at, int(weekly)), keep=False)
+        at += 600
+    levels = (2, 5, 9, 12, 18, 22, 27, 31, 38, 44, 52, 60, 69) if busy else (1, 2, 4, 6, 9, 11, 14, 16, 19, 22, 26, 29, 34)
+    for index, used in enumerate(levels):
+        latest = reading(start + 600 + index * (now - 60 - start - 600) / (len(levels) - 1),
+                         used, reset_at, int(weekly))
+        history.add(latest, keep=False)
+    return latest
+
+
 class PreviewStartup:
     def is_enabled(self) -> bool:
         return False
@@ -121,6 +151,7 @@ def main() -> int:
     parser.add_argument("--updates-only", action="store_true", help="Capture About updates at multiple sizes and the revised Settings page.")
     parser.add_argument("--guarded-clock", action="store_true", help="Preview a running clock alongside an unconfirmed earlier start.")
     parser.add_argument("--usage-snapshot", action="store_true", help="Capture the Dashboard and its read-only usage dialog.")
+    parser.add_argument("--companion", action="store_true", help="Capture the Dashboard, usage history, allowance guide and first-run setup.")
     parser.add_argument("--connection-check", action="store_true", help="Capture the settings connection check using synthetic results.")
     parser.add_argument("--language-review", action="store_true", help="Capture translated pages, update states and confirmation dialogs.")
     parser.add_argument(
@@ -154,6 +185,8 @@ def main() -> int:
     # Keep public screenshots stable between runs while expressing the fixture
     # in local time, just like the desktop UI does.
     now = datetime(2030, 1, 15, 7, 30).astimezone().timestamp()
+    if args.companion:
+        now = time.time()  # Charts draw up to the real clock.
     codex = ProviderViewState(
         "codex", "Codex", True, True, "Ready", "Fixed reset verified.",
         "codex-runtime", "0.96.0", int(now + 3 * 3600 + 42 * 60), now - 60,
@@ -161,6 +194,8 @@ def main() -> int:
     )
     if args.usage_snapshot:
         codex = replace(codex, weekly_used_percent=92)
+    if args.companion:
+        codex = replace(codex, reset_at=int(now + 114 * 60), used_percent=34)
     if args.guarded_clock or args.language_review:
         codex = replace(codex, last_action="ANCHOR_NOT_VERIFIED", outcome_category="GUARDED",
                         quota_state="ANCHORED")
@@ -278,6 +313,39 @@ def main() -> int:
             window.show_recent_starts()
             save(window.recent_starts_dialog, args.output / "recent-starts.png", app)
             window.recent_starts_dialog.close()
+            window.close()
+            return 0
+        if args.companion:
+            weekly_reset_at = int(now + 2.6 * 86_400)
+            window.monitor_snapshot = sample_history(
+                window.allowance_history, now, reset_at=codex.reset_at, weekly_reset_at=weekly_reset_at, busy=False)
+            window.monitor_identity = controller.states["codex"].runtime_identity
+            window.resize(1366, 900)
+            window.refresh_clock(now=now)
+            save(window, args.output / "dashboard.png", app)
+            window.allowance_history.clear()
+            controller.set_monitoring(MonitoringSettings(5, keep_history=True))
+            window.monitor_snapshot = sample_history(
+                window.allowance_history, now, reset_at=codex.reset_at, weekly_reset_at=weekly_reset_at, busy=True)
+            window.refresh_clock(now=now)
+            window.show_usage_snapshot(tab=1, refresh=False)
+            dialog = window.usage_snapshot
+            dialog.resize(760, 880)
+            save(dialog, args.output / "usage-history.png", app)
+            dialog.history_window.setCurrentIndex(dialog.history_window.findData("weekly"))
+            save(dialog, args.output / "usage-history-weekly.png", app)
+            dialog.close()
+            window.show_allowance_guide()
+            window.allowance_guide.resize(640, 860)
+            save(window.allowance_guide, args.output / "allowance-guide.png", app)
+            window.allowance_guide.close()
+            controller.set_monitoring(MonitoringSettings())
+            window.show_welcome()
+            if not window.thread_pool.waitForDone(5_000):
+                raise RuntimeError("The synthetic connection check did not finish.")
+            app.processEvents()
+            save(window.welcome, args.output / "welcome.png", app)
+            window.welcome.close()
             window.close()
             return 0
         if args.usage_snapshot:

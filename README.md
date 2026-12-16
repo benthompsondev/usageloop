@@ -1,43 +1,59 @@
 # UsageLoop
 
-A Codex window scheduler and usage companion for Windows and Linux.
-Pick a start time for your first five-hour window and keep windows rolling
-through the day. Just want to see what’s left? Leave scheduling off and
-check the reset countdown from the tray.
+See how much ChatGPT and Codex you have left, and when it resets.
+UsageLoop is a free desktop app for Windows and Linux. If you use Codex,
+it can also start your next five-hour window on a schedule.
 
 **[Download for Windows][windows]** · **[Download for Linux x86_64][linux]** ·
 [Install](#install) · [简体中文](README.zh-CN.md)
 
-![UsageLoop Dashboard showing remaining Codex allowance, the live five-hour reset countdown, two banked resets and an upcoming automatic start](docs/screenshots/1.6.2/dashboard.png)
+![UsageLoop Dashboard showing remaining ChatGPT and Codex allowance, a reset countdown, weekly pace and an upcoming automatic start](docs/screenshots/1.7.0/dashboard.png)
 
 *UsageLoop on Windows with sample data.*
 
-If your current window ends while you’re away, UsageLoop can start the
-next one so the reset countdown is already running when you come back.
-Your computer needs to be awake, with UsageLoop running and Codex signed
-in. Each automatic start uses a small request from your existing allowance.
-It can only start when the scheduler’s safety checks pass.
+[OpenAI now counts ChatGPT and Codex together](https://help.openai.com/en/articles/20001625-understanding-chatgpt-and-codex-shared-usage-limits)
+on Plus, Pro and Business. Some Plus accounts were still waiting for the change
+in December 2026. Once you have it, a long reasoning chat and a Codex task use
+the same allowance. I built UsageLoop for Codex, but it’s now useful even if
+you’ve never opened Codex.
 
 ## What you can do
 
-- **Set a weekly routine.** Pick weekday and weekend start times. UsageLoop
-  can start each next window during the day, then pause overnight so the
-  following morning stays on schedule. Check Recent starts for confirmed results.
-- **See your allowance as you work.** Check five-hour and weekly limits, reset
-  countdowns in the Dashboard, mini view or tray. Open Codex activity for daily token totals.
+- **Check what’s left.** See your five-hour and weekly allowance with a live reset
+  countdown. Keep the mini view on your desktop or check from the tray.
+- **See how fast it’s going.** Chart your allowance over time. With enough
+  recent checks, UsageLoop estimates when your five-hour allowance could run out. It
+  tells you when it doesn’t have enough to go on.
+- **Find out what counts.** Measure your allowance before and after a chat or
+  Codex task. UsageLoop shows account totals. It can’t tell you which app,
+  model or message used them.
+- **Start Codex windows on a schedule.** Pick weekday and weekend times. UsageLoop can
+  keep windows rolling during the day, then pause overnight. This is off until you
+  turn it on.
 - **Catch banked resets before expiry.** See the deadlines Codex reports and
-  set reminders. Redeem a reset in Codex when you decide to use it.
+  set reminders.
 
-[See the mini view, reset details, activity and weekly schedule](docs/gallery.md).
+[See the mini view, history, reset details and weekly schedule](docs/gallery.md).
 
-**Only seeing a weekly limit?** You can still track it. Scheduling needs a
-five-hour window from Codex. On [shared plans](https://help.openai.com/en/articles/20001625-understanding-chatgpt-and-codex-shared-usage-limits),
-ChatGPT can use the same allowance. The activity chart only shows Codex tokens.
+### How scheduled starts work
+
+If your current window ends while you’re away, UsageLoop can start the next one
+so the countdown is already running when you come back. Each start sends one
+small Codex request from your existing allowance. It can only start when the
+safety checks pass, and your computer needs to be awake with UsageLoop running.
+UsageLoop can’t add quota, bypass a limit, or reset an active window.
+
+**Only seeing a weekly limit?** That’s normal on Pro and Business Premium. You
+can still track it, but there’s no five-hour window to schedule.
 
 ## Install
 
-Use an already signed-in Codex desktop app or CLI. After installing, open
-UsageLoop and click **Refresh usage**. Background refresh, alerts, and
+You’ll need the [ChatGPT desktop app](https://chatgpt.com/download), signed in on
+the same computer. A signed-in Codex CLI works too. UsageLoop can’t read your
+allowance from the ChatGPT website or phone app.
+
+Open UsageLoop and follow the short setup. Click **Refresh usage** whenever you
+want a new reading. Background checks, alerts, saved history and
 scheduling are optional.
 
 ### Windows
@@ -59,11 +75,12 @@ folder. Tray and alert support depend on your desktop session.
 
 ## Privacy and trust
 
-UsageLoop talks to your installed Codex runtime. It uses no API key or telemetry
-and does not read your conversations or sign-in files. Usage and activity
-checks are read-only. Each Codex start uses one small request from your
-existing allowance. UsageLoop cannot add quota, bypass a limit, or reset an
-active window.
+UsageLoop asks the ChatGPT app or Codex on your computer for your allowance. It
+uses no API key or telemetry and does not read your conversations or sign-in
+files. Checking your usage never sends a message. Usage history stays on your
+computer, and it’s only saved if you turn that on.
+
+UsageLoop is an independent project. It isn’t affiliated with OpenAI or Google.
 
 [How usage checks and scheduling work](docs/guide.md#how-it-works) ·
 [Report a security issue][security]
@@ -97,8 +114,8 @@ and window scheduling so you can use Gemini alongside Codex.
 ## Help and feedback
 
 If allowance won’t load, try **Settings → Codex connection → Check connection**.
-If you try the app, I’d like to know whether it found Codex and whether its reset
-times matched what you saw in Codex.
+If you try the app, I’d like to know whether it connected and whether the numbers
+matched what you see in ChatGPT under **Settings → Usage**.
 
 [Report a problem][bug] · [Share how setup went][feedback] ·
 [User and developer guide](docs/guide.md) · [Release notes][release] · [Website][site]
@@ -108,8 +125,8 @@ times matched what you saw in Codex.
 
 [windows]: https://github.com/benthompsondev/usageloop/releases/latest/download/UsageLoop-Setup.exe
 [windows-sha]: https://github.com/benthompsondev/usageloop/releases/latest/download/UsageLoop-Setup.exe.sha256
-[linux]: https://github.com/benthompsondev/usageloop/releases/download/v1.6.2/UsageLoop-1.6.2-linux-x86_64.tar.gz
-[linux-sha]: https://github.com/benthompsondev/usageloop/releases/download/v1.6.2/UsageLoop-1.6.2-linux-x86_64.tar.gz.sha256
+[linux]: https://github.com/benthompsondev/usageloop/releases/download/v1.7.0/UsageLoop-1.7.0-linux-x86_64.tar.gz
+[linux-sha]: https://github.com/benthompsondev/usageloop/releases/download/v1.7.0/UsageLoop-1.7.0-linux-x86_64.tar.gz.sha256
 [release]: https://github.com/benthompsondev/usageloop/releases/latest
 [site]: https://benthompsondev.github.io/usageloop/
 [bug]: https://github.com/benthompsondev/usageloop/issues/new?template=bug_report.yml

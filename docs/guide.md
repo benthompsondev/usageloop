@@ -151,7 +151,7 @@ allowance. It also tells you when to check sign-in, update Codex, or try again.
 
 [See the reset details](screenshots/1.5.1/banked-resets.png) ·
 [See Codex activity](screenshots/1.6.1/activity.png) ·
-[Read the v1.6.2 notes](1.6.2-release-notes.md)
+[Read the v1.7.0 notes](1.7.0-release-notes.md)
 
 Work in ChatGPT can move the allowance bar without adding anything to the
 Codex activity chart. UsageLoop can’t tell how much each app used. If your plan
@@ -314,15 +314,15 @@ alone would report Codex as missing on a machine that clearly has it.
 
 Download the archive and matching checksum:
 
-- [UsageLoop-1.6.2-linux-x86_64.tar.gz](https://github.com/benthompsondev/usageloop/releases/download/v1.6.2/UsageLoop-1.6.2-linux-x86_64.tar.gz)
-- [UsageLoop-1.6.2-linux-x86_64.tar.gz.sha256](https://github.com/benthompsondev/usageloop/releases/download/v1.6.2/UsageLoop-1.6.2-linux-x86_64.tar.gz.sha256)
+- [UsageLoop-1.7.0-linux-x86_64.tar.gz](https://github.com/benthompsondev/usageloop/releases/download/v1.7.0/UsageLoop-1.7.0-linux-x86_64.tar.gz)
+- [UsageLoop-1.7.0-linux-x86_64.tar.gz.sha256](https://github.com/benthompsondev/usageloop/releases/download/v1.7.0/UsageLoop-1.7.0-linux-x86_64.tar.gz.sha256)
 
 From the folder containing both downloads:
 
 ```bash
-sha256sum -c UsageLoop-1.6.2-linux-x86_64.tar.gz.sha256
-tar -xzf UsageLoop-1.6.2-linux-x86_64.tar.gz
-cd UsageLoop-1.6.2-linux-x86_64
+sha256sum -c UsageLoop-1.7.0-linux-x86_64.tar.gz.sha256
+tar -xzf UsageLoop-1.7.0-linux-x86_64.tar.gz
+cd UsageLoop-1.7.0-linux-x86_64
 ./UsageLoop/UsageLoop
 ```
 
