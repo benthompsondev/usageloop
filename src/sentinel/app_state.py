@@ -13,6 +13,7 @@ import shutil
 import tempfile
 from typing import Any
 
+from .agy_schedule import AgySchedule
 from .monitoring import MonitoringSettings
 from .host import is_windows, xdg_data_home, xdg_state_home
 from .product import PRODUCT
@@ -43,6 +44,7 @@ class AppSettings:
     monitoring: MonitoringSettings = MonitoringSettings()
     antigravity_enabled: bool = False
     antigravity_background: bool = False
+    agy_schedule: AgySchedule = AgySchedule()
 
     def pause_active(self, now: float) -> bool:
         return (
@@ -388,6 +390,8 @@ class AppStateStore:
             automation_paused_until=paused_until,
             monitoring=MonitoringSettings.from_data(settings.get("monitoring")),
             antigravity_enabled=settings.get("antigravity_enabled") is True,
+            agy_schedule=AgySchedule.load(settings.get("agy_schedule"),
+                                          integrated=settings.get("antigravity_enabled") is True),
             antigravity_background=(settings.get("antigravity_enabled") is True
                                     and settings.get("antigravity_background") is True),
         )

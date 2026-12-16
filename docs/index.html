@@ -37,7 +37,7 @@
     "operatingSystem": ["Windows", "Linux"],
     "softwareVersion": "1.6.0",
     "releaseNotes": "https://github.com/benthompsondev/usageloop/releases/tag/v1.6.0",
-    "featureList": ["Codex window scheduling", "Usage monitoring", "Reset countdowns", "Banked reset reminders", "Optional Antigravity monitoring"],
+    "featureList": ["Codex window scheduling", "Usage monitoring", "Reset countdowns", "Banked reset reminders", "Optional Antigravity monitoring", "Gemini scheduling on Windows"],
     "isAccessibleForFree": true,
     "offers": {"@type": "Offer", "price": 0, "priceCurrency": "USD"},
     "screenshot": "https://benthompsondev.github.io/usageloop/screenshots/1.6.0/dashboard.png",
@@ -145,18 +145,19 @@
       <div class="prose">
         <h2 id="antigravity-title">Also using Antigravity?</h2>
         <p>Turn on <strong>Show Antigravity</strong> in Settings to see how much of each model group’s allowance is left. Check from the Dashboard, tray or mini view.</p>
-        <p>UsageLoop uses the signed-in Antigravity CLI. It only checks when you ask unless you enable the ten-minute refresh. Automatic starts stay with Codex.</p>
-        <p><a href="https://github.com/benthompsondev/usageloop/blob/main/docs/guide.md#antigravity-monitoring">Set up Antigravity</a> · <a href="https://github.com/benthompsondev/usageloop/releases/tag/v1.6.0">What changed in v1.6.0</a></p>
+        <p>On Windows, Gemini can follow its own schedule. If Google renews a window, UsageLoop follows the new reset without sending a prompt. When it needs to start a window, it uses a short request with credit fallback off.</p>
+        <p>Starts require a separate sign-in and the verified Windows CLI 1.5.31. Linux and partner models support monitoring only. All Antigravity options start off.</p>
+        <p><a href="https://github.com/benthompsondev/usageloop/blob/main/docs/guide.md#antigravity-monitoring">Set up Antigravity</a> · <a href="screenshots/1.6.0/gemini-schedule.png">See the schedule</a> · <a href="https://github.com/benthompsondev/usageloop/releases/tag/v1.6.0">What changed in v1.6.0</a></p>
       </div>
       <a class="product-shot" href="screenshots/1.6.0/antigravity-compact.png" data-lightbox>
-        <img src="screenshots/1.6.0/antigravity-compact.png" width="638" height="360" loading="lazy" alt="Antigravity card with sample Gemini and partner model allowances and separate reset countdowns">
+        <img src="screenshots/1.6.0/antigravity-compact.png" width="638" height="476" loading="lazy" alt="Antigravity card with sample Gemini and partner model allowances and separate reset countdowns">
       </a>
     </section>
 
     <section class="section split" id="privacy" aria-labelledby="privacy-title">
       <h2 id="privacy-title">UsageLoop runs locally</h2>
       <div class="prose">
-        <p>UsageLoop uses your installed Codex runtime. If you enable Antigravity, its CLI contacts Google for quota checks. Usage and activity checks are read-only. There’s no API key or telemetry, and UsageLoop doesn’t read conversations or sign-in files.</p>
+        <p>UsageLoop uses your installed Codex runtime. If you enable Antigravity, its CLI contacts Google for quota checks and any Gemini starts you enable. Usage and activity checks are read-only. There’s no API key or telemetry, and UsageLoop doesn’t read conversations or sign-in files.</p>
         <p><a href="https://github.com/benthompsondev/usageloop/blob/main/docs/guide.md#how-it-works">How usage checks and scheduling work</a> · <a href="https://github.com/benthompsondev/usageloop/actions/workflows/verify.yml">See the build and test workflow</a></p>
       </div>
     </section>
@@ -178,7 +179,7 @@
         </details>
         <details>
           <summary>Why does Antigravity say “Start unconfirmed”?</summary>
-          <p>When a group has 100% left, its reset time can move forward at each check. UsageLoop shows a countdown once the reading drops below 100% and the CLI reports a future reset time.</p>
+          <p>At 100%, the reported reset time can move forward on every check. The quota card waits for some usage before showing a countdown. The Gemini schedule can separately confirm a renewal against a previous reset. It can’t move a reset Google already set.</p>
         </details>
         <details>
           <summary>What if the app can’t find my usage?</summary>

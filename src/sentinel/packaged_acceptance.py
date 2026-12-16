@@ -228,6 +228,27 @@ def run_ui_acceptance(app: QApplication, output: Path) -> int:
                     window.antigravity_toggle.click()
                     require(store.load().antigravity_enabled and not controller.settings.automation_enabled,
                             "Optional monitoring changed scheduling")
+                    if window.agy_controls.supported:
+                        from .agy_controls import ScheduleDialog
+                        require(not store.load().agy_schedule.enabled, "Gemini automation defaulted on")
+                        editor = ScheduleDialog(store.load().agy_schedule, window)
+                        editor.mode.setCurrentIndex(editor.mode.findData("weekly"))
+                        from PySide6.QtCore import QTime
+                        for n, field in enumerate(editor.times[1:]):
+                            field.setTime(QTime(7 if n < 5 else 9, 30 if n < 5 else 0))
+                        editor.show()
+                        app.processEvents()
+                        require(not editor.plan().enabled and editor.plan().mode == "weekly"
+                                and all(t.isVisible() for t in editor.times[1:])
+                                and not editor.times[0].isVisible(), "Gemini schedule editor lost a day")
+                        require(editor.height() <= 500 and editor.width() <= 680, "Gemini editor exceeds a small screen")
+                        fields = editor.labels[1:] + editor.times[1:]
+                        require(all(editor.rect().contains(a.geometry()) and
+                                    not any(a.geometry().intersects(b.geometry()) for b in fields[:i])
+                                    for i, a in enumerate(fields)), "Gemini schedule fields overlap or clip")
+                        require(editor.grab().save(str(target / "gemini-schedule.png")), "Schedule capture failed")
+                        editor.reject()
+                        editor.deleteLater()
                     observed = time.time()
                     window.antigravity.present((Bucket("5h", 64, observed + 9100),
                                                 Bucket("weekly", 37, observed + 250000),
@@ -247,6 +268,24 @@ def run_ui_acceptance(app: QApplication, output: Path) -> int:
                                 "Provider card exceeds the viewport or lost a group")
                         require(window.antigravity.card.grab().save(str(target / f"providers-{width}.png")),
                                 "Capture failed")
+                    if window.agy_controls.supported:
+                        from .agy_schedule import AgySchedule
+                        panel = window.agy_controls
+                        original = controller.settings
+                        controller.settings = replace(original, agy_schedule=AgySchedule(True, "weekly"))
+                        panel.reset = int(observed + 9100)
+                        panel.notice = ""
+                        for width in (720, 1366):
+                            window.resize(width, 900)
+                            panel.render()
+                            app.processEvents()
+                            app.processEvents()
+                            require(panel.pause.isVisible() and panel.status.isVisible(), "No Gemini pause control")
+                            require(window.antigravity.card.width() <= width, "Schedule too wide")
+                            require(window.antigravity.card.grab().save(str(target / f"gemini-active-{width}.png")),
+                                    "Gemini clock capture failed")
+                        controller.settings = original
+                        panel.changed()
                     window.show_mini_usage()
                     app.processEvents()
                     require("Claude / GPT" in window.mini_usage_window.agy_summary.text()

@@ -46,6 +46,7 @@ from PySide6.QtWidgets import (
 from .i18n import LANGUAGES, format_datetime, language_preference, save_language, tr
 
 from .agy_card import AntigravityCard
+from .agy_controls import AgyControls
 from .app_controller import ApplicationController, detect_provider
 from .activity import RecentStartsDialog, activity_time
 from .app_state import (
@@ -260,6 +261,7 @@ class MainWindow(QMainWindow):
         self.clock_timer.start(1_000)
         self.automation_timer = QTimer(self)
         self.automation_timer.timeout.connect(self.evaluate_automation)
+        self.automation_timer.timeout.connect(self.agy_controls.evaluate)
         self.automation_timer.start(15_000)
         self.refresh_clock()
 
@@ -656,6 +658,7 @@ class MainWindow(QMainWindow):
         self.antigravity = AntigravityCard(
             self.controller.settings.antigravity_enabled, self.controller.settings.antigravity_background
         )
+        self.agy_controls = AgyControls(self, self.antigravity)
         self._label_codex_controls()
         self.agy_columns = self.antigravity.columns
         scheduling_column.addWidget(activity, 1)
@@ -1026,7 +1029,7 @@ class MainWindow(QMainWindow):
         root.addWidget(monitoring_card)
         optional, options = make_surface_card(
             "Antigravity",
-            tr("Check model limits through your signed-in Antigravity CLI. Each check contacts Google. Scheduling applies to Codex only."),
+            tr("Quota checks use your usual Antigravity CLI profile and contact Google."),
             icon="layers",
         )
         self.antigravity_toggle = ToggleSwitch(tr("Show Antigravity"))
@@ -1039,6 +1042,15 @@ class MainWindow(QMainWindow):
         self.agy_background.setVisible(self.antigravity_toggle.isChecked())
         self.agy_background.toggled.connect(self._agy_background_changed)
         options.addWidget(self.agy_background, alignment=Qt.AlignmentFlag.AlignLeft)
+        self.agy_settings_button = QPushButton(tr("Gemini schedule"))
+        self.agy_settings_button.setVisible(self.antigravity_toggle.isChecked() and self.agy_controls.supported)
+        self.agy_settings_button.clicked.connect(self.agy_controls.configure)
+        if self.agy_controls.supported:
+            options.addWidget(self.agy_controls.settings_status)
+            options.addWidget(self.agy_controls.settings_login, alignment=Qt.AlignmentFlag.AlignLeft)
+            self.agy_controls.settings_login.setVisible(self.antigravity_toggle.isChecked())
+            self.agy_controls.settings_status.setVisible(self.antigravity_toggle.isChecked())
+        options.addWidget(self.agy_settings_button, alignment=Qt.AlignmentFlag.AlignLeft)
         root.addWidget(optional)
         root.addStretch()
         return page
@@ -1538,6 +1550,11 @@ class MainWindow(QMainWindow):
             self.agy_background.setChecked(False)
             self.agy_background.blockSignals(False)
             self.agy_background.setVisible(enabled)
+            self.agy_controls.changed()
+            self.agy_settings_button.setVisible(enabled and self.agy_controls.supported)
+            if self.agy_controls.supported:
+                self.agy_controls.settings_login.setVisible(enabled)
+                self.agy_controls.settings_status.setVisible(enabled)
             self.antigravity.set_enabled(enabled)
             self.refresh_clock()
             self._label_codex_controls()
@@ -2246,6 +2263,7 @@ class MainWindow(QMainWindow):
             return
         if self.mini_usage_window is not None:
             self.mini_usage_window.close()
+        self.agy_controls.cancel()
         self.antigravity.cancel()
         event.accept()
 
