@@ -6,7 +6,7 @@ import tempfile
 import unittest
 from unittest.mock import patch
 
-from sentinel.agy import Bucket, compatible_version, find_agy_executable, parse_usage_payload
+from sentinel.agy import Bucket, MINIMUM_VERSION, find_agy_executable, parse_usage_payload, parse_version
 from sentinel.app_state import AppStateStore
 
 
@@ -59,10 +59,10 @@ class GeminiQuotaTests(unittest.TestCase):
         self.assertEqual((Bucket("weekly", 65, None),), parse_usage_payload(report(WEEK, FIVE), 1893456000))
 
     def test_cli_contract(self):
-        self.assertTrue(compatible_version(b"1.5.22\n"))
-        self.assertTrue(compatible_version(b"1.5.31"))
-        for old in (b"1.5.21", b"pretend 1.6.0", b"1.6.0-beta"):
-            self.assertFalse(compatible_version(old))
+        for current in (b"1.5.22\n", b"1.5.32", b"1.6.0-beta", b"2.0.0"):
+            self.assertGreaterEqual(parse_version(current), MINIMUM_VERSION)
+        self.assertLess(parse_version(b"1.5.21"), MINIMUM_VERSION)
+        self.assertIsNone(parse_version(b"pretend 1.6.0"))
 
     def test_no_shell_wrappers_or_relative_search_path(self):
         with tempfile.TemporaryDirectory() as tmp, patch.dict(os.environ, {

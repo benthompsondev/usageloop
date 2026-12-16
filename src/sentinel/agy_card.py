@@ -6,7 +6,8 @@ from PySide6.QtCore import QProcess, QProcessEnvironment, QTemporaryDir, QTimer
 from PySide6.QtWidgets import QApplication, QHBoxLayout, QLabel, QPushButton, QVBoxLayout, QWidget
 
 from .activity import activity_time
-from .agy import Bucket, compatible_version, find_agy_executable, parse_usage_payload
+from .agy import (Bucket, MINIMUM_VERSION, find_agy_executable, parse_usage_payload, parse_version,
+                  version_text)
 from .i18n import tr
 from .ui_components import MeterBar, make_surface_card, set_button_icon
 from .usage_snapshot import _time_left, window_label
@@ -63,6 +64,7 @@ class AntigravityCard:
         self.set_enabled(enabled, background)
 
     def set_enabled(self, enabled: bool, background: bool = False):
+        self.needs_cli = False
         self.enabled = enabled
         self.background = enabled and background
         self.next_read = 0.0
@@ -112,6 +114,7 @@ class AntigravityCard:
         self.next_read = time.monotonic() + REFRESH_SECONDS
         self._clear(tr("Checking Antigravity…"))
         executable = find_agy_executable()
+        self.needs_cli = not executable
         if not executable:
             self._clear(tr("Install Antigravity CLI 1.5.22 or later and sign in."))
             return
@@ -157,11 +160,16 @@ class AntigravityCard:
         self.process = None
         process.deleteLater()
         if args == ["--version"]:
-            if compatible_version(output):
+            version = parse_version(output)
+            if version is not None and version >= MINIMUM_VERSION:
                 self._start(["usage", "--json"])
-            else:
-                self.cancel()
-                self._clear(tr("Install Antigravity CLI 1.5.22 or later and sign in."))
+                return
+            self.cancel()
+            self.needs_cli = True
+            self._clear(
+                tr("Couldn’t read the Antigravity CLI version. Run “agy update”, then try again.") if version is None
+                else tr("Antigravity CLI {0} is too old. Run “agy update” to get {1} or later, then try again.").format(
+                    version_text(version), version_text(MINIMUM_VERSION)))
             return
         now = time.time()
         try:

@@ -1044,6 +1044,12 @@ class MainWindow(QMainWindow):
         check_row.addWidget(self.agy_check)
         check_row.addWidget(self.antigravity.setup_status, 1)
         details.addLayout(check_row)
+        self.agy_install = QPushButton(tr("Open Google’s CLI install guide"))
+        set_button_icon(self.agy_install, "external", size=16)
+        self.agy_install.clicked.connect(lambda: QDesktopServices.openUrl(
+            QUrl("https://antigravity.google/docs/install/")))
+        self.agy_install.hide()
+        details.addWidget(self.agy_install, alignment=Qt.AlignmentFlag.AlignLeft)
         self.agy_background = ToggleSwitch(tr("Check limits every 10 minutes"))
         self.agy_background.setChecked(self.controller.settings.antigravity_background)
         self.agy_background.setVisible(self.antigravity_toggle.isChecked())
@@ -1272,6 +1278,7 @@ class MainWindow(QMainWindow):
     def refresh_clock(self, *, now: float | None = None) -> None:
         current = time.time() if now is None else now
         self.antigravity.tick(current)
+        self.agy_install.setVisible(self.antigravity.needs_cli or self.agy_controls.needs_cli)
         enabled = self.controller.settings.automation_enabled
         paused = self.controller.settings.pause_active(current)
         self._sync_automation_toggles(enabled)

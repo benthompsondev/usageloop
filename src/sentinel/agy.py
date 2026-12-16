@@ -11,9 +11,14 @@ import json
 import os
 from pathlib import Path
 import re
+from typing import Iterator
 
 
-def find_agy_executable() -> Path | None:
+MINIMUM_VERSION = (1, 5, 22)
+
+
+def agy_executables() -> Iterator[Path]:
+    """Installed CLIs, starting with the folder Google's installer uses."""
     # Never rely on Windows' implicit current-directory search or shell wrappers.
     name = "agy.exe" if os.name == "nt" else "agy"
     directories = [Path(p.strip('"')) for p in os.get_exec_path() if p]
@@ -21,23 +26,33 @@ def find_agy_executable() -> Path | None:
         directories.insert(0, Path(os.environ["LOCALAPPDATA"]) / "agy" / "bin")
     elif os.name != "nt":
         directories.append(Path.home() / ".local" / "bin")
+    seen = set()
     for directory in directories:
         if not directory.is_absolute():
             continue
         try:
             candidate = (directory / name).resolve(strict=True)
-            if (candidate.is_file() and os.access(candidate, os.X_OK)
+            if (candidate not in seen and candidate.is_file() and os.access(candidate, os.X_OK)
                     and candidate.parent != Path.cwd().resolve()
                     and (os.name != "nt" or candidate.suffix.lower() == ".exe")):
-                return candidate
+                seen.add(candidate)
+                yield candidate
         except (OSError, RuntimeError):
             continue
-    return None
 
 
-def compatible_version(output: bytes) -> bool:
-    match = re.fullmatch(rb"(?:agy\s+)?v?(\d{1,5})\.(\d{1,5})\.(\d{1,5})", output.strip())
-    return match is not None and tuple(map(int, match.groups())) >= (1, 5, 22)
+def find_agy_executable() -> Path | None:
+    return next(agy_executables(), None)
+
+
+def parse_version(output: bytes) -> tuple[int, int, int] | None:
+    """Read a version, allowing a build or prerelease suffix after the number."""
+    match = re.match(rb"(?:agy(?: version)? )?v?(\d{1,5})\.(\d{1,5})\.(\d{1,5})(?![\d.])", output.strip())
+    return tuple(map(int, match.groups())) if match else None
+
+
+def version_text(version: tuple[int, int, int]) -> str:
+    return ".".join(map(str, version))
 
 
 @dataclass(frozen=True)

@@ -13,22 +13,60 @@ from PySide6.QtWidgets import (
 )
 
 from .activity import activity_time
+from .agy import agy_executables, version_text
 from .agy_runtime import AgyHistory, AgyOperationRunner, ERRORS, Outcome
 from .agy_schedule import AgySchedule, Opportunity
-from .agy_trigger import AgyBlocked, AgyHeadlessRunner
+from .agy_trigger import MINIMUM_START_VERSION, AgyBlocked, AgyHeadlessRunner
 from .i18n import tr, ui_locale
+from .providers import file_runtime_identity
 from .schedule import CONTINUOUS, DAILY, WEEKLY
 from .ui_components import TimeEntry
 from .usage_snapshot import _time_left
 
 
-def _message(status):
+#: The installed CLI needs attention. Nothing was sent.
+RUNTIME_PROBLEMS = {"runtime_missing", "runtime_outdated", "runtime_untrusted", "runtime_unreadable"}
+#: A different CLI build could clear these, so they are checked again after one appears.
+BUILD_PROBLEMS = RUNTIME_PROBLEMS | {"protection_unconfirmed", "usage_unrecognized", "model_unavailable",
+                                     "sign_in_unconfirmed"}
+
+
+def _installed_cli():
+    """Which CLI files are present. Cheap enough to compare between checks."""
+    return tuple((str(path), file_runtime_identity(path)) for path in agy_executables())
+
+
+def _message(status, version="", detail=""):
+    version = version or "?"
     if status == "account_changed":
         return tr("Google account changed. Check your sign-in and save the schedule again.")
-    if status in {"runtime_missing", "runtime_unverified"}:
-        return tr("Gemini starts require the verified Windows CLI 1.5.31.")
-    if status in {"profile_unsafe", "workspace_unsafe"}:
+    if status == "runtime_missing":
+        return tr("Antigravity CLI not found. Install it from Google, then try again.")
+    if status == "runtime_outdated":
+        return tr("Antigravity CLI {0} is too old. Run “agy update” to get {1} or later, then try again.").format(
+            version, version_text(MINIMUM_START_VERSION))
+    if status == "runtime_untrusted":
+        return tr("Windows couldn’t confirm that Google signed this Antigravity CLI. Reinstall it from Google, then try again.")
+    if status == "runtime_unreadable":
+        return tr("Couldn’t read the Antigravity CLI version. Run “agy update”, then try again.")
+    if status == "runtime_changed":
+        return tr("Antigravity CLI changed during the check. Nothing was sent. Try again.")
+    if status == "protection_unconfirmed":
+        return tr("Antigravity CLI {0} no longer confirms a setting that protects your credits and files ({1}). Gemini starts are off. Check for a UsageLoop update.").format(version, detail)
+    if status == "usage_unrecognized":
+        return tr("Antigravity CLI {0} reports limits in a new format. Gemini starts are on hold. Check for a UsageLoop update.").format(version)
+    if status == "model_unavailable":
+        return tr("Your account doesn’t list the lighter Gemini model UsageLoop uses. Gemini starts are on hold. Check for a UsageLoop update.")
+    if status == "sign_in_unconfirmed":
+        return tr("Couldn’t confirm a Google account sign-in in Antigravity CLI {0}. API keys and cloud projects aren’t used for starts.").format(version)
+    if status == "sign_in_timeout":
+        return tr("Google sign-in wasn’t finished. Try again when you’re ready.")
+    if status == "profile_unsafe" and detail:
+        return tr("The separate Gemini profile contains “{0}”. Remove it from the AntigravityProfile folder, then try again.").format(detail)
+    if status == "profile_unsafe":
         return tr("Check the scheduling profile. Hooks, plugins and MCP must be off.")
+    if status == "workspace_unsafe":
+        return tr("Your temporary folder is inside a project ({0}), so Antigravity could load its tools. Gemini starts are off.").format(detail)
     if status in {"needs_review", "reserved", "launch_attempted", "request_possibly_sent", "failed_guarded"}:
         return tr("Start outcome unclear · No retry")
     if status in {"cooldown", "already_recorded", "reset_buffer"}:
@@ -144,6 +182,7 @@ class ScheduleDialog(QDialog):
 
 class AgyControls(QObject):
     completed = Signal(object, object)
+    sign_in_waiting = Signal(object)
 
     def __init__(self, window, card):
         super().__init__(window)
@@ -155,11 +194,14 @@ class AgyControls(QObject):
         self.handled = None
         self.notice = ""
         self.reset = None
+        self.needs_cli = False
+        self.checked_cli = self.blocked_cli = None
         self.supported = os.name == "nt"
         if not self.supported:
-            card.card.layout().addWidget(_note(tr("Gemini starts require the verified Windows CLI 1.5.31.")))
+            card.card.layout().addWidget(_note(tr("Gemini starts work on Windows only. You can still check your limits here.")))
             return
         self.completed.connect(self._finished)
+        self.sign_in_waiting.connect(self._waiting_for_sign_in)
         QApplication.instance().aboutToQuit.connect(self.cancel)
         layout = card.card.layout()
         self.settings_status = _note("")
@@ -213,7 +255,8 @@ class AgyControls(QObject):
 
     def changed(self):
         self.cancel()
-        self.handled = self.reset = None
+        self.handled = self.reset = self.blocked_cli = None
+        self.needs_cli = False
         self.history.account_tag = self.controller.settings.agy_schedule.account_tag
         self.retry_at = self.recheck_at = None
         self.retry_count = 0
@@ -322,6 +365,10 @@ class AgyControls(QObject):
         opportunity = plan.opportunity(now, self.reset)
         if opportunity.mode == "pause":
             return
+        if self.blocked_cli is not None and self.blocked_cli != _installed_cli():
+            # An update or reinstall replaced the CLI that was turned down.
+            # Nothing was sent, so check the new one now.
+            self.blocked_cli = self.handled = None
         if self.recheck_at:
             if now < self.recheck_at:
                 return
@@ -354,6 +401,7 @@ class AgyControls(QObject):
         if not self.supported or self.active is not None or not self.controller.settings.antigravity_enabled:
             return
         self.automatic = opportunity is not None
+        self.checked_cli = _installed_cli()
         stop = self.active = threading.Event()
         self.notice = tr("Checking Antigravity…")
         self.render()
@@ -379,22 +427,28 @@ class AgyControls(QObject):
                     cli.preflight()
                     outcome = replace(pending, account_tag=cli.account_tag)
                 elif mode == "login":
-                    cli.login()
+                    cli.login(waiting=lambda: self.sign_in_waiting.emit(stop), cancelled=stop.is_set)
                     cli.preflight()
-                    outcome = Outcome("signed_in", account_tag=cli.account_tag)
+                    outcome = Outcome("signed_in", account_tag=cli.account_tag, version=cli.version)
                 else:
                     outcome = AgyOperationRunner(cli, history, sleep=stop.wait, cancelled=stop.is_set).run(
                         mode, boundary=opportunity.boundary if opportunity else None, due=due if opportunity else None,
                     )
                     outcome = replace(outcome, account_tag=cli.account_tag)
             except AgyBlocked as exc:
-                outcome = Outcome(str(exc))
+                outcome = Outcome.blocked(exc)
             except ERRORS:
                 pass
             finally:
                 self.completed.emit(stop, outcome)
 
         QThreadPool.globalInstance().start(work)
+
+    @Slot(object)
+    def _waiting_for_sign_in(self, stop):
+        if self.active is stop and not stop.is_set():
+            self.notice = tr("Finish signing in to Google in your browser. This waits up to five minutes.")
+            self.render()
 
     @Slot(object, object)
     def _finished(self, stop, outcome):
@@ -411,18 +465,22 @@ class AgyControls(QObject):
                 self.notice = (_message("needs_review") if getattr(outcome, "sent", False)
                                else tr("Stopped before sending"))
             else:
-                self.notice = _message(outcome.status)
+                self.notice = _message(outcome.status, outcome.version, outcome.detail)
+                if outcome.status == "signed_in":
+                    self.notice += f" · Antigravity CLI {outcome.version}"
+                self.needs_cli = outcome.status in RUNTIME_PROBLEMS
+                self.blocked_cli = self.checked_cli if outcome.status in BUILD_PROBLEMS else None
                 if outcome.status in {"sign_in_required", "account_changed"}:
                     self.history.account_tag = ""
                 elif outcome.account_tag:
                     self.history.account_tag = outcome.account_tag
                 # Only retry a failed read before any reservation. A possible
                 # send, authentication error or schema change is never retried.
-                if (self.automatic and outcome.status == "usage_unavailable"
-                        and not outcome.sent and self.retry_count < 2):
+                transient = outcome.status in {"usage_unavailable", "runtime_changed"}
+                if self.automatic and transient and not outcome.sent and self.retry_count < 2:
                     self.retry_at = time.time() + (90, 300)[self.retry_count]
                     self.retry_count += 1
-                elif outcome.status != "usage_unavailable":
+                elif not transient:
                     self.retry_at = None
                     self.retry_count = 0
                 if outcome.recheck_at or outcome.status in {"already_anchored", "provider_continued",
