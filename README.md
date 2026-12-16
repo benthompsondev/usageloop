@@ -8,7 +8,7 @@ check the reset countdown from the tray.
 **[Download for Windows][windows]** · **[Download for Linux x86_64][linux]** ·
 [Install](#install) · [简体中文](README.zh-CN.md)
 
-![UsageLoop Dashboard showing remaining Codex allowance, the live five-hour reset countdown, two banked resets and an upcoming automatic start](docs/screenshots/1.6.1/dashboard.png)
+![UsageLoop Dashboard showing remaining Codex allowance, the live five-hour reset countdown, two banked resets and an upcoming automatic start](docs/screenshots/1.6.2/dashboard.png)
 
 *UsageLoop on Windows with sample data.*
 
@@ -108,8 +108,8 @@ times matched what you saw in Codex.
 
 [windows]: https://github.com/benthompsondev/usageloop/releases/latest/download/UsageLoop-Setup.exe
 [windows-sha]: https://github.com/benthompsondev/usageloop/releases/latest/download/UsageLoop-Setup.exe.sha256
-[linux]: https://github.com/benthompsondev/usageloop/releases/download/v1.6.1/UsageLoop-1.6.1-linux-x86_64.tar.gz
-[linux-sha]: https://github.com/benthompsondev/usageloop/releases/download/v1.6.1/UsageLoop-1.6.1-linux-x86_64.tar.gz.sha256
+[linux]: https://github.com/benthompsondev/usageloop/releases/download/v1.6.2/UsageLoop-1.6.2-linux-x86_64.tar.gz
+[linux-sha]: https://github.com/benthompsondev/usageloop/releases/download/v1.6.2/UsageLoop-1.6.2-linux-x86_64.tar.gz.sha256
 [release]: https://github.com/benthompsondev/usageloop/releases/latest
 [site]: https://benthompsondev.github.io/usageloop/
 [bug]: https://github.com/benthompsondev/usageloop/issues/new?template=bug_report.yml
