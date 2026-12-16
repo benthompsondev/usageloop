@@ -6,7 +6,7 @@ the five-hour and weekly windows was last used, and what did UsageLoop do.
 
 The interface uses a dark navy base, raised charcoal surfaces, thin borders,
 emerald action colour, and short text-first state pills. The header says
-**UsageLoop for Codex**. The loop mark uses a vector `5hr` glyph at normal app
+**UsageLoop for ChatGPT & Codex**. The loop mark uses a vector `5hr` glyph at normal app
 sizes and a ring-only silhouette for tiny tray sizes. No installed font is
 needed to render the mark.
 

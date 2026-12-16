@@ -2,7 +2,7 @@
   #define AppName "UsageLoop"
 #endif
 #ifndef AppVersion
-  #define AppVersion "1.6.2"
+  #define AppVersion "1.7.0"
 #endif
 #ifndef AppExeName
   #define AppExeName "UsageLoop.exe"
@@ -36,6 +36,7 @@ AppVersion={#AppVersion}
 AppPublisher={#AppPublisher}
 DefaultDirName={localappdata}\Programs\{#AppName}
 UsePreviousAppDir=no
+DirExistsWarning=no
 DefaultGroupName={#AppName}
 UsePreviousGroup=no
 DisableProgramGroupPage=yes
