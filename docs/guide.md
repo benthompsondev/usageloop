@@ -85,7 +85,43 @@ usage reading or a schedule check. You can leave scheduling off.
 
 **Usage pace** tells you whether you’re going through allowance faster or
 slower than time is passing. Hover over it for the numbers behind the label,
-based on your last check.
+based on your last check. Once there are two checks at least five minutes
+apart, the card also says how much you’ve used since the earlier one. The
+weekly card shows how much you could use each day and still have some left at
+the reset.
+
+### What counts toward your allowance
+
+OpenAI now counts ChatGPT and Codex together on
+[Plus, Pro and Business](https://help.openai.com/en/articles/20001625-understanding-chatgpt-and-codex-shared-usage-limits).
+Higher reasoning levels, advanced models, Voice, images and everything in Codex
+use it. Text chats on Instant don’t. The change was still reaching some Plus
+accounts in December 2026, so yours may still count them separately.
+
+Choose **What uses this allowance?** on the Dashboard for the short version.
+**Measure it yourself** takes one reading, waits while you do something in
+ChatGPT or Codex, then shows the difference. It covers everything on your
+account during that time, and percentages are whole numbers, so small requests
+may not show up. Neither check sends a message.
+
+### Usage history and estimates
+
+Open **View history** to see your allowance over time. The bold line joins
+checks less than 45 minutes apart. A faint line covers longer gaps, where
+UsageLoop didn’t see what happened. Lines never cross a reset. Use the arrow keys to
+read individual checks.
+
+When your recent checks show steady use, the Dashboard may say when your
+five-hour allowance could run out. It’s based only on those checks and can’t
+know what you’ll do next. With too few checks, UsageLoop doesn’t guess. There’s
+no weekly estimate.
+
+History disappears when you quit unless you choose to keep it. On an empty
+**History** tab, choose **Keep my usage history**. You can also turn on **Keep
+usage history on this PC** there or in Settings. Saved checks are deleted after
+90 days. Use **Settings → Usage monitoring → Clear history** to delete them
+sooner. Only your own refreshes are saved unless you also choose **Check every
+15 minutes**. Those checks don’t use your allowance and give you a fuller chart.
 
 The **Banked resets** card shows the total available, next reported expiry
 and time left. **See reset details** opens individual deadlines. If a covered
@@ -117,10 +153,9 @@ allowance. It also tells you when to check sign-in, update Codex, or try again.
 [See Codex activity](screenshots/1.6.1/activity.png) ·
 [Read the v1.6.2 notes](1.6.2-release-notes.md)
 
-On [plans with shared usage](https://help.openai.com/en/articles/20001625-understanding-chatgpt-and-codex-shared-usage-limits),
-work in ChatGPT can move the allowance bar without adding anything to the
-Codex activity chart. UsageLoop can’t tell how much each app used. If Codex
-reports only a weekly limit, you can monitor it but there’s no five-hour
+Work in ChatGPT can move the allowance bar without adding anything to the
+Codex activity chart. UsageLoop can’t tell how much each app used. If your plan
+only has a weekly limit, you can monitor it but there’s no five-hour
 window to schedule. A separate model limit isn’t a substitute.
 
 ## Antigravity monitoring
@@ -407,16 +442,28 @@ protection. It never selects a model or starts a Codex turn.
 
 ## First run
 
-1. Open UsageLoop and confirm Codex is detected.
-2. Review the cached five-hour and weekly state.
-3. In Settings, choose **Continuous**, **Once each day**, or **Weekly routine**,
+You don’t need to use Codex or a command line. UsageLoop reads your allowance
+through the ChatGPT desktop app, or through Codex if you already have it. The
+ChatGPT website and phone app can’t share it with UsageLoop.
+
+1. Install the [ChatGPT desktop app](https://chatgpt.com/download) and sign in.
+   Skip this if Codex is already signed in on this computer.
+2. Open UsageLoop. New installs show a short setup window that checks the
+   connection. You can also turn on background checks, a low-allowance alert or
+   usage history there. They all start off.
+3. Choose **See my usage**. If you only want to keep an eye on your allowance,
+   you’re done.
+
+### Set up scheduling
+
+1. In Settings, choose **Continuous**, **Once each day**, or **Weekly routine**,
    then turn on **Keep my 5-hour windows ready**. Weekly routine gives each day
    its own first-start time: set the
    weekday and weekend times, then check the **Next routine** card before you
    leave.
-4. If no window is running yet, choose **Start my first window now**. This explicit
+2. If no window is running yet, choose **Start my first window now**. This explicit
    action uses the same evidence and weekly checks as an automatic start.
-5. Leave UsageLoop in the tray. Automation and start at sign-in stay off until
+3. Leave UsageLoop in the tray. Automation and start at sign-in stay off until
    you enable them.
 
 Windows startup runs UsageLoop in your signed-in desktop session. If the PC
@@ -432,7 +479,7 @@ and never affect quota.
 
 ### Try it on your next workday
 
-After [first-run setup](#first-run), let your chosen routine reach its next
+After you [set up scheduling](#set-up-scheduling), let your chosen routine reach its next
 scheduled start with UsageLoop running and your computer awake and signed in.
 Then open **Recent starts** to check what happened. An active window or a safety
 check can prevent a new start; an empty history does not prove a start failed.
@@ -447,7 +494,7 @@ it. Feedback is public, so leave out account details and private conversations.
 Codex handles its own sign-in and quota requests. UsageLoop launches the
 installed `codex app-server` locally, but it does not:
 
-- open your sign-in files or store credentials, email or account identifiers;
+- open your sign-in files or store credentials or your email;
 - call private ChatGPT endpoints such as WHAM;
 - scrape the Codex or ChatGPT UI;
 - record prompts, model responses, conversations, or thread contents;
@@ -457,8 +504,13 @@ installed `codex app-server` locally, but it does not:
 Safe local history contains only timestamps, window duration, usage, reset
 times, classifier evidence, attempt states, and sanitized error categories.
 Automation and start at sign-in are both off on a new install. While automation
-is off, UsageLoop sends no window-start request. The usage monitor keeps
-readings in memory. If you turn on alerts, UsageLoop saves only local
+is off, UsageLoop sends no window-start request.
+
+The usage monitor keeps readings in memory unless you turn on **Keep usage
+history on this PC**. Then it saves the time, percentage and reset time of each
+check for 90 days. To keep accounts apart, each check also gets a one-way code
+made from your account ID and a random key stored on your PC. The account ID
+itself isn’t saved. If you turn on alerts, UsageLoop saves only local
 deduplication hashes and expiry timestamps in the app's state directory.
 It does not save raw reset IDs or token activity.
 

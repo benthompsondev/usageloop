@@ -4,15 +4,16 @@ from __future__ import annotations
 
 from dataclasses import dataclass, replace
 from datetime import datetime, timedelta, tzinfo
+import math
 import re
 import time
 
 from PySide6.QtCore import QPointF, QRectF, QSize, QTime, Qt
 from PySide6.QtGui import (
-    QColor, QFontMetrics, QGuiApplication, QIcon, QLinearGradient, QPainter, QPen,
+    QColor, QFontMetrics, QFontMetricsF, QGuiApplication, QIcon, QLinearGradient, QPainter, QPen,
 )
 from PySide6.QtWidgets import (
-    QAbstractSpinBox, QCheckBox, QFrame, QGridLayout, QHBoxLayout, QLabel,
+    QAbstractSpinBox, QCheckBox, QComboBox, QFrame, QGridLayout, QHBoxLayout, QLabel,
     QProgressBar, QPushButton, QSizePolicy, QStyle, QStyleOptionSpinBox, QTabBar, QTimeEdit,
     QVBoxLayout, QWidget,
 )
@@ -218,8 +219,8 @@ def present_provider_state(
     action = _automatic_action_copy(state, now=now)
     if not state.installed:
         return ProviderPresentation(
-            tr("NEEDS ATTENTION"), "error", tr("Codex is not installed"), tr("No reset information"),
-            tr("Install and sign in to Codex, then reopen UsageLoop."), tr("No local status yet"),
+            tr("NEEDS ATTENTION"), "error", tr("ChatGPT or Codex not found"), tr("No reset information"),
+            tr("Install the ChatGPT desktop app or Codex and sign in, then reopen UsageLoop."), tr("No local status yet"),
             usage, weekly, action,
         )
 
@@ -287,6 +288,22 @@ def present_provider_state(
         ),
         verified, usage, weekly, action,
     )
+
+
+class Choice(QComboBox):
+    """A drop-down that looks like one. The theme removes the native arrow."""
+
+    def paintEvent(self, event) -> None:  # noqa: N802
+        super().paintEvent(event)
+        painter = QPainter(self)
+        painter.setRenderHint(QPainter.RenderHint.Antialiasing, True)
+        active = self.isEnabled() and (self.underMouse() or self.hasFocus())
+        pen = QPen(QColor(TOKENS.accent if active else TOKENS.text_muted), 1.6)
+        pen.setCapStyle(Qt.PenCapStyle.RoundCap)
+        pen.setJoinStyle(Qt.PenJoinStyle.RoundJoin)
+        painter.setPen(pen)
+        x, y = self.width() - 17, self.height() / 2
+        painter.drawPolyline([QPointF(x - 4, y - 2), QPointF(x, y + 2), QPointF(x + 4, y - 2)])
 
 
 class StatusPill(QLabel):
@@ -550,12 +567,18 @@ class SegmentedTabBar(QTabBar):
         self._icons = list(names)
         self.update()
 
+    def _label_width(self, index: int) -> int:
+        return self.fontMetrics().horizontalAdvance(self.tabText(index))
+
+    def _compact(self) -> bool:
+        """Give up the icons before cutting any label short."""
+        return sum(self._label_width(index) + 75 for index in range(self.count())) > self.width()
+
     def tabSizeHint(self, index: int) -> QSize:  # noqa: N802
-        text = self.fontMetrics().horizontalAdvance(self.tabText(index))
-        return QSize(18 + 9 + text + 48, self.HEIGHT)
+        return QSize(self._label_width(index) + (30 if self._compact() else 75), self.HEIGHT)
 
     def minimumTabSizeHint(self, index: int) -> QSize:  # noqa: N802
-        return QSize(96, self.HEIGHT)
+        return QSize(min(96, self.tabSizeHint(index).width()), self.HEIGHT)
 
     def mouseMoveEvent(self, event) -> None:  # noqa: N802
         hover = self.tabAt(event.position().toPoint())
@@ -574,6 +597,7 @@ class SegmentedTabBar(QTabBar):
         painter.setRenderHint(QPainter.RenderHint.Antialiasing, True)
         metrics = self.fontMetrics()
         last = self.count() - 1
+        compact = self._compact()
         for index in range(self.count()):
             rect = QRectF(self.tabRect(index))
             box = rect.adjusted(0.5 if index == 0 else self.GAP / 2, 0.5,
@@ -596,8 +620,8 @@ class SegmentedTabBar(QTabBar):
             painter.setPen(QPen(QColor(border), 1.6 if selected and self.hasFocus() else 1))
             painter.drawRoundedRect(box, 11, 11)
             text = metrics.elidedText(self.tabText(index), Qt.TextElideMode.ElideRight,
-                                      int(box.width() - 18 - 9 - 24))
-            has_icon = index < len(self._icons)
+                                      int(box.width() - (12 if compact else 18 + 9 + 24)))
+            has_icon = index < len(self._icons) and not compact
             width = (18 + 9 if has_icon else 0) + metrics.horizontalAdvance(text)
             x = box.center().x() - width / 2
             if has_icon:
@@ -727,7 +751,7 @@ class ProviderCard(QFrame):
             "syncing": tr("Syncing…"),
             "updated": tr("Sync complete"),
             "inconclusive": tr("Couldn’t confirm Codex usage"),
-            "unavailable": tr("Codex not available"),
+            "unavailable": tr("ChatGPT or Codex not found"),
         }
         self.sync_status.setText(tr(messages[state]))
         self.sync_status.setVisible(state != "idle")
@@ -875,6 +899,7 @@ class ScheduleCard(QFrame):
         *,
         now: float,
         next_action: str | None = None,
+        weekly_only: bool = False,
     ) -> None:
         enabled = settings.automation_enabled
         if settings.schedule_mode == DAILY:
@@ -890,6 +915,14 @@ class ScheduleCard(QFrame):
             self.mode_label.setText(tr("Weekly routine"))
             self.detail_label.setText(
                 tr("Keeps windows rolling during the day, then pauses so tomorrow's first start stays on schedule.")
+            )
+        elif not enabled and not settings.first_run_complete:
+            # Nobody has chosen a routine yet, so say what this is instead of describing one.
+            self.mode_label.setText(tr("No five-hour start to schedule" if weekly_only else "Start windows automatically"))
+            self.detail_label.setText(
+                tr("Codex isn't reporting a five-hour window right now. There's no five-hour start to schedule."
+                   if weekly_only else
+                   "Optional. Sends one small Codex request after a reset, so your next five hours start right away.")
             )
         else:
             self.mode_label.setText(tr("As soon as reset passes"))
@@ -1192,7 +1225,10 @@ class ElidingLabel(QLabel):
         self._apply_elision()
 
     def sizeHint(self):
-        return QSize(QFontMetrics(self.font()).horizontalAdvance(self._full_text), super().sizeHint().height())
+        # Text can end partway through a pixel on scaled displays. Rounding down
+        # cut the last letters off at 125% and above.
+        width = math.ceil(QFontMetricsF(self.font()).horizontalAdvance(self._full_text))
+        return QSize(width, super().sizeHint().height())
 
     def minimumSizeHint(self):
         return QSize(0, super().minimumSizeHint().height())

@@ -187,7 +187,7 @@ def run_ui_acceptance(app: QApplication, output: Path) -> int:
                     window.connection_button.click()
                     require(window.thread_pool.waitForDone(5_000), "Connection check did not finish")
                     app.processEvents()
-                    require(window.connection_status.text() == i18n.tr("Codex sign-in needed"),
+                    require(window.connection_status.text() == i18n.tr("Sign-in needed"),
                             "Connection result is missing or untranslated")
                     require(store.path.read_bytes() == state_before_connection, "Connection check changed settings")
                     card = window.settings_connection_card
@@ -331,6 +331,20 @@ def run_ui_acceptance(app: QApplication, output: Path) -> int:
                     snapshot.tabs.setCurrentIndex(snapshot.ALLOWANCE_TAB)
                     app.processEvents()
                     require(snapshot.grab().save(str(target / "usage-snapshot.png")), "Snapshot capture failed")
+                    require(not window.allowance_history.saved, "Usage history was saved without opting in")
+                    snapshot.tabs.setCurrentIndex(snapshot.HISTORY_TAB)
+                    app.processEvents()
+                    require(not snapshot.history_panel.isHidden(), "The usage check did not reach History")
+                    require(snapshot.grab().save(str(target / "usage-history.png")), "History capture failed")
+                    window.guide_button.click()
+                    window.show_welcome()
+                    require(window.thread_pool.waitForDone(5_000), "Welcome connection check did not finish")
+                    app.processEvents()
+                    for dialog, name in ((window.allowance_guide, "allowance-guide"), (window.welcome, "welcome")):
+                        require(dialog.isVisible(), f"{name} did not open")
+                        require(dialog.grab().save(str(target / f"{name}.png")), f"{name} capture failed")
+                        dialog.close()
+                    require(asdict(store.load()) == before, "Opening a guide changed settings")
                     snapshot.tabs.setCurrentIndex(snapshot.ACTIVITY_TAB)
                     snapshot.activity_button.click()
                     require(window.thread_pool.waitForDone(5_000), "Token activity did not finish")

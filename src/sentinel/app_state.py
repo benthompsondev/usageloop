@@ -45,6 +45,7 @@ class AppSettings:
     antigravity_enabled: bool = False
     antigravity_background: bool = False
     agy_schedule: AgySchedule = AgySchedule()
+    welcome_seen: bool = False
 
     def pause_active(self, now: float) -> bool:
         return (
@@ -394,6 +395,8 @@ class AppStateStore:
                                           integrated=settings.get("antigravity_enabled") is True),
             antigravity_background=(settings.get("antigravity_enabled") is True
                                     and settings.get("antigravity_background") is True),
+            # Settings saved before the welcome existed belong to someone already set up.
+            welcome_seen=settings.get("welcome_seen") is not False,
         )
 
     def load_provider_cache(self) -> dict[str, ProviderViewState]:

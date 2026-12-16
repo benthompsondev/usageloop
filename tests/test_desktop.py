@@ -518,7 +518,7 @@ class DesktopTests(unittest.TestCase):
         self.assertEqual(
             "NOT CHECKED", window.provider_cards["codex"].status_label.text()
         )
-        self.assertEqual("Check your Codex usage", window.overall_title.text())
+        self.assertEqual("See how much you have left", window.overall_title.text())
         self.assertIn("Scheduling is optional", window.overall_detail.text())
         self.assertEqual("primaryButton", window.refresh_usage_button.objectName())
         self.assertTrue(window.recheck_dashboard_button.isHidden())
@@ -670,7 +670,7 @@ class DesktopTests(unittest.TestCase):
         self.assertEqual(1, window.pages.currentIndex())
         self.assertEqual(1, len(window.thread_pool.workers))
         window.thread_pool.run_next()
-        self.assertEqual("Codex sign-in needed", window.connection_status.text())
+        self.assertEqual("Sign-in needed", window.connection_status.text())
         self.assertEqual(["runtime:1"], provider.connection_reads)
         self.assertEqual(0, provider.probe_calls)
         self.assertEqual(0, provider.action_calls)
@@ -717,7 +717,7 @@ class DesktopTests(unittest.TestCase):
         self.assertFalse(window.connection_button.isEnabled())
         window.thread_pool.run_next()
 
-        self.assertEqual("Codex sign-in needed", window.connection_status.text())
+        self.assertEqual("Sign-in needed", window.connection_status.text())
         self.assertIn("Connection check: sign_in_required", window.diagnostic_text.text())
         self.assertIsNone(window.monitor_snapshot)
         self.assertTrue(window.connection_button.isEnabled())
@@ -1249,7 +1249,7 @@ class DesktopTests(unittest.TestCase):
         )
         sections = (
             guide.split("Automation has three local schedule choices:", 1)[1].split("##", 1)[0],
-            guide.split("## First run", 1)[1].split("##", 1)[0],
+            guide.split("### Set up scheduling", 1)[1].split("##", 1)[0],
         )
         for section in sections:
             for index in range(window.schedule_mode.count()):
@@ -1859,7 +1859,7 @@ class DesktopTests(unittest.TestCase):
         self.assertEqual([], pool.workers)
         self.assertEqual(0, provider.sync_calls)
         self.assertEqual(
-            "Codex not available", window.provider_cards["codex"].sync_status.text()
+            "ChatGPT or Codex not found", window.provider_cards["codex"].sync_status.text()
         )
 
     def test_old_fixed_countdown_does_not_trigger_provider_work(self):

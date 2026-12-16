@@ -22,7 +22,6 @@ from PySide6.QtCore import (
 from PySide6.QtGui import QCloseEvent, QDesktopServices, QIcon
 from PySide6.QtWidgets import (
     QApplication,
-    QComboBox,
     QFrame,
     QGridLayout,
     QHBoxLayout,
@@ -49,6 +48,8 @@ from .agy_card import AntigravityCard
 from .agy_controls import AgyControls
 from .app_controller import ApplicationController, detect_provider
 from .activity import RecentStartsDialog, activity_time
+from .allowance_guide import AllowanceGuide
+from .allowance_history import AllowanceHistory, forecast, recent_use
 from .app_state import (
     AppSettings,
     ProviderViewState,
@@ -67,6 +68,7 @@ from .schedule import DAILY, WEEKLY, schedule_summary
 from .diagnostics import ConnectionStatus, describe_connection, technical_summary
 from .history import HistoryStateError
 from .ui_components import (
+    Choice,
     Disclosure,
     ElidingLabel,
     MeterBar,
@@ -89,11 +91,12 @@ from .ui_components import (
 )
 from .ui_icons import make_icon
 from .ui_theme import TOKENS, desktop_stylesheet
+from .welcome import WelcomeDialog
 from .update_ui import UpdatePanel
 from .updates import GitHubReleaseUpdater
 from .usage_snapshot import (
     MiniUsageWindow, MonitoringOptions, UsageCards, UsageSnapshotDialog,
-    advice_text, tray_allowance, tray_resets, window_label,
+    advice_text, plan_label, tray_allowance, tray_resets, window_label,
 )
 
 
@@ -178,6 +181,7 @@ class MainWindow(QMainWindow):
         self.platform_name = platform_name or platform_label()
         self.is_windows = self.platform_name == "Windows"
         self.confirm_enable = confirm_enable or self._confirm_enable
+        self.confirm_clear_history: Callable[[], bool] = self._confirm_clear_history
         self.confirm_bootstrap = confirm_bootstrap or self._confirm_bootstrap
         self.active_operations: dict[str, str] = {}
         self._probe_context: dict[str, tuple[ProviderViewState, ProviderViewState, bool, bool]] = {}
@@ -192,11 +196,16 @@ class MainWindow(QMainWindow):
         self.connection_result: tuple[str | None, ConnectionStatus] | None = None
         self.monitor_snapshot: MonitoringSnapshot | None = None
         self.mini_usage_window: MiniUsageWindow | None = None
+        self.allowance_guide: AllowanceGuide | None = None
+        self.welcome: WelcomeDialog | None = None
         self.monitor_read_failed = False
         self.monitor_identity: str | None = None
         self.monitor_next_read = 0.0
         self.monitor_notifications_available = False
         self.monitor_notices = MonitoringNoticeLog(controller.store.path.with_name("monitor-notices.json"))
+        self.allowance_history = AllowanceHistory(controller.store.path.with_name("allowance-history.jsonl"))
+        if self.allowance_history.saved:
+            self.allowance_history.prune(time.time())
         self._last_history_signature = None
 
         self.setWindowTitle(PRODUCT.display_name)
@@ -311,7 +320,7 @@ class MainWindow(QMainWindow):
         # The qualifier is shown whole or not at all (see _fit_header), so it
         # never sets the brand's floor. Its catalogue text carries leading
         # spaces as a spacer; the layout spacing does that job instead.
-        self.wordmark_qualifier = ElidingLabel(tr("  for Codex").strip())
+        self.wordmark_qualifier = ElidingLabel(tr("  for ChatGPT & Codex").strip())
         self.wordmark_qualifier.setObjectName("wordmarkQualifier")
         wordmark.addWidget(first, 0, Qt.AlignmentFlag.AlignBaseline)
         wordmark.addWidget(second, 0, Qt.AlignmentFlag.AlignBaseline)
@@ -421,7 +430,7 @@ class MainWindow(QMainWindow):
         genuinely tiny windows: the tagline, then the trust chip, are hidden
         rather than allowed to clip. Navigation is never hidden.
 
-        Drop order as space runs out: the tagline, then the "for Codex"
+        Drop order as space runs out: the tagline, then the "for ChatGPT & Codex"
         qualifier, then the trust chip, then the navigation icons. Each is
         shown whole or not at all, and navigation text is never cut.
         """
@@ -517,7 +526,7 @@ class MainWindow(QMainWindow):
         return scroll, root, intro_label
 
     def _build_dashboard(self) -> QWidget:
-        page, root, _ = self._page(tr("Codex usage and schedule"), "")
+        page, root, _ = self._page(tr("ChatGPT & Codex usage"), "")
         self.dashboard_clarifier = QLabel(
             tr("UsageLoop does not add quota or bypass limits. It uses one minimal request to start "
             "your normal next window.")
@@ -563,7 +572,7 @@ class MainWindow(QMainWindow):
         self.connection_dashboard_button = QPushButton(tr("Check connection"))
         self.connection_dashboard_button.setObjectName("secondaryButton")
         set_button_icon(self.connection_dashboard_button, "plug")
-        self.connection_dashboard_button.clicked.connect(self._open_connection_check)
+        self.connection_dashboard_button.clicked.connect(self._fix_connection)
         self.connection_dashboard_button.hide()
         overall_copy.addWidget(self.connection_dashboard_button, 0, Qt.AlignmentFlag.AlignLeft)
         self.recheck_dashboard_button = QPushButton(tr("Recheck Codex compatibility"))
@@ -584,6 +593,9 @@ class MainWindow(QMainWindow):
         allowance_column = QVBoxLayout()
         allowance_column.setSpacing(14)
         allowance_column.addWidget(self.usage_cards.allowance)
+        self.guide_button = RowButton(tr("What uses this allowance?"), "info")
+        self.guide_button.clicked.connect(self.show_allowance_guide)
+        allowance_column.addWidget(self.guide_button)
         # The last card in each column absorbs spare height, so the two
         # columns finish on one line instead of leaving a ragged gap.
         allowance_column.addWidget(self.usage_cards.banked, 1)
@@ -645,15 +657,26 @@ class MainWindow(QMainWindow):
         clock_details.addWidget(self.dashboard_clarifier)
 
         activity, activity_layout = make_surface_card(
-            tr("Codex activity"), tr("See which days you used Codex most."), icon="bar_chart",
+            tr("Usage history"), tr("See how your allowance has changed, and which days you used Codex most."),
+            icon="trend_up",
         )
         activity_layout.setContentsMargins(24, 20, 24, 20)
-        self.activity_dashboard_button = QPushButton(tr("View activity"))
+        self.history_dashboard_button = QPushButton(tr("View history"))
+        self.history_dashboard_button.setObjectName("secondaryButton")
+        set_button_icon(self.history_dashboard_button, "trend_up")
+        self.history_dashboard_button.clicked.connect(
+            lambda: self.show_usage_snapshot(tab=UsageSnapshotDialog.HISTORY_TAB, refresh=False))
+        self.activity_dashboard_button = QPushButton(tr("Codex activity"))
         self.activity_dashboard_button.setObjectName("secondaryButton")
-        set_button_icon(self.activity_dashboard_button, "trend_up")
+        set_button_icon(self.activity_dashboard_button, "bar_chart")
         self.activity_dashboard_button.clicked.connect(
             lambda: self.show_usage_snapshot(tab=UsageSnapshotDialog.ACTIVITY_TAB, refresh=False))
-        activity_layout.addWidget(self.activity_dashboard_button, 0, Qt.AlignmentFlag.AlignLeft)
+        views = QHBoxLayout()
+        views.setSpacing(10)
+        views.addWidget(self.history_dashboard_button)
+        views.addWidget(self.activity_dashboard_button)
+        views.addStretch()
+        activity_layout.addLayout(views)
         activity_layout.addStretch(1)
         self.antigravity = AntigravityCard(
             self.controller.settings.antigravity_enabled, self.controller.settings.antigravity_background
@@ -690,7 +713,7 @@ class MainWindow(QMainWindow):
             tr("Language"), tr("Language changes take effect after restarting UsageLoop."),
             icon="globe",
         )
-        self.language_choice = QComboBox()
+        self.language_choice = Choice()
         self.language_choice.setAccessibleName(tr("Language"))
         for code, label in LANGUAGES:
             self.language_choice.addItem(tr(label) if code == "system" else label, code)
@@ -707,7 +730,13 @@ class MainWindow(QMainWindow):
         )
         self.monitoring_options = MonitoringOptions(self.controller.settings.monitoring)
         self.monitoring_options.changed.connect(self._monitoring_changed)
+        self.monitoring_options.history_cleared.connect(self._clear_history)
         monitoring_layout.addWidget(self.monitoring_options)
+        self.history_feedback = QLabel()
+        self.history_feedback.setProperty("muted", True)
+        self.history_feedback.setWordWrap(True)
+        self.history_feedback.hide()
+        monitoring_layout.addWidget(self.history_feedback)
         self.test_alert_button = QPushButton(tr("Send a test alert"))
         self.test_alert_button.setObjectName("secondaryButton")
         self.test_alert_button.clicked.connect(self._send_test_alert)
@@ -766,7 +795,7 @@ class MainWindow(QMainWindow):
         mode_copy.addWidget(self.schedule_mode_title)
         mode_copy.addWidget(self.schedule_explanation)
         schedule_row_layout.addLayout(mode_copy, 1)
-        self.schedule_mode = QComboBox()
+        self.schedule_mode = Choice()
         self.schedule_mode.setObjectName("scheduleModePicker")
         self.schedule_mode.setAccessibleName(tr("When should the next 5-hour window start?"))
         self.schedule_mode.addItem(tr("Continuous"), "continuous")
@@ -1335,7 +1364,7 @@ class MainWindow(QMainWindow):
             self.compatibility_status.setText(
                 tr("Checking usage and models. Allow about 30 seconds. No model request is sent."
                 if checking else
-                "Codex is not detected. Install and open Codex, then reopen UsageLoop."
+                "ChatGPT or Codex was not found. Install one, sign in, then reopen UsageLoop."
                 if not codex.installed else
                 codex.detail if needs_check else
                 "Compatibility confirmed. Your saved schedule and safety checks still apply.")
@@ -1343,6 +1372,7 @@ class MainWindow(QMainWindow):
             self.schedule_card.update_schedule(
                 self.controller.settings, codex, now=current,
                 next_action=operational.next_action,
+                weekly_only=self.monitor_snapshot is not None and self.monitor_snapshot.weekly_only,
             )
             self._set_overall_icon(
                 "✓" if operational.tone == "success" else
@@ -1388,6 +1418,9 @@ class MainWindow(QMainWindow):
         installed = codex is not None and codex.installed
         busy = self._detecting or bool(self.active_operations)
         self.connection_dashboard_button.setVisible(not installed or self.monitor_read_failed)
+        self._offer_setup(not installed)
+        if self.welcome is not None and self.welcome.isVisible():
+            self._present_welcome(installed=installed, busy=busy)
         self.connection_dashboard_button.setEnabled(not busy)
         self.refresh_usage_button.setEnabled(installed and not busy)
         self.refresh_usage_button.setText(tr("Refreshing usage…" if self.active_operations.get("codex") == "snapshot" else "Refresh usage"))
@@ -1425,17 +1458,24 @@ class MainWindow(QMainWindow):
                                  verified_reset_at: int | None) -> None:
         snapshot = self.monitor_snapshot
         interval = self.controller.settings.monitoring.interval_minutes
-        self.usage_cards.present(snapshot, now=now, interval=interval, verified_reset_at=verified_reset_at)
+        estimate = forecast(self.allowance_history.period("five_hour"), now) if snapshot is not None else None
+        self.usage_cards.present(snapshot, now=now, interval=interval, verified_reset_at=verified_reset_at,
+                                 estimate=estimate,
+                                 recent={name: recent_use(self.allowance_history.period(name), now)
+                                         for name in ("five_hour", "weekly")} if snapshot is not None else None)
         checked = tr("Last checked: {0}").format(activity_time(snapshot.quota.observed_at)) if snapshot else ""
         if checked and not snapshot.is_fresh(now, interval):
             checked += " · " + tr("Older reading")
+        plan = plan_label(snapshot.plan) if snapshot else ""
+        if plan:
+            checked += " · " + plan
         self.dashboard_usage_summary.setText(checked)
         self.dashboard_usage_summary.setVisible(bool(checked))
         self.dashboard_status_rule.setVisible(
             bool(checked) and self.dashboard_status_header.direction() == QBoxLayout.Direction.LeftToRight)
         if self.monitor_read_failed and self.overall_icon.property("tone") != "warning":
             self.overall_title.setText(tr("Couldn’t refresh usage."))
-            self.overall_detail.setText(tr("Try again or check your Codex connection."))
+            self.overall_detail.setText(tr("Try again, or check that ChatGPT or Codex is signed in."))
             self._set_overall_icon("!", "warning")
         elif snapshot is not None and schedule_status in {"first_run", "automation_off", "active_window"}:
             fresh = snapshot.is_fresh(now, interval)
@@ -1465,7 +1505,10 @@ class MainWindow(QMainWindow):
 
     def show_usage_snapshot(self, *, tab: int = 0, refresh: bool = True) -> None:
         if self.usage_snapshot is None:
-            self.usage_snapshot = UsageSnapshotDialog(self)
+            self.usage_snapshot = UsageSnapshotDialog(self, history=self.allowance_history)
+            self.usage_snapshot.set_keep_history(self.controller.settings.monitoring.keep_history)
+            self.usage_snapshot.keep_history_changed.connect(self.monitoring_options.keep.setChecked)
+            self.usage_snapshot.regular_checks_requested.connect(self.monitoring_options.check_regularly)
             self.usage_snapshot.read_requested.connect(lambda: self._start_monitor_read("snapshot"))
             self.usage_snapshot.activity_requested.connect(lambda: self._start_monitor_read("activity"))
             self.usage_snapshot.connection_requested.connect(self._open_connection_check)
@@ -1484,6 +1527,69 @@ class MainWindow(QMainWindow):
         if refresh and (self.monitor_snapshot is None or not self.monitor_snapshot.is_fresh(time.time(), interval)):
             self._start_monitor_read("snapshot")
 
+    def show_allowance_guide(self) -> None:
+        if self.allowance_guide is None:
+            self.allowance_guide = AllowanceGuide(self)
+            self.allowance_guide.check_requested.connect(self._measure_usage)
+        self.allowance_guide.show()
+        self.allowance_guide.raise_()
+        self.allowance_guide.activateWindow()
+
+    def _measure_usage(self) -> None:
+        self._start_monitor_read("snapshot")
+        # A check already under way answers this too. Anything else means none can start.
+        if self.active_operations.get("codex") != "snapshot":
+            self.allowance_guide.check_failed()
+
+    def offer_welcome(self) -> None:
+        """Show setup once, and only to someone who is new here."""
+        if not self.controller.settings.welcome_seen and self.controller.set_welcome_seen():
+            self.show_welcome()
+
+    def show_welcome(self) -> None:
+        if self.welcome is None:
+            self.welcome = WelcomeDialog(self.controller.settings.monitoring, self)
+            self.welcome.look_again.connect(self._start_detection)
+            self.welcome.check_requested.connect(self.check_codex_connection)
+            self.welcome.usage_requested.connect(lambda: self._start_monitor_read("snapshot"))
+            self.welcome.preferences_changed.connect(self._welcome_preferences)
+        self.welcome.show()
+        self.welcome.raise_()
+        self.welcome.activateWindow()
+        self.refresh_clock()
+
+    def _welcome_preferences(self, settings: MonitoringSettings) -> None:
+        self._monitoring_changed(settings)
+        self.monitoring_options.set_preferences(self.controller.settings.monitoring)
+
+    def _present_welcome(self, *, installed: bool, busy: bool) -> None:
+        connection = self.connection_result[1] if self.connection_result is not None else None
+        if installed and connection is None and not busy:
+            # The check only reads, so there's no reason to make someone press it.
+            self.check_codex_connection()
+            return
+        self.welcome.present(installed=installed, looking=self._detecting, busy=busy, connection=connection,
+                             checking=self.active_operations.get("codex") == "connection")
+
+    def _offer_setup(self, needed: bool) -> None:
+        """Setting up is the one useful action until there's something to read."""
+        self.refresh_usage_button.setHidden(needed)
+        button = self.connection_dashboard_button
+        name = "primaryButton" if needed else "secondaryButton"
+        if button.objectName() != name:
+            button.setObjectName(name)
+            button.setText(tr("Set up" if needed else "Check connection"))
+            set_button_icon(button, "plug")
+            button.style().unpolish(button)
+            button.style().polish(button)
+
+    def _fix_connection(self) -> None:
+        codex = self.controller.states.get("codex")
+        if codex is None or not codex.installed:
+            self.show_welcome()
+        else:
+            self._open_connection_check()
+
     def _start_monitor_read(self, action: str, *, background: bool = False) -> None:
         dialog = self.usage_snapshot
         visible = dialog is not None and dialog.isVisible()
@@ -1495,7 +1601,7 @@ class MainWindow(QMainWindow):
         provider = self.providers.get("codex")
         if state is None or not state.installed or state.runtime_identity is None or provider is None:
             if visible:
-                dialog.set_status(tr("Codex not available"), troubleshoot=True)
+                dialog.set_status(tr("ChatGPT or Codex not found"), troubleshoot=True)
             return
 
         identity = state.runtime_identity
@@ -1545,6 +1651,8 @@ class MainWindow(QMainWindow):
             self._clear_monitor_readings()
             if show_status:
                 dialog.set_status(tr("Codex changed. Refresh usage to check again."))
+            if self.allowance_guide is not None:
+                self.allowance_guide.check_failed()
             return
         self.monitor_identity = identity
         if action == "activity":
@@ -1553,8 +1661,11 @@ class MainWindow(QMainWindow):
             return
         self.monitor_snapshot = data
         self.monitor_read_failed = False
+        self.allowance_history.add(data, keep=self.controller.settings.monitoring.keep_history)
         if dialog is not None:
             dialog.set_snapshot(data)
+        if self.allowance_guide is not None:
+            self.allowance_guide.take(data)
         self._notify_monitor_read(data, now=time.time())
 
     def _notify_monitor_read(self, snapshot: MonitoringSnapshot, *, now: float) -> None:
@@ -1571,7 +1682,7 @@ class MainWindow(QMainWindow):
                 )
             else:
                 self.notification_requested.emit(
-                    tr("Codex allowance is low"),
+                    tr("ChatGPT & Codex allowance is low"),
                     tr("{0}: {1:g}% remaining").format(window_label(notice.window), notice.remaining),
                 )
 
@@ -1610,12 +1721,31 @@ class MainWindow(QMainWindow):
             self._show_persistence_warning()
 
     def _monitoring_changed(self, settings: MonitoringSettings) -> None:
-        interval_changed = settings.interval_minutes != self.controller.settings.monitoring.interval_minutes
+        before = self.controller.settings.monitoring
+        interval_changed = settings.interval_minutes != before.interval_minutes
         if not self.controller.set_monitoring(settings):
             self.monitoring_options.set_preferences(self.controller.settings.monitoring)
             self._show_persistence_warning()
-        elif interval_changed:
-            self.monitor_next_read = 0.0
+        else:
+            if interval_changed:
+                self.monitor_next_read = 0.0
+            if settings.keep_history and not before.keep_history:
+                self.allowance_history.save_latest()
+        if self.usage_snapshot is not None:
+            self.usage_snapshot.set_keep_history(self.controller.settings.monitoring.keep_history)
+            self.usage_snapshot.redraw_history()
+        if self.welcome is not None:
+            self.welcome.set_preferences(self.controller.settings.monitoring)
+        self.refresh_clock()
+
+    def _clear_history(self) -> None:
+        if not self.confirm_clear_history():
+            return
+        cleared = self.allowance_history.clear()
+        if self.usage_snapshot is not None:
+            self.usage_snapshot.redraw_history()
+        self.history_feedback.setText(tr("Usage history deleted." if cleared else "Couldn’t delete the usage history."))
+        self.history_feedback.show()
         self.refresh_clock()
 
     def _send_test_alert(self) -> None:
@@ -1969,6 +2099,8 @@ class MainWindow(QMainWindow):
                 self.monitor_next_read = time.monotonic() + self.controller.settings.monitoring.interval_minutes * 60
             if action == "snapshot":
                 self.monitor_read_failed = True
+                if self.allowance_guide is not None:
+                    self.allowance_guide.check_failed()
             if dialog is not None:
                 if activity_failed_in_view:
                     dialog.set_status(tr("Couldn’t load Codex activity."))
@@ -2274,6 +2406,16 @@ class MainWindow(QMainWindow):
             tr('{0} will use your signed-in Codex client only after its safety checks pass. It checks weekly allowance, sends one minimal request, then verifies the reset.\n\nStarting a window uses a small amount of your plan. An action whose outcome is unclear is never retried.').format(PRODUCT.display_name),
             QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.Cancel,
             QMessageBox.StandardButton.Yes,
+        )
+        return answer == QMessageBox.StandardButton.Yes
+
+    def _confirm_clear_history(self) -> bool:
+        answer = QMessageBox.question(
+            self,
+            tr("Delete usage history?"),
+            tr("This deletes the saved checks on this PC. It doesn’t change your allowance or schedule."),
+            QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.Cancel,
+            QMessageBox.StandardButton.Cancel,
         )
         return answer == QMessageBox.StandardButton.Yes
 

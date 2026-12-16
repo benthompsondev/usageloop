@@ -55,9 +55,9 @@ def operational_presentation(
                     tr("No reset clock verified yet"), tr("Sync schedule to read the current window."),
                     tr("Sync schedule to check the current window"), tray=tr("Waiting for Codex status"))
     if not state.installed:
-        return make("needs_attention", tr("Codex needs attention"),
-                    tr("Install and sign in to Codex before UsageLoop can check a window."),
-                    "warning", tr("NEEDS ATTENTION"), tr("Codex not found"),
+        return make("needs_attention", tr("Connect ChatGPT to see your usage"),
+                    tr("UsageLoop reads your allowance through the ChatGPT desktop app or Codex on this PC."),
+                    "warning", tr("NEEDS ATTENTION"), tr("ChatGPT or Codex not found"),
                     tr("No local Codex runtime is available."), tr("Start blocked until Codex is available."),
                     tray=tr("Needs attention"))
     if checking or state.status == "Checking":
@@ -71,8 +71,8 @@ def operational_presentation(
             and state.usage_checked_at is None and state.last_verified_at is None
             and state.reset_at is None
             and state.status != "Needs attention"):
-        return make("first_run", tr("Check your Codex usage"),
-                    tr("See your allowance and banked reset deadlines. Scheduling is optional."),
+        return make("first_run", tr("See how much you have left"),
+                    tr("Refresh reads your ChatGPT & Codex allowance. It doesn’t send a message. Scheduling is optional."),
                     "info", tr("NOT CHECKED"), tr("No reset clock verified yet"),
                     tr("Sync schedule to check the reset clock."),
                     tr("Automatic starts are off."), tray=tr("Automation off"))

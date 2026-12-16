@@ -257,6 +257,9 @@ class ApplicationController:
     def set_monitoring(self, settings: MonitoringSettings) -> bool:
         return self._save_settings(replace(self.settings, monitoring=settings))
 
+    def set_welcome_seen(self) -> bool:
+        return self._save_settings(replace(self.settings, welcome_seen=True))
+
     def set_start_with_windows(self, enabled: bool) -> bool:
         return self._save_settings(
             replace(self.settings, start_with_windows=bool(enabled))
