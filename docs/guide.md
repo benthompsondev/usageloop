@@ -165,16 +165,17 @@ All Antigravity options start off. Turning them off leaves your Codex settings a
 1. Install the [official Antigravity CLI](https://antigravity.google/docs/install/)
    (1.5.22 or later). The desktop app alone may not install it. Sign in and
    check that `agy usage` works in your terminal.
-2. Open **Settings → Track Antigravity usage**. Choose **Check Antigravity limits** there, on
-   the Dashboard, in the tray or in the mini view.
+2. Open **Settings → More subscriptions** and turn on **Google Antigravity**.
+   UsageLoop checks your limits once. Use **Refresh all** on the Dashboard, the tray
+   or the mini view after that.
 3. For background checks, turn on **Check limits every 10 minutes**.
    This reads your quota without sending a prompt. Scheduling works independently.
 
-![Antigravity settings on Windows](screenshots/1.6.1/antigravity-settings.png)
+![Antigravity and Claude in Settings, with background checks off](screenshots/1.7.1/subscriptions.png)
 
 These views share one reading from your usual CLI profile.
-Each check contacts Google. Readings expire after 15 minutes and clear if
-a check fails. The CLI reports [separate model groups](https://antigravity.google/docs/cli/commands/usage/).
+Each check contacts Google. If a check fails or a reading gets old, the last
+numbers stay on screen with a label and the time they were read. The CLI reports [separate model groups](https://antigravity.google/docs/cli/commands/usage/).
 The label “Claude / GPT” doesn’t mean your account has every model in the group.
 An absent bar means the CLI didn’t report a usable reading for that limit.
 
@@ -188,13 +189,16 @@ usual. UsageLoop checks each build for itself, so a normal Google update
 shouldn’t need a new UsageLoop release. Linux and partner models support quota
 checks only. There’s no partner wake request.
 
-1. Choose **Sign in to start Gemini windows** and use the same Google account.
-   Google handles this separate sign-in. It keeps your usual plugins,
+1. In **Schedules** on the Dashboard, find Gemini and choose **Sign in**. Use the same
+   Google account. Google handles this separate sign-in. It keeps your usual plugins,
    startup hooks and tools out of scheduled requests.
-2. On the Dashboard, choose **Check the clock** to verify the reset. Allow about a minute.
-   To start an unused window yourself, choose **Start one Gemini window** and confirm.
-3. For automatic starts, open **Gemini schedule**, choose a routine, tick
-   **Schedule Gemini windows** and save. Leave UsageLoop running and the PC awake.
+2. Open the **…** menu and choose **Check for a running window**. Allow about a minute.
+   This sends nothing. To start an unused window yourself, choose **Start a window now**
+   and confirm.
+3. For automatic starts, choose **Set up schedule**, turn on **Start Gemini windows for me**,
+   pick a routine and save. Leave UsageLoop running and the PC awake.
+
+![Gemini weekly routine with weekday and weekend start times](screenshots/1.7.1/gemini-schedule.png)
 
 **Once each day** checks at your chosen time. **Weekly routine** uses a
 different first time for each day and continues after resets until the
@@ -209,15 +213,15 @@ starts. Only a full, moving five-hour allowance with enough weekly quota
 can trigger a short Gemini request. A weekly-only account can still show
 usage. It can’t start a five-hour window. Low weekly quota suspends starts.
 
-**Pause until tomorrow** stops automatic starts until the next daily or
+**Pause** stops automatic starts until the next daily or
 weekly start. Google’s own clock can keep running. Turn off automatic starts
-to stop continuous scheduling. Turning off **Track Antigravity usage** also turns
+to stop continuous scheduling. Turning off **Google Antigravity** in Settings also turns
 off its schedule and background checks. A request already sent can’t be recalled.
 
-**Gemini history** distinguishes UsageLoop starts from Google renewals.
+**Start history** distinguishes UsageLoop starts from Google renewals.
 A change in usage alone can’t tell us who sent a request. If a start is
-unclear, UsageLoop won’t send another request to find out. Use **Sync
-schedule** to look for a confirmed new clock.
+unclear, UsageLoop won’t send another request to find out. Use **Check for a
+running window** to look for a confirmed new clock.
 
 Starts use the official CLI and included quota, with [credit fallback](https://antigravity.google/docs/cli/credits/)
 off for the run. The scheduler checks the CLI and Google sign-in, rejects
@@ -245,6 +249,31 @@ reinstalled. These are the fixes you’re most likely to need:
 Local records include reset times, rounded usage, start outcomes and a
 fingerprint of the scheduling account. UsageLoop doesn’t read conversation
 transcripts, copy credentials or store model replies.
+
+## Claude subscription
+
+UsageLoop can show the five-hour and weekly limits from your own Claude plan. This is
+separate from the Claude models Google includes with Antigravity, which use
+Google’s allowance.
+
+1. Install [Claude Code](https://code.claude.com/docs/en/setup) 2.1.273 or later and sign
+   in with your Claude plan. The Claude desktop app keeps its own sign-in, so you may
+   need to sign in to Claude Code once as well.
+2. Open **Settings → More subscriptions** and turn on **Claude subscription**.
+3. For background checks, turn on **Check limits every 10 minutes**.
+
+UsageLoop runs Claude Code’s own usage report. It sends no message and uses none of
+your allowance. Claude Code contacts Anthropic with the sign-in it already has.
+UsageLoop never reads Claude’s sign-in files or your conversations. An API key or a
+Console account has no plan limits to show.
+
+| Message | What to do |
+| --- | --- |
+| Install Claude Code | Install it, then check again. The Claude desktop app alone may not include it. |
+| Update Claude Code | Run `claude update` in a terminal. |
+| Sign in to Claude Code | Choose **Sign in to Claude**, finish in the window that opens, then refresh. |
+
+![Claude details with the five-hour and weekly limits](screenshots/1.7.1/claude.png)
 
 ## Interface language
 
