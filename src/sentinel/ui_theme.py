@@ -51,6 +51,103 @@ class ThemeTokens:
 TOKENS = ThemeTokens()
 
 
+@dataclass(frozen=True)
+class ProviderPalette:
+    """One provider's colours. Every card, bar, strip and icon reads them from here."""
+
+    accent: str
+    bright: str
+    deep: str
+    border: str
+    start: str
+    end: str
+
+
+PROVIDERS = {
+    "codex": ProviderPalette("#2EE6AC", "#48F0BE", "#1FD09A", "#23A581", "#0F3F36", "#0A1A22"),
+    "agy": ProviderPalette("#2AD4F0", "#57E4F8", "#16BFE0", "#2493B8", "#0C3653", "#0A1728"),
+    "claude": ProviderPalette("#FF9D73", "#FFB491", "#F58A5C", "#B56A49", "#43291F", "#15171E"),
+    "partner": ProviderPalette("#9AA8FF", "#B3BDFF", "#7F8FF5", "#5562BC", "#1F2757", "#101730"),
+}
+
+
+def _provider_styles() -> str:
+    rules = []
+    for name, p in PROVIDERS.items():
+        rules.append(f"""
+    QFrame#usageCard[provider="{name}"] {{
+        background: qlineargradient(x1:0, y1:0, x2:0.75, y2:1, stop:0 {p.start}, stop:1 {p.end});
+        border: 1px solid {p.border}; border-radius: 14px;
+    }}
+    QFrame#usageStrip[provider="{name}"] {{
+        background: qlineargradient(x1:0, y1:0, x2:1, y2:0, stop:0 {p.start}, stop:1 {p.end});
+        border: 1px solid {p.border}; border-radius: 12px;
+    }}
+    QFrame#usageStrip[provider="{name}"]:hover, QFrame#usageStrip[provider="{name}"]:focus {{
+        border-color: {p.accent};
+    }}
+    QPushButton#providerLink[provider="{name}"] {{
+        color: {p.accent}; background: transparent; border: 1px solid transparent; border-radius: 7px;
+        font-size: 15px; font-weight: 700; padding: 4px 4px 4px 0; text-align: left;
+    }}
+    QPushButton#providerLink[provider="{name}"]:hover {{ color: {p.bright}; }}
+    QPushButton#providerLink[provider="{name}"]:focus {{ border-color: {p.accent}; }}
+    QPushButton#providerAction[provider="{name}"] {{
+        color: #06131B; background: {p.accent}; border: 1px solid {p.bright}; border-radius: 9px;
+        font-size: 14px; font-weight: 700; padding: 9px 18px;
+    }}
+    QPushButton#providerAction[provider="{name}"]:hover {{ background: {p.bright}; }}
+    QPushButton#providerAction[provider="{name}"]:focus {{ border: 2px solid {TOKENS.text}; padding: 8px 17px; }}
+    QPushButton#providerAction[provider="{name}"]:disabled {{
+        color: {TOKENS.text_muted}; background: {TOKENS.surface_raised}; border-color: {TOKENS.border_strong};
+    }}""")
+    return "".join(rules) + f"""
+    QLabel#usageCardTitle {{ font-size: 24px; font-weight: 700; }}
+    QLabel#usageCardTitle[compact="true"] {{ font-size: 20px; }}
+    QLabel#usageCardSubtitle {{ font-size: 15px; color: #B4C2D2; }}
+    QLabel#usageLabel {{ font-size: 15px; color: #CBD6E2; }}
+    QLabel#usageCountdown {{ font-size: 23px; font-weight: 700; }}
+    QLabel#usageCountdown[compact="true"] {{ font-size: 19px; }}
+    QLabel#usageDate {{ font-size: 14px; color: #A9B8C9; }}
+    QLabel#usageSecondaryTitle {{ font-size: 17px; font-weight: 700; }}
+    QLabel#usageSecondaryReset {{ font-size: 15px; color: #CBD6E2; }}
+    QLabel#usageEmptyTitle {{ font-size: 19px; font-weight: 700; }}
+    QLabel#usageEmptyDetail {{ font-size: 14px; color: #B4C2D2; }}
+    QFrame#usageRule {{ background: rgba(170, 195, 220, 46); border: 0; }}
+    QLabel#stripTitle {{ font-size: 17px; font-weight: 700; }}
+    QLabel#stripDetail {{ font-size: 15px; color: #B4C2D2; }}
+    QLabel#stripValue {{ font-size: 17px; font-weight: 700; }}
+    QFrame#schedulePanel {{
+        background: qlineargradient(x1:0, y1:0, x2:0, y2:1, stop:0 #0F2031, stop:1 #0B1825);
+        border: 1px solid {TOKENS.border_strong}; border-radius: 14px;
+    }}
+    QLabel#schedulePanelTitle {{ font-size: 20px; font-weight: 700; }}
+    QFrame#scheduleRow {{
+        background: rgba(10, 21, 32, 150); border: 1px solid {TOKENS.border}; border-radius: 10px;
+    }}
+    QLabel#scheduleRowName {{ font-size: 16px; font-weight: 700; }}
+    QLabel#scheduleRowText {{ font-size: 14px; color: {TOKENS.text_soft}; }}
+    QPushButton#rowAction {{
+        background: rgba(19, 34, 51, 170); border: 1px solid #34495F; border-radius: 9px;
+        color: {TOKENS.text}; font-size: 14px; font-weight: 600; padding: 7px 14px;
+    }}
+    QPushButton#rowAction:hover {{ background: {TOKENS.surface_hover}; border-color: #4C6580; }}
+    QPushButton#rowAction:focus {{ border-color: {TOKENS.accent}; }}
+    QPushButton#rowAction:disabled {{ color: {TOKENS.text_faint}; border-color: {TOKENS.border}; }}
+    QPushButton#rowAction::menu-indicator {{ image: none; width: 0; }}
+    QPushButton#backLink {{
+        background: transparent; border: 1px solid transparent; border-radius: 7px;
+        color: {TOKENS.text_soft}; font-size: 14px; font-weight: 600; padding: 4px 8px 4px 2px;
+    }}
+    QPushButton#backLink:hover {{ color: {TOKENS.text}; }}
+    QPushButton#backLink:focus {{ border-color: {TOKENS.accent}; }}
+    QMenu::item {{ padding: 8px 18px 8px 14px; border-radius: 6px; }}
+    QMenu::item:selected {{ background: {TOKENS.surface_hover}; }}
+    QMenu::item:disabled {{ color: {TOKENS.text_muted}; }}
+    QMenu::separator {{ height: 1px; background: {TOKENS.border}; margin: 5px 8px; }}
+    """
+
+
 def desktop_stylesheet(tokens: ThemeTokens = TOKENS) -> str:
     """Return the one app-wide style sheet built from semantic tokens."""
 
@@ -423,4 +520,4 @@ def desktop_stylesheet(tokens: ThemeTokens = TOKENS) -> str:
         border: 1px solid {tokens.border_strong}; padding: 6px;
     }}
     QMessageBox {{ background: {tokens.background}; }}
-    """
+    """ + _provider_styles()
