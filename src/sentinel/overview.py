@@ -145,10 +145,12 @@ class Overview(QWidget):
             row.setVisible(key in views)
         self.partner.setVisible(partner is not None and bool(partner.windows))
         if partner is not None and partner.windows:
-            amount, _ = headline(partner, now)
+            amount, countdown = headline(partner, now)
             second = partner.windows[1] if len(partner.windows) > 1 else None
-            self.partner.present(amount, short_label(second) + " " + percent_text(second.remaining)
-                                 if second is not None and second.remaining is not None else "",
+            beside = (short_label(second) + " " + percent_text(second.remaining)
+                      if second is not None and second.remaining is not None else "")
+            # With nothing left, when it comes back matters more than the week.
+            self.partner.present(amount, countdown if partner.windows[0].remaining == 0 else beside,
                                  detail=tr("Claude & GPT via Google") + (" · " + tr("Older reading") if partner.stale else ""))
         count = snapshot.quota.reset_credit_count if snapshot is not None else None
         self.resets.setVisible(bool(count))

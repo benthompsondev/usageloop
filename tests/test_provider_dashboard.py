@@ -333,6 +333,13 @@ class DashboardTests(unittest.TestCase):
         self.assertIn("Resets in 1h", self.window.overview.cards["claude"].primary.countdown.text())
         self.assertEqual("100% remaining", self.window.overview.partner.value.text())
         self.assertIn("64%", self.window.mini_usage_window.provider_panels["claude"].amount.text())
+        self.window.antigravity.present((*self.window.antigravity.buckets[:2],
+                                         Bucket("5h", 0, now + 4 * 3600, "Claude / GPT"),
+                                         Bucket("weekly", 50, now + 90_000, "Claude / GPT")), now)
+        settle()
+        self.assertIn("Resets in", self.window.overview.partner.second.text())
+        self.window.antigravity.present((*self.window.antigravity.buckets[:2], Bucket("5h", 100, None, "Claude / GPT")), now)
+        settle()
         self.window.overview.partner.clicked.emit()
         self.assertEqual("agy", self.window.dashboard_view)
         self.assertEqual("No window running", self.window.partner_card.primary.countdown.text())

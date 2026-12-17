@@ -39,10 +39,10 @@ class ScheduleDialog(QDialog):
         super().__init__(parent)
         self.setObjectName("appRoot")
         self.setWindowTitle(title)
-        self.setMinimumWidth(592)
+        self.setMinimumWidth(652)
         layout = QVBoxLayout(self)
-        layout.setContentsMargins(22, 18, 22, 18)
-        layout.setSpacing(12)
+        layout.setContentsMargins(22, 16, 22, 16)
+        layout.setSpacing(10)
         heading = note(title)
         heading.setObjectName("schedulePanelTitle")
         layout.addWidget(heading)
@@ -66,6 +66,7 @@ class ScheduleDialog(QDialog):
         form = QGridLayout()
         layout.addLayout(form)
         form.setHorizontalSpacing(14)
+        form.setVerticalSpacing(8)
         self.labels = []
         self.times = []
         for label, stamp in zip(

@@ -471,7 +471,7 @@ def run_ui_acceptance(app: QApplication, output: Path) -> int:
                         layout.endLayout()
                         glyphs = [glyph for run in layout.glyphRuns() for glyph in run.glyphIndexes()]
                         require(bool(glyphs) and all(glyphs), "Japanese glyphs missing")
-                    report["languages"].append({"language": language, "pages": 3,
+                    report["languages"].append({"language": language, "pages": 4,
                         "sizes": [[720, 560], [1366, 768]], "manual_update": True,
                         "language_saved_without_settings_changes": True, "usage_snapshot": True,
                         "connection_check": True, "activity_refresh": True,

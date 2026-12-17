@@ -7,8 +7,12 @@ root = Path(SPEC).resolve().parents[1]
 sys.path.insert(0, str(root / "src"))
 from sentinel.product import PRODUCT
 
+# scripts/build-preview.ps1 passes --preview. Release builds pass nothing.
+preview = "--preview" in sys.argv
+app_name = Path(PRODUCT.executable_name).stem + (" Preview" if preview else "")
+
 a = Analysis(
-    [str(root / "packaging" / "entrypoint.py")],
+    [str(root / "packaging" / ("preview.py" if preview else "entrypoint.py"))],
     pathex=[str(root / "src")],
     binaries=[],
     datas=[],
@@ -36,7 +40,7 @@ exe = EXE(
     a.scripts,
     [],
     exclude_binaries=True,
-    name=Path(PRODUCT.executable_name).stem,
+    name=app_name,
     debug=False,
     bootloader_ignore_signals=False,
     strip=False,
@@ -58,5 +62,5 @@ coll = COLLECT(
     strip=False,
     upx=True,
     upx_exclude=[],
-    name=Path(PRODUCT.executable_name).stem,
+    name=app_name,
 )
