@@ -1,7 +1,7 @@
 # Claude integration: working record
 
-Last updated December 16, 2026, on `claude/usageloop-1.7.1`. Nothing here is released.
-Ben reviews the screenshots and the preview build before any merge or release.
+Last updated December 16, 2026. Version 1.7.1 ships Claude tracking only. Scheduled Claude
+starts are in the code but switched off, and nothing in the app offers them.
 
 ## Where it stands
 
@@ -10,7 +10,7 @@ Ben reviews the screenshots and the preview build before any merge or release.
 | Five-hour and weekly limits, plan name, reset countdowns | Built and read live from a Pro plan on Claude Code 2.1.348 |
 | Dashboard, details, mini view, tray, Refresh all, ten-minute checks, low alerts | Built and tested |
 | Finding Claude Code, sign-in help, API-account and account-change handling | Built and tested |
-| Manual start, daily, weekly and continuous schedules, pause, history | Built and tested against a simulated Claude Code. No scheduled start has been confirmed live |
+| Manual start, daily, weekly and continuous schedules, pause, history | Switched off. Tested against a simulated Claude Code. No scheduled start has been confirmed live |
 
 ## What was observed
 
@@ -39,9 +39,13 @@ Ben reviews the screenshots and the preview build before any merge or release.
    Run one copy at a time.
 2. **Anthropic’s terms.** See below. This is Ben’s decision.
 
-If either one isn’t settled by release day, ship tracking without starts. Pass
-`supported=False` when `desktop.py` creates `ClaudeControls`, then retake the screenshots that
-show a Claude schedule. The release notes and guide only describe tracking for now.
+Both need an answer before starts ship. `ClaudeControls.offered` is the switch. While it’s
+`False` there is no Claude schedule row, Settings button or start history, and the scheduler won’t
+run even if a saved schedule exists. `test_claude_is_read_only` covers that. The last version
+with the controls showing is on the `claude/claude-window-starts` branch.
+
+When turning it on, also update the About page, release notes, guide and screenshots, which
+now say only Codex and Gemini have schedules.
 
 ## How a start works
 
@@ -72,8 +76,7 @@ The same page limits use of Anthropic’s logos, so the Claude and ChatGPT cards
 
 `scripts/build-preview.ps1` makes `UsageLoop Preview.exe`, with its own data folder, startup
 entry and single-instance lock. It never starts a Codex or Gemini window, because
-an installed copy may hold the same schedule. Claude starts work there and are off until
-someone turns them on. `tests/test_preview_build.py` covers this.
+an installed copy may hold the same schedule. `tests/test_preview_build.py` covers this.
 
 Earlier work is on the `claude-provider` branch: `docs/CLAUDE_PROVIDER_FEASIBILITY.md`
 and `docs/CLAUDE_ANCHORING_EXPERIMENT.md`.

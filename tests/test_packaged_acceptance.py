@@ -36,7 +36,7 @@ class PackagedAcceptanceTests(unittest.TestCase):
                     "about-1366x768.png", "about-720x560.png", "banked-resets.png", "confirmation.png",
                     "connection.png", "dashboard-1366x768.png", "dashboard-720x560.png", "dashboard-usage.png",
                     "mini-usage.png", "settings-1366x768.png", "settings-720x560.png", "token-activity.png",
-                    *(["agy-schedule.png", "claude-schedule.png"] if os.name == "nt" else []),
+                    *(["agy-schedule.png"] if os.name == "nt" else []),
                     "providers-mini.png", "overview-720.png", "overview-1366.png", "details-agy.png", "details-claude.png",
                     "update-available.png", "usage-snapshot.png", "weekly-schedule.png",
                     "usage-history.png", "allowance-guide.png", "welcome.png",

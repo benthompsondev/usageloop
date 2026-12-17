@@ -380,7 +380,7 @@ class DashboardTests(unittest.TestCase):
         from sentinel.claude_usage import problem_for
         self.window.claude.fail(problem_for("sign_in_required"))
         settle()
-        if self.window.claude_controls.supported:
+        if self.window.claude_controls.can_sign_in:
             with patch.object(self.window.claude_controls, "sign_in") as sign_in:
                 self.window.overview.cards["claude"].action.click()
             sign_in.assert_called_once()
@@ -390,25 +390,47 @@ class DashboardTests(unittest.TestCase):
         rows = self.window.overview.rows
         self.assertTrue(all(row.isVisible() for row in rows.values()))
         self.assertTrue(all(row.pill.text() == "Off" for row in rows.values()))
-        if not self.window.claude_controls.supported:
+        if not self.window.agy_controls.supported:
             return
-        self.controller.set_claude_schedule(AgySchedule(True, "daily", account_tag="a" * 64))
-        self.window.claude_controls.changed()
-        self.assertEqual(["Off", "Off", "On"], [rows[key].pill.text() for key in ("codex", "agy", "claude")])
-        rows["claude"].action.click()
-        self.assertEqual("Paused", rows["claude"].pill.text())
-        self.assertEqual("Off", rows["agy"].pill.text())
+        self.controller.set_agy_schedule(AgySchedule(True, "daily", account_tag="a" * 64))
+        self.window.agy_controls.changed()
+        self.assertEqual(["Off", "On"], [rows[key].pill.text() for key in ("codex", "agy")])
+        rows["agy"].action.click()
+        self.assertEqual("Paused", rows["agy"].pill.text())
+        self.assertEqual("Off", rows["codex"].pill.text())
         self.assertFalse(self.store.load().automation_enabled)
+
+    def test_claude_is_read_only(self):
+        """Even a saved schedule can't send, and nothing on screen offers one."""
+        self.turn_on("agy", "claude")
+        controls = self.window.claude_controls
+        self.controller.set_claude_schedule(AgySchedule(True, "continuous", account_tag="a" * 64))
+        with patch("sentinel.claude_controls.ClaudeCli") as cli:
+            controls.changed()
+            controls.evaluate()
+            controls.run("bootstrap")
+        cli.assert_not_called()
+        self.assertIsNone(controls.active)
+        self.assertEqual([], controls.rows)
+        self.assertEqual({"codex", "agy"}, set(self.window.overview.rows))
+        self.assertNotIn("claude", self.window.start_history.filters)
+        self.window.show_start_history("claude")
+        self.assertTrue(self.window.start_history.filters["all"].isChecked())
+        self.window.show_provider_settings()
+        settle()
+        parts = self.window.provider_settings["claude"]
+        self.assertTrue(parts["check"].isVisible())
+        self.assertFalse(parts["schedule"].isVisible())
 
     def test_history_lists_every_provider_and_survives_one_bad_file(self):
         self.turn_on("agy", "claude")
-        self.window.claude_controls.history.path.write_text("damaged", encoding="utf-8")
-        self.window.show_start_history("claude")
+        self.window.agy_controls.history.path.write_text("damaged", encoding="utf-8")
+        self.window.show_start_history("agy")
         self.assertEqual(self.window.HISTORY_PAGE, self.window.pages.currentIndex())
-        self.assertTrue(self.window.start_history.filters["claude"].isChecked())
-        self.assertEqual(["Claude"], self.window.start_history.rows()[1])
+        self.assertTrue(self.window.start_history.filters["agy"].isChecked())
+        self.assertEqual(["Gemini"], self.window.start_history.rows()[1])
         self.window.start_history.select("all")
-        self.assertEqual(([], ["Claude"]), self.window.start_history.rows())
+        self.assertEqual(([], ["Gemini"]), self.window.start_history.rows())
 
     def test_layout_holds_from_narrow_to_wide(self):
         self.turn_on("agy", "claude")

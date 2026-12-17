@@ -175,7 +175,7 @@ def check_providers(window, store, target: Path, before: dict) -> None:
     original = controller.settings
     if window.agy_controls.supported:
         from .schedule_controls import ScheduleDialog
-        for controls in (window.agy_controls, window.claude_controls):
+        for controls in filter(lambda each: each.supported, (window.agy_controls, window.claude_controls)):
             editor = controls.dialog(controls.plan())
             require(isinstance(editor, ScheduleDialog) and not editor.plan().enabled, "A schedule defaulted on")
             editor.mode.setCurrentIndex(editor.mode.findData("weekly"))
@@ -194,11 +194,9 @@ def check_providers(window, store, target: Path, before: dict) -> None:
             capture(editor, f"{controls.provider}-schedule.png")
             editor.reject()
             editor.deleteLater()
-        controller.settings = replace(original, agy_schedule=AgySchedule(True, "weekly"),
-                                      claude_schedule=AgySchedule(True, "continuous"))
-        for controls, left in ((window.agy_controls, 9100), (window.claude_controls, 12000)):
-            controls.reset, controls.notice = int(observed + left), ""
-            controls.render()
+        controller.settings = replace(original, agy_schedule=AgySchedule(True, "weekly"))
+        window.agy_controls.reset, window.agy_controls.notice = int(observed + 9100), ""
+        window.agy_controls.render()
     for width, columns in ((720, 2), (1366, 3)):
         window.resize(width, 900)
         window.refresh_clock()

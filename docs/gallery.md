@@ -5,7 +5,7 @@ Use the [README](../README.md) to download the Windows or Linux build.
 
 ## Dashboard
 
-![ChatGPT and Codex, Antigravity and Claude side by side, with every schedule underneath](screenshots/1.7.1/dashboard.png)
+![ChatGPT and Codex, Antigravity and Claude side by side, with the Codex and Gemini schedules underneath](screenshots/1.7.1/dashboard.png)
 
 Only track ChatGPT and Codex? You get the full-width view:
 

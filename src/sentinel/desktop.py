@@ -721,7 +721,8 @@ class MainWindow(QMainWindow):
         root.addLayout(columns)
         outer.addWidget(self.codex_panel)
 
-        self.overview = Overview(self.codex_row.row, self.agy_controls.make_row(), self.claude_controls.make_row())
+        self.overview = Overview(self.codex_row.row, self.agy_controls.make_row(),
+                                 self.claude_controls.make_row() if self.claude_controls.offered else None)
         outer.addWidget(self.overview)
         self.partner_card = UsageCard("partner", tr("Partner models"), tr("Claude & GPT via Google"), "partner", details=False)
         self.agy_details = ProviderDetails(
@@ -730,7 +731,7 @@ class MainWindow(QMainWindow):
             UsageStrip("claude", tr("Claude subscription"), tr("Your own Claude plan. Separate from the models Google includes."), "claude"))
         self.claude_details = ProviderDetails(
             "claude", [UsageCard("claude", "Claude", tr("Direct subscription"), "claude", details=False)],
-            self.claude_controls.make_row(),
+            self.claude_controls.make_row() if self.claude_controls.offered else None,
             UsageStrip("partner", tr("Antigravity partner models"), tr("Claude through Google. Separate from this plan."), "partner"))
         self.claude_details.about.setText(tr(
             "Claude counts claude.ai, Claude Code and the desktop app together, so this is everything you used on this plan."))
@@ -803,7 +804,7 @@ class MainWindow(QMainWindow):
             QDesktopServices.openUrl(QUrl(AGY_INSTALL_URL if key == "agy" else CLAUDE_INSTALL_URL))
             # The next press checks again instead of reopening the page.
             reader.ready_again()
-        elif kind == "sign_in" and self.claude_controls.supported:
+        elif kind == "sign_in" and self.claude_controls.can_sign_in:
             self.claude_controls.sign_in()
             reader.ready_again()
         else:
@@ -829,11 +830,13 @@ class MainWindow(QMainWindow):
             button.clicked.connect(lambda _checked=False, tab=tab: self.show_usage_snapshot(tab=tab, refresh=False))
             views.addWidget(button, 1)
         root.addLayout(views)
-        self.start_history = StartHistory({
+        sources = {
             "codex": lambda: codex_rows(getattr(self.providers.get("codex"), "history", None)),
             "agy": lambda: provider_rows("agy", self.agy_controls.history.recent_events(limit=40)),
-            "claude": lambda: provider_rows("claude", self.claude_controls.history.recent_events(limit=40)),
-        }, (OSError, HistoryStateError, ValueError))
+        }
+        if self.claude_controls.offered:
+            sources["claude"] = lambda: provider_rows("claude", self.claude_controls.history.recent_events(limit=40))
+        self.start_history = StartHistory(sources, (OSError, HistoryStateError, ValueError))
         root.addWidget(self.start_history)
         root.addStretch(1)
         return page
@@ -1330,7 +1333,7 @@ class MainWindow(QMainWindow):
         version.setObjectName("secondaryMetric")
         story.addWidget(version)
         self.about_description = QLabel(
-            tr("Codex, Gemini and Claude each start a five-hour window when you use them. If one ends while "
+            tr("Codex and Gemini each start a five-hour window when you use them. If one ends while "
             "you’re away, the next normally waits until you come back. With this PC awake, UsageLoop can start "
             "it with one short request from your included allowance, so its reset clock is already counting "
             "down when you return. UsageLoop does not increase your quota or bypass limits.")
@@ -1348,7 +1351,7 @@ class MainWindow(QMainWindow):
 
         self.about_steps: list[QFrame] = []
         for number, title, detail in (
-            ("1", tr("You turn on a schedule"), tr("Codex, Gemini and Claude each have their own. They all start off.")),
+            ("1", tr("You turn on a schedule"), tr("Codex and Gemini each have their own. They both start off.")),
             ("2", tr("UsageLoop starts the next one"), tr("One minimal request can begin it while this PC is awake.")),
             ("3", tr("No shortcuts or extra quota"), tr("Your existing limits and weekly protection still apply.")),
         ):

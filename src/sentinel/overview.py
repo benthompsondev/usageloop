@@ -102,7 +102,7 @@ class Overview(QWidget):
     action_requested = Signal(str)
     resets_requested = Signal()
 
-    def __init__(self, codex_row: ScheduleRow, agy_row: ScheduleRow, claude_row: ScheduleRow):
+    def __init__(self, codex_row: ScheduleRow, agy_row: ScheduleRow, claude_row: ScheduleRow | None):
         super().__init__()
         layout = QVBoxLayout(self)
         layout.setContentsMargins(0, 0, 0, 0)
@@ -127,7 +127,7 @@ class Overview(QWidget):
         self.strips.addWidget(self.resets, 2)
         layout.addLayout(self.strips)
         self.schedules = SchedulePanel()
-        self.rows = {"codex": codex_row, "agy": agy_row, "claude": claude_row}
+        self.rows = {"codex": codex_row, "agy": agy_row, **({"claude": claude_row} if claude_row else {})}
         for row in self.rows.values():
             self.schedules.add(row)
         layout.addWidget(self.schedules)
@@ -175,7 +175,7 @@ class ProviderDetails(QWidget):
     details_requested = Signal(str)
     action_requested = Signal(str)
 
-    def __init__(self, key: str, cards: list[UsageCard], row: ScheduleRow, neighbour: UsageStrip):
+    def __init__(self, key: str, cards: list[UsageCard], row: ScheduleRow | None, neighbour: UsageStrip):
         super().__init__()
         self.key = key
         self.cards = cards
@@ -190,9 +190,10 @@ class ProviderDetails(QWidget):
         for card in cards:
             card.action_requested.connect(lambda: self.action_requested.emit(key))
         layout.addWidget(self.grid)
-        self.panel = SchedulePanel(tr("Schedule"))
-        self.panel.add(row)
-        layout.addWidget(self.panel)
+        if row is not None:
+            panel = SchedulePanel(tr("Schedule"))
+            panel.add(row)
+            layout.addWidget(panel)
         self.neighbour = neighbour
         layout.addWidget(neighbour)
         self.about = named_label("usageDate", wrap=True)

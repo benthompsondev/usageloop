@@ -110,7 +110,7 @@ class StartHistory(QFrame):
 
     def set_enabled(self, providers: set[str]) -> None:
         """Filters appear once there is more than one provider to tell apart."""
-        self.enabled = providers
+        self.enabled = providers = providers & set(self.sources)
         for key, button in self.filters.items():
             button.setVisible(len(providers) > 1 and (key == "all" or key in providers))
         if not any(button.isChecked() and not button.isHidden() for button in self.filters.values()):

@@ -3,8 +3,7 @@
 The preview has its own name, data folder, startup entry, language setting and
 single-instance lock, so it can run next to an installed copy. It never starts a
 Codex or Gemini window: the installed copy may hold the same schedule, and two
-copies could each send a request at the same moment. Claude starts are real,
-off by default, and not part of any release yet.
+copies could each send a request at the same moment.
 """
 
 from dataclasses import replace

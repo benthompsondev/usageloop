@@ -17,6 +17,9 @@ class ClaudeControls(ScheduleControls):
     provider, icon, name = "claude", "claude", "Claude"
     errors = ERRORS
     runtime_problems = {"runtime_missing", "runtime_outdated", "runtime_unreadable", "runtime_untrusted"}
+    # Built and tested, but not released. Nobody has watched one work unattended,
+    # and docs/claude-integration.md has an open question about Anthropic's terms.
+    offered = False
     build_problems = runtime_problems | {"usage_unrecognized", "sign_in_unconfirmed"}
     sign_in_problems = {"sign_in_required", "account_changed", "api_account"}
     transient = {"usage_unavailable", "timed_out"}

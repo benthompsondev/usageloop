@@ -153,12 +153,15 @@ class ScheduleControls(QObject):
              "reset_buffer", "busy", "provider_continued", "clock_recovered"}
     sync_mode = "sync"
 
+    offered = True  # False keeps a provider read only: no rows, no schedule, no sends.
+
     def __init__(self, window, history, *, supported=os.name == "nt"):
         super().__init__(window)
         self.window = window
         self.controller = window.controller
         self.history = history
-        self.supported = supported
+        self.can_sign_in = supported
+        self.supported = supported and self.offered
         self.active = None
         self.handled = None
         self.status = ""

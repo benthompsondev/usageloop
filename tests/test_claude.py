@@ -313,6 +313,9 @@ class ControlTests(unittest.TestCase):
         self.controller.settings = AppSettings(claude_enabled=True)
         self.cli = FakeClaude()
         self.reader = ClaudeReader(True)
+        offered = patch.object(ClaudeControls, "offered", True)
+        offered.start()
+        self.addCleanup(offered.stop)
         self.controls = ClaudeControls(window, self.reader)
         real = ClaudeOperationRunner
         for target in (

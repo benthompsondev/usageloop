@@ -262,7 +262,9 @@ Google’s allowance.
 2. Open **Settings → More subscriptions** and turn on **Claude subscription**.
 3. For background checks, turn on **Check limits every 10 minutes**.
 
-UsageLoop runs Claude Code’s own usage report. It sends no message and uses none of
+UsageLoop only reads your Claude limits. It can’t start Claude windows.
+
+It runs Claude Code’s own usage report. It sends no message and uses none of
 your allowance. Claude Code contacts Anthropic with the sign-in it already has.
 UsageLoop never reads Claude’s sign-in files or your conversations. An API key or a
 Console account has no plan limits to show.
