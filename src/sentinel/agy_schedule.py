@@ -63,7 +63,9 @@ class AgySchedule:
     def toggle_pause(self, now: float, *, timezone=None):
         if self.paused_until and now < self.paused_until:
             return replace(self, paused_until=None)
-        target = tomorrow_first_start(self.mode, now=now, hour=self.daily[0], minute=self.daily[1],
+        # A schedule that follows every reset has no first start of its own, so it
+        # rests until tomorrow at the daily time.
+        target = tomorrow_first_start(DAILY if self.mode == CONTINUOUS else self.mode, now=now, hour=self.daily[0], minute=self.daily[1],
                                       weekly_times=self.weekly, timezone=timezone)
         return replace(self, paused_until=target)
 

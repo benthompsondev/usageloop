@@ -45,6 +45,9 @@ class AppSettings:
     antigravity_enabled: bool = False
     antigravity_background: bool = False
     agy_schedule: AgySchedule = AgySchedule()
+    claude_enabled: bool = False
+    claude_background: bool = False
+    claude_schedule: AgySchedule = AgySchedule()
     welcome_seen: bool = False
 
     def pause_active(self, now: float) -> bool:
@@ -395,6 +398,11 @@ class AppStateStore:
                                           integrated=settings.get("antigravity_enabled") is True),
             antigravity_background=(settings.get("antigravity_enabled") is True
                                     and settings.get("antigravity_background") is True),
+            claude_enabled=settings.get("claude_enabled") is True,
+            claude_background=(settings.get("claude_enabled") is True
+                               and settings.get("claude_background") is True),
+            claude_schedule=AgySchedule.load(settings.get("claude_schedule"),
+                                             integrated=settings.get("claude_enabled") is True),
             # Settings saved before the welcome existed belong to someone already set up.
             welcome_seen=settings.get("welcome_seen") is not False,
         )

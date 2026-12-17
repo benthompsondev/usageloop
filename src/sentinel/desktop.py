@@ -44,8 +44,8 @@ from PySide6.QtWidgets import (
 
 from .i18n import LANGUAGES, format_datetime, language_preference, save_language, tr
 
-from .agy_card import AntigravityCard
 from .agy_controls import AgyControls
+from .agy_usage import AntigravityReader, INSTALL_URL as AGY_INSTALL_URL
 from .app_controller import ApplicationController, detect_provider
 from .activity import RecentStartsDialog, activity_time
 from .allowance_guide import AllowanceGuide
@@ -57,16 +57,21 @@ from .app_state import (
     format_countdown,
 )
 from .chain import WEEKLY_PROTECTION_PERCENT
+from .claude_controls import ClaudeControls
+from .claude_usage import ClaudeReader, INSTALL_URL as CLAUDE_INSTALL_URL
 from .branding import make_app_icon, render_mark
 from .host import platform_label
 from .monitoring import MonitoringNoticeLog, MonitoringSettings, MonitoringSnapshot, monitor_notices
+from .overview import CodexRow, Overview, ProviderDetails, codex_schedule, codex_view, headline
 from .product import PRODUCT
 from .presentation import operational_presentation
 from .provider_runtime import ProviderOperationResult
+from .provider_view import UsageCard, UsageStrip, checked_time, named_label, summary_line
 from .providers import CompatibilityResult
 from .schedule import DAILY, WEEKLY, schedule_summary
 from .diagnostics import ConnectionStatus, describe_connection, technical_summary
 from .history import HistoryStateError
+from .history_page import StartHistory, codex_rows, provider_rows
 from .ui_components import (
     Choice,
     Disclosure,
@@ -80,6 +85,7 @@ from .ui_components import (
     TimeEntry,
     ToggleSwitch,
     screen_ratio,
+    icon_label,
     set_button_icon,
     vertical_rule,
     daily_schedule_example,
@@ -90,7 +96,7 @@ from .ui_components import (
     automatic_start_history_copy,
 )
 from .ui_icons import make_icon
-from .ui_theme import TOKENS, desktop_stylesheet
+from .ui_theme import PROVIDERS, TOKENS, desktop_stylesheet
 from .welcome import WelcomeDialog
 from .update_ui import UpdatePanel
 from .updates import GitHubReleaseUpdater
@@ -157,7 +163,10 @@ def tray_tooltip_text(
 
 
 class MainWindow(QMainWindow):
-    PAGE_NAMES = ("Dashboard", "Settings", "About")
+    #: Page indices are stable. NAV_ORDER is only how the header lists them.
+    PAGE_NAMES = ("Dashboard", "Settings", "About", "History")
+    NAV_ORDER = (0, 3, 1, 2)
+    HISTORY_PAGE = 3
     tray_tooltip_changed = Signal(str)
     presentation_changed = Signal()
     notification_requested = Signal(str, str)
@@ -207,11 +216,13 @@ class MainWindow(QMainWindow):
         if self.allowance_history.saved:
             self.allowance_history.prune(time.time())
         self._last_history_signature = None
+        self._refresh_pending = False
 
         self.setWindowTitle(PRODUCT.display_name)
         self.setWindowIcon(make_app_icon())
         self.setMinimumSize(720, 560)
-        self.resize(1040, 720)
+        screen = QApplication.primaryScreen().availableGeometry()
+        self.resize(min(1180, max(720, screen.width() - 80)), min(820, max(560, screen.height() - 80)))
         self.setStyleSheet(desktop_stylesheet())
 
         app_root = QWidget()
@@ -228,6 +239,7 @@ class MainWindow(QMainWindow):
         self.pages.addWidget(
             self._build_about(updater or GitHubReleaseUpdater(), confirm_install)
         )
+        self.pages.addWidget(self._build_history())
         shell.addWidget(self.pages, 1)
         shell.addWidget(self._build_footer())
         self.setCentralWidget(app_root)
@@ -271,22 +283,35 @@ class MainWindow(QMainWindow):
         self.automation_timer = QTimer(self)
         self.automation_timer.timeout.connect(self.evaluate_automation)
         self.automation_timer.timeout.connect(self.agy_controls.evaluate)
+        self.automation_timer.timeout.connect(self.claude_controls.evaluate)
         self.automation_timer.start(15_000)
+        for source in (self.antigravity.updated, self.claude.updated,
+                       self.agy_controls.presented, self.claude_controls.presented):
+            source.connect(self._refresh_soon)
+        self.show_dashboard_view("codex" if self._single_provider() else "overview")
+        self.refresh_clock()
+
+    def _refresh_soon(self) -> None:
+        """Redraw once after a provider changes, however many signals it sent."""
+        if not self._refresh_pending:
+            self._refresh_pending = True
+            QTimer.singleShot(0, self._refresh_now)
+
+    def _refresh_now(self) -> None:
+        self._refresh_pending = False
         self.refresh_clock()
 
     #: Windows gives a maximized window an invisible resize border that hangs
     #: past each screen edge. Content flush against the layout edge lands under
     #: it and is clipped, so the header keeps a margin wider than that border.
-    HEADER_SIDE_MARGIN = 26
-    QUALIFIER_GAP = 8
-    CHIP_GAP = 10
+    HEADER_SIDE_MARGIN = 36
 
     def _build_header(self) -> QWidget:
-        """Brand on the left, navigation and trust chip pinned right.
+        """Brand on the left, navigation pinned right.
 
         The brand block is the only elastic item and it is allowed to shrink to
-        nothing, so the navigation and chip can never be pushed off the edge no
-        matter how narrow or wide the window gets.
+        nothing, so the navigation can never be pushed off the edge no matter how
+        narrow or wide the window gets.
         """
         header = QFrame()
         header.setObjectName("appHeader")
@@ -317,20 +342,10 @@ class MainWindow(QMainWindow):
         first.setObjectName("wordmarkPrimary")
         second = QLabel('Loop')
         second.setObjectName("wordmarkAccent")
-        # The qualifier is shown whole or not at all (see _fit_header), so it
-        # never sets the brand's floor. Its catalogue text carries leading
-        # spaces as a spacer; the layout spacing does that job instead.
-        self.wordmark_qualifier = ElidingLabel(tr("  for ChatGPT & Codex").strip())
-        self.wordmark_qualifier.setObjectName("wordmarkQualifier")
         wordmark.addWidget(first, 0, Qt.AlignmentFlag.AlignBaseline)
         wordmark.addWidget(second, 0, Qt.AlignmentFlag.AlignBaseline)
-        wordmark.addSpacing(self.QUALIFIER_GAP)
-        wordmark.addWidget(self.wordmark_qualifier, 0, Qt.AlignmentFlag.AlignBaseline)
         wordmark.addStretch()
-        self.tagline_label = ElidingLabel(tr(PRODUCT.tagline))
-        self.tagline_label.setObjectName("appPurpose")
         identity.addLayout(wordmark)
-        identity.addWidget(self.tagline_label)
         brand_layout.addLayout(identity, 1)
         # Stretch factor 1 gives the brand every spare pixel, and its own
         # minimum is near zero, so it absorbs the slack and yields it back.
@@ -344,7 +359,7 @@ class MainWindow(QMainWindow):
         controls_layout.setSpacing(6)
         self.nav_buttons: list[QPushButton] = []
         for index, page_name in enumerate(self.PAGE_NAMES):
-            button = QPushButton(tr(page_name))
+            button = QPushButton(tr(page_name), controls)
             button.setObjectName("navButton")
             button.setProperty("active", index == 0)
             button.setIconSize(QSize(22, 18))
@@ -354,16 +369,11 @@ class MainWindow(QMainWindow):
                 lambda checked=False, page_index=index: self.show_page(page_index)
             )
             self.nav_buttons.append(button)
-            controls_layout.addWidget(button)
+        for index in self.NAV_ORDER:
+            controls_layout.addWidget(self.nav_buttons[index])
+        for before, after in zip(self.NAV_ORDER, self.NAV_ORDER[1:]):
+            QWidget.setTabOrder(self.nav_buttons[before], self.nav_buttons[after])
 
-        self.trust_chip = QLabel(tr("Local-first"))
-        self.trust_chip.setObjectName("trustChip")
-        self.trust_chip.setSizePolicy(QSizePolicy.Policy.Fixed, QSizePolicy.Policy.Fixed)
-        self.trust_chip.setToolTip(
-            tr("Every check runs on this PC. Codex keeps its own sign-in.")
-        )
-        controls_layout.addSpacing(self.CHIP_GAP)
-        controls_layout.addWidget(self.trust_chip)
         layout.addWidget(controls, 0)
         self._paint_nav_icons(0)
 
@@ -373,7 +383,7 @@ class MainWindow(QMainWindow):
         header.installEventFilter(self)
         return header
 
-    NAV_ICONS = ("home", "gear", "info")
+    NAV_ICONS = ("home", "gear", "info", "history")
 
     #: What one navigation icon adds to its button: the 22 px icon box and Qt's 4 px gap.
     NAV_ICON_COST = 26
@@ -409,7 +419,7 @@ class MainWindow(QMainWindow):
             picker.setMinimumWidth(max(picker.minimumWidth(), text_width + picker.width() - contents.width() + 2))
         direction = (QBoxLayout.Direction.TopToBottom if self.width() < 1000
                      else QBoxLayout.Direction.LeftToRight)
-        for name in ("dashboard_columns", "agy_columns", "dashboard_status_header", "settings_columns",
+        for name in ("dashboard_columns", "history_columns", "dashboard_status_header", "settings_columns",
                      "weekly_group_columns", "about_columns", "about_support_columns"):
             layout = getattr(self, name, None)
             if layout is not None:
@@ -424,16 +434,7 @@ class MainWindow(QMainWindow):
                 grid.addWidget(row, index // columns, index % columns)
 
     def _fit_header(self) -> None:
-        """Drop decorative header parts before anything can be cut off.
-
-        The eliding tagline handles ordinary squeeze. This is the last resort for
-        genuinely tiny windows: the tagline, then the trust chip, are hidden
-        rather than allowed to clip. Navigation is never hidden.
-
-        Drop order as space runs out: the tagline, then the "for ChatGPT & Codex"
-        qualifier, then the trust chip, then the navigation icons. Each is
-        shown whole or not at all, and navigation text is never cut.
-        """
+        """Drop the navigation icons before any navigation text can be cut off."""
         header = getattr(self, "header_widget", None)
         if header is None:
             return
@@ -441,36 +442,17 @@ class MainWindow(QMainWindow):
 
         # Measure rather than assume. A larger Windows UI font, or text scaling
         # for accessibility, makes the navigation far wider than it looks at the
-        # default size, and a guessed floor silently stopped protecting the chip.
-        brand_floor = self.brand_block.minimumSizeHint().width()
-        spacing = 6
+        # default size.
         icons_hidden = getattr(self, "_nav_icons_hidden", False)
         nav_cost = sum(button.sizeHint().width() for button in self.nav_buttons)
-        nav_cost += spacing * max(0, len(self.nav_buttons) - 1)
-        # Gaps that stay when the chip hides: brand to controls, and the
-        # spacer (with its layout spacing) that sits before the chip.
-        nav_cost += header.layout().spacing() + spacing + self.CHIP_GAP
+        nav_cost += 6 * max(0, len(self.nav_buttons) - 1) + header.layout().spacing()
         if icons_hidden:
             nav_cost += self.NAV_ICON_COST * len(self.nav_buttons)
         # Costs are measured with icons, so the decision cannot flip-flop.
-        hide_icons = available < brand_floor + nav_cost
+        hide_icons = available < self.brand_block.minimumSizeHint().width() + nav_cost
         if hide_icons != icons_hidden:
             self._nav_icons_hidden = hide_icons
             self._paint_nav_icons(getattr(self, "_active_nav", 0))
-        if hide_icons:
-            nav_cost -= self.NAV_ICON_COST * len(self.nav_buttons)
-        chip_cost = self.trust_chip.sizeHint().width() + spacing
-
-        fits_with_chip = available >= brand_floor + nav_cost + chip_cost
-        self.trust_chip.setVisible(fits_with_chip)
-        used = brand_floor + nav_cost + (chip_cost if fits_with_chip else 0)
-        qualifier_cost = self.wordmark_qualifier.sizeHint().width()
-        fits_qualifier = available - used >= qualifier_cost
-        self.wordmark_qualifier.setVisible(fits_qualifier)
-        if fits_qualifier:
-            used += qualifier_cost
-        # The tagline is the first thing to go; it is decoration, not navigation.
-        self.tagline_label.setVisible(fits_qualifier and available - used >= 60)
 
     def _build_footer(self) -> QWidget:
         """A quiet status strip so a tall window ends deliberately.
@@ -487,7 +469,12 @@ class MainWindow(QMainWindow):
             tr("Private by design  \u00b7  Local-first  \u00b7  No telemetry  \u00b7  No cloud upload")
         )
         self.footer_promise.setObjectName("footerPromise")
+        self.footer_promise.setToolTip(tr("Every check runs on this PC. Codex keeps its own sign-in."))
         layout.addWidget(self.footer_promise, 1)
+        self.footer_checked = QLabel()
+        self.footer_checked.setObjectName("footerVersion")
+        self.footer_checked.setSizePolicy(QSizePolicy.Policy.Fixed, QSizePolicy.Policy.Preferred)
+        layout.addWidget(self.footer_checked, 0)
         version = QLabel(f'{PRODUCT.display_name} v{PRODUCT.version}')
         version.setObjectName("footerVersion")
         version.setSizePolicy(QSizePolicy.Policy.Fixed, QSizePolicy.Policy.Preferred)
@@ -513,8 +500,13 @@ class MainWindow(QMainWindow):
         intro_label = QLabel(tr(intro))
         intro_label.setObjectName("pageIntro")
         intro_label.setWordWrap(True)
-        root.addWidget(title_label)
+        title_row = QHBoxLayout()
+        title_row.setSpacing(10)
+        title_row.addWidget(title_label)
+        title_row.addStretch(1)
+        root.addLayout(title_row)
         root.addWidget(intro_label)
+        scroll.title_label, scroll.title_row, scroll.content = title_label, title_row, content
         intro_label.setVisible(bool(intro))
         wrapper = QWidget()
         wrapper_layout = QHBoxLayout(wrapper)
@@ -526,7 +518,28 @@ class MainWindow(QMainWindow):
         return scroll, root, intro_label
 
     def _build_dashboard(self) -> QWidget:
-        page, root, _ = self._page(tr("ChatGPT & Codex usage"), "")
+        page, outer, _ = self._page(tr("ChatGPT & Codex usage"), "")
+        self.dashboard_page = page
+        self.back_button = QPushButton()
+        self.back_button.setObjectName("rowAction")
+        self.back_button.setProperty("square", True)
+        self.back_button.setAccessibleName(tr("Back to the overview"))
+        self.back_button.setToolTip(tr("Back to the overview"))
+        set_button_icon(self.back_button, "chevron_left", size=18)
+        self.back_button.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.back_button.clicked.connect(lambda: self.show_dashboard_view("overview"))
+        page.title_row.insertWidget(0, self.back_button)
+        self.refresh_all_button = QPushButton(tr("Refresh all"))
+        self.refresh_all_button.setObjectName("rowAction")
+        set_button_icon(self.refresh_all_button, "refresh", size=16)
+        self.refresh_all_button.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.refresh_all_button.setToolTip(tr("Reads every subscription you track. Sends no messages."))
+        self.refresh_all_button.clicked.connect(self.refresh_view)
+        page.title_row.addWidget(self.refresh_all_button)
+        self.codex_panel = QWidget()
+        root = QVBoxLayout(self.codex_panel)
+        root.setContentsMargins(0, 0, 0, 0)
+        root.setSpacing(14)
         self.dashboard_clarifier = QLabel(
             tr("UsageLoop does not add quota or bypass limits. It uses one minimal request to start "
             "your normal next window.")
@@ -677,19 +690,144 @@ class MainWindow(QMainWindow):
         views.addWidget(self.activity_dashboard_button)
         views.addStretch()
         activity_layout.addLayout(views)
-        activity_layout.addStretch(1)
-        self.antigravity = AntigravityCard(
-            self.controller.settings.antigravity_enabled, self.controller.settings.antigravity_background
-        )
-        self.agy_controls = AgyControls(self, self.antigravity)
+        settings = self.controller.settings
+        readings = self.controller.store.path.with_name("last-readings.json")
+        self.antigravity = AntigravityReader(
+            settings.antigravity_enabled, settings.antigravity_background, cache=readings)
+        self.claude = ClaudeReader(settings.claude_enabled, settings.claude_background, cache=readings)
+        self.agy_controls = AgyControls(self)
+        self.claude_controls = ClaudeControls(self, self.claude)
+        self.codex_row = CodexRow(self)
         self._label_codex_controls()
-        self.agy_columns = self.antigravity.columns
-        scheduling_column.addWidget(activity, 1)
+        scheduling_column.addWidget(activity)
+        self.add_provider_button = RowButton(tr("Add Antigravity or Claude"), "plus")
+        self.add_provider_button.clicked.connect(self.show_provider_settings)
+        scheduling_column.addWidget(self.add_provider_button)
+        scheduling_column.addStretch(1)
         columns.addLayout(scheduling_column, 9)
         root.addLayout(columns)
-        root.addWidget(self.antigravity.card)
+        outer.addWidget(self.codex_panel)
+
+        self.overview = Overview(self.codex_row.row, self.agy_controls.make_row(), self.claude_controls.make_row())
+        outer.addWidget(self.overview)
+        self.partner_card = UsageCard("partner", tr("Partner models"), tr("Claude & GPT via Google"), "partner", details=False)
+        self.agy_details = ProviderDetails(
+            "agy", [UsageCard("agy", "Gemini", tr("Google Antigravity"), "gemini", details=False), self.partner_card],
+            self.agy_controls.make_row(),
+            UsageStrip("claude", tr("Claude subscription"), tr("Your own Claude plan. Separate from the models Google includes."), "claude"))
+        self.claude_details = ProviderDetails(
+            "claude", [UsageCard("claude", "Claude", tr("Direct subscription"), "claude", details=False)],
+            self.claude_controls.make_row(),
+            UsageStrip("partner", tr("Antigravity partner models"), tr("Claude through Google. Separate from this plan."), "partner"))
+        self.claude_details.about.setText(tr(
+            "Claude counts claude.ai, Claude Code and the desktop app together, so this is everything you used on this plan."))
+        self.agy_details.about.setText(tr(
+            "Google gives Gemini and the partner models separate allowances. UsageLoop can schedule Gemini windows. Partner models are read only."))
+        for view in (self.overview, self.agy_details, self.claude_details):
+            view.details_requested.connect(self.show_dashboard_view)
+            view.action_requested.connect(self._provider_action)
+        self.agy_details.neighbour.clicked.connect(
+            lambda: self.show_dashboard_view("claude") if self.claude.enabled else self.show_provider_settings())
+        self.claude_details.neighbour.clicked.connect(
+            lambda: self.show_dashboard_view("agy") if self.antigravity.enabled else self.show_provider_settings())
+        self.overview.resets_requested.connect(
+            lambda: self.show_usage_snapshot(tab=UsageSnapshotDialog.RESETS_TAB, refresh=False))
+        outer.addWidget(self.agy_details)
+        outer.addWidget(self.claude_details)
+        outer.addStretch(1)
+        self.dashboard_views = {"overview": self.overview, "codex": self.codex_panel,
+                                "agy": self.agy_details, "claude": self.claude_details}
+        return page
+
+    def _enabled_providers(self) -> set[str]:
+        return {"codex"} | ({"agy"} if self.antigravity.enabled else set()) | ({"claude"} if self.claude.enabled else set())
+
+    def _single_provider(self) -> bool:
+        return self._enabled_providers() == {"codex"}
+
+    def show_dashboard_view(self, name: str) -> None:
+        """Overview, or one provider in full. With Codex alone, its page is the dashboard."""
+        single = self._single_provider()
+        if single or name not in self._enabled_providers() | {"overview"}:
+            name = "codex" if single else "overview"
+        self.dashboard_view = name
+        for key, widget in self.dashboard_views.items():
+            widget.setVisible(key == name)
+        self.back_button.setVisible(name != "overview" and not single)
+        self.dashboard_page.title_label.setText({
+            "overview": tr("Usage overview"), "codex": tr("ChatGPT & Codex usage"),
+            "agy": tr("Google Antigravity"), "claude": tr("Claude subscription")}[name])
+        self.dashboard_page.content.setMaximumWidth(1480 if name == "codex" else 1720)
+        self.add_provider_button.setVisible(single)
+        # The Codex page has its own refresh beside its status.
+        self.refresh_all_button.setVisible(name != "codex")
+        self.refresh_all_button.setText(tr("Refresh all") if name == "overview" else tr("Refresh"))
+        self.dashboard_page.verticalScrollBar().setValue(0)
+        if self.pages.currentIndex() != 0:
+            self.show_page(0)
+        self.refresh_clock()
+
+    def refresh_all(self) -> None:
+        """Read every tracked subscription on its own. One that fails can't hold up another."""
+        self._start_monitor_read("snapshot")
+        self.antigravity.check()
+        self.claude.check()
+
+    def refresh_view(self) -> None:
+        {"agy": self.antigravity.check, "claude": self.claude.check}.get(self.dashboard_view, self.refresh_all)()
+
+    def _provider_action(self, key: str) -> None:
+        """A card's one button: check, or fix what stopped the last check."""
+        if key == "codex":
+            if self.monitor_read_failed or not self.controller.states["codex"].installed:
+                self._fix_connection()
+            else:
+                self._start_monitor_read("snapshot")
+            return
+        reader = {"agy": self.antigravity, "claude": self.claude}[key]
+        kind = reader.problem.kind if reader.problem is not None else ""
+        if kind == "install" and (key != "agy" or reader.problem.action == tr("Get the Antigravity CLI")):
+            QDesktopServices.openUrl(QUrl(AGY_INSTALL_URL if key == "agy" else CLAUDE_INSTALL_URL))
+            # The next press checks again instead of reopening the page.
+            reader.ready_again()
+        elif kind == "sign_in" and self.claude_controls.supported:
+            self.claude_controls.sign_in()
+            reader.ready_again()
+        else:
+            reader.check()
+
+    def edit_codex_schedule(self) -> None:
+        self.show_page(1)
+        self.pages.widget(1).ensureWidgetVisible(
+            self.settings_schedule_card if self.controller.settings.automation_enabled else self.settings_top_row, 0, 40)
+
+    def show_provider_settings(self) -> None:
+        self.show_page(1)
+        self.pages.widget(1).ensureWidgetVisible(self.providers_card, 0, 40)
+
+    def _build_history(self) -> QWidget:
+        page, root, _ = self._page(tr("History"), tr("What you used, and what UsageLoop started for you."))
+        views = QHBoxLayout()
+        views.setSpacing(14)
+        self.history_columns = views
+        for text, icon, tab in ((tr("Codex allowance over time"), "trend_up", UsageSnapshotDialog.HISTORY_TAB),
+                                (tr("Codex activity by day"), "bar_chart", UsageSnapshotDialog.ACTIVITY_TAB)):
+            button = RowButton(text, icon)
+            button.clicked.connect(lambda _checked=False, tab=tab: self.show_usage_snapshot(tab=tab, refresh=False))
+            views.addWidget(button, 1)
+        root.addLayout(views)
+        self.start_history = StartHistory({
+            "codex": lambda: codex_rows(getattr(self.providers.get("codex"), "history", None)),
+            "agy": lambda: provider_rows("agy", self.agy_controls.history.recent_events(limit=40)),
+            "claude": lambda: provider_rows("claude", self.claude_controls.history.recent_events(limit=40)),
+        }, (OSError, HistoryStateError, ValueError))
+        root.addWidget(self.start_history)
         root.addStretch(1)
         return page
+
+    def show_start_history(self, provider: str = "all") -> None:
+        self.show_page(self.HISTORY_PAGE)
+        self.start_history.select(provider)
 
     def _language_changed(self, _index: int) -> None:
         try:
@@ -775,9 +913,10 @@ class MainWindow(QMainWindow):
         self.automation_toggle.setChecked(self.controller.settings.automation_enabled)
         automation_row_layout.addWidget(self.automation_toggle)
         automation_layout.addWidget(automation_row)
+        automation_layout.addStretch(1)
 
         schedule_card, schedule_layout = make_surface_card(
-            tr("Schedule"),
+            tr("Codex schedule"),
             tr("Choose continuous rollover, one daily start time, or a weekly routine."),
             icon="calendar",
         )
@@ -1050,71 +1189,95 @@ class MainWindow(QMainWindow):
         top_layout.addWidget(automation_card, 1)
         top_layout.addWidget(startup_card, 1)
         root.addWidget(self.settings_top_row)
-        optional, options = make_surface_card(
-            "Antigravity", tr("See Gemini and partner limits in the Dashboard, tray and mini view. On Windows you can also schedule Gemini windows."), icon="layers",
-        )
-        self.agy_setup_card = optional
-        self.antigravity_toggle = ToggleSwitch(tr("Track Antigravity usage"))
-        self.antigravity_toggle.setAccessibleName(tr("Track Antigravity usage"))
-        self.antigravity_toggle.setChecked(self.controller.settings.antigravity_enabled)
-        self.antigravity_toggle.toggled.connect(self._antigravity_changed)
-        options.addWidget(self.antigravity_toggle, alignment=Qt.AlignmentFlag.AlignLeft)
-        self.agy_setup = QWidget()
-        details = QVBoxLayout(self.agy_setup)
-        details.setContentsMargins(0, 0, 0, 0)
-        details.setSpacing(10)
-        options.addWidget(self.agy_setup)
-        self.agy_setup.setVisible(self.antigravity_toggle.isChecked())
-        check_row = QHBoxLayout()
-        self.agy_check = QPushButton(tr("Check Antigravity limits"))
-        self.agy_check.clicked.connect(self.antigravity.check)
-        check_row.addWidget(self.agy_check)
-        check_row.addWidget(self.antigravity.setup_status, 1)
-        details.addLayout(check_row)
-        self.agy_install = QPushButton(tr("Open Google’s CLI install guide"))
-        set_button_icon(self.agy_install, "external", size=16)
-        self.agy_install.clicked.connect(lambda: QDesktopServices.openUrl(
-            QUrl("https://antigravity.google/docs/install/")))
-        self.agy_install.hide()
-        details.addWidget(self.agy_install, alignment=Qt.AlignmentFlag.AlignLeft)
-        self.agy_background = ToggleSwitch(tr("Check limits every 10 minutes"))
-        self.agy_background.setChecked(self.controller.settings.antigravity_background)
-        self.agy_background.setVisible(self.antigravity_toggle.isChecked())
-        self.agy_background.toggled.connect(self._agy_background_changed)
-        details.addWidget(self.agy_background, alignment=Qt.AlignmentFlag.AlignLeft)
-        hint = QLabel(tr("Checks only read your quota from Google. They never send prompts or start windows."))
-        hint.setWordWrap(True)
-        hint.setProperty("muted", True)
-        details.addWidget(hint)
-        self.agy_background.setAccessibleName(self.agy_background.text())
-        self.agy_background.setAccessibleDescription(hint.text())
-        self.agy_check.setToolTip(hint.text())
-        self.antigravity.button.setToolTip(hint.text())
-        self.agy_settings_button = QPushButton(tr("Gemini schedule"))
-        self.agy_settings_button.setVisible(self.agy_controls.supported)
-        self.agy_settings_button.clicked.connect(self.agy_controls.configure)
-        if self.agy_controls.supported:
-            self.agy_controls.settings_status.setObjectName("secondaryMetric")
-            details.addWidget(self.agy_controls.settings_status)
-            explanation = QLabel(tr("Use the same Google account to sign in separately. This keeps starts away from your usual tools and plugins. Partner models only support monitoring."))
-            explanation.setWordWrap(True)
-            explanation.setProperty("muted", True)
-            self.agy_controls.settings_login.setAccessibleDescription(explanation.text())
-            details.addWidget(explanation)
-            actions = QHBoxLayout()
-            actions.addWidget(self.agy_controls.settings_login)
-            actions.addWidget(self.agy_settings_button)
-            actions.addStretch()
-            details.addLayout(actions)
-        else:
-            details.addWidget(self.agy_settings_button)
-        root.addWidget(optional)
+        self.settings_schedule_card = schedule_card
         root.addWidget(schedule_card)
+        self.providers_card = self._build_provider_settings()
+        root.addWidget(self.providers_card)
         root.addWidget(technical_card)
         root.addWidget(language_card)
         root.addWidget(monitoring_card)
         root.addStretch()
         return page
+
+    def _build_provider_settings(self) -> QWidget:
+        """Both optional subscriptions, in one card, with the same controls."""
+        card, options = make_surface_card(
+            tr("More subscriptions"),
+            tr("Track these beside ChatGPT & Codex. Both are optional, and checking them uses none of your allowance."),
+            icon="layers")
+        self.provider_settings = {}
+        for key, icon, title, detail, reader, controls, changed, background in (
+            ("agy", "layers", tr("Google Antigravity"), tr("Gemini and the partner models Google includes."),
+             self.antigravity, self.agy_controls, self._antigravity_changed, self._agy_background_changed),
+            ("claude", "claude", tr("Claude subscription"), tr("Your own Claude plan, read through Claude Code."),
+             self.claude, self.claude_controls, self._claude_changed, self._claude_background_changed),
+        ):
+            row = QFrame()
+            row.setObjectName("settingRow")
+            body = QVBoxLayout(row)
+            body.setContentsMargins(16, 14, 16, 14)
+            body.setSpacing(12)
+            top = QHBoxLayout()
+            top.setSpacing(14)
+            top.addWidget(icon_label(icon, PROVIDERS[key].accent, 28), 0, Qt.AlignmentFlag.AlignVCenter)
+            names = QVBoxLayout()
+            names.setSpacing(1)
+            names.addWidget(named_label("scheduleRowName", title))
+            names.addWidget(named_label("usageDate", detail, wrap=True))
+            top.addLayout(names, 1)
+            toggle = ToggleSwitch()
+            toggle.setAccessibleName(title)
+            toggle.setAccessibleDescription(detail)
+            toggle.setChecked(reader.enabled)
+            toggle.toggled.connect(changed)
+            top.addWidget(toggle, 0, Qt.AlignmentFlag.AlignVCenter)
+            body.addLayout(top)
+            more = QWidget()
+            extra = QVBoxLayout(more)
+            extra.setContentsMargins(42, 0, 0, 0)
+            extra.setSpacing(10)
+            status = named_label("scheduleRowText", wrap=True)
+            extra.addWidget(status)
+            regular = ToggleSwitch(tr("Check limits every 10 minutes"))
+            regular.setAccessibleName(title + " · " + regular.text())
+            regular.setChecked(reader.background)
+            regular.toggled.connect(background)
+            extra.addWidget(regular, 0, Qt.AlignmentFlag.AlignLeft)
+            buttons = QHBoxLayout()
+            buttons.setSpacing(8)
+            check = QPushButton(tr("Check now"))
+            check.setObjectName("rowAction")
+            check.clicked.connect(lambda _checked=False, key=key: self._provider_action(key))
+            schedule = QPushButton(tr("Edit schedule"))
+            schedule.setObjectName("rowAction")
+            schedule.setVisible(controls.supported)
+            schedule.clicked.connect(controls.configure)
+            buttons.addWidget(check)
+            buttons.addWidget(schedule)
+            buttons.addStretch(1)
+            extra.addLayout(buttons)
+            more.setVisible(reader.enabled)
+            body.addWidget(more)
+            options.addWidget(row)
+            self.provider_settings[key] = {"toggle": toggle, "more": more, "status": status, "background": regular,
+                                           "check": check, "schedule": schedule}
+        return card
+
+    def _refresh_provider_settings(self, views: dict, now: float) -> None:
+        for key, reader, controls in (("agy", self.antigravity, self.agy_controls),
+                                      ("claude", self.claude, self.claude_controls)):
+            parts = self.provider_settings[key]
+            view = views.get(key)
+            if view is None:
+                continue
+            parts["status"].setText(" · ".join(text for text in (
+                view.empty_title or tr("Connected"),
+                view.empty_detail or view.note or (
+                    tr("Checked {0}").format(checked_time(view.checked_at, now)) if view.checked_at else "")) if text))
+            parts["check"].setText(view.action or tr("Check now"))
+            parts["check"].setEnabled(not view.busy)
+            parts["schedule"].setText(tr("Edit schedule") if controls.plan().enabled else tr("Set up schedule"))
+            parts["schedule"].setEnabled(controls.active is None)
 
     def _build_about(
         self,
@@ -1293,6 +1456,9 @@ class MainWindow(QMainWindow):
         self._paint_nav_icons(index)
         if index == 1:
             self._update_diagnostics(now=time.time())
+        elif index == self.HISTORY_PAGE:
+            self.start_history.set_enabled(self._enabled_providers())
+            self.start_history.refresh()
         elif index == 2:
             # A return visit must reveal the update action even after reading
             # the longer project and safety information further down About.
@@ -1305,7 +1471,7 @@ class MainWindow(QMainWindow):
     def refresh_clock(self, *, now: float | None = None) -> None:
         current = time.time() if now is None else now
         self.antigravity.tick(current)
-        self.agy_install.setVisible(self.antigravity.needs_cli or self.agy_controls.needs_cli)
+        self.claude.tick(current)
         enabled = self.controller.settings.automation_enabled
         paused = self.controller.settings.pause_active(current)
         self._sync_automation_toggles(enabled)
@@ -1433,8 +1599,6 @@ class MainWindow(QMainWindow):
             self.usage_snapshot.present(now=current)
         if self.mini_usage_window is not None and self.mini_usage_window.isVisible():
             settings = self.controller.settings
-            self.mini_usage_window.show_antigravity(
-                self.antigravity.summaries(current), self.antigravity.button.isEnabled())
             self.mini_usage_window.present(self.monitor_snapshot, now=current,
                 interval=settings.monitoring.interval_minutes, automation=settings.automation_enabled,
                 can_refresh=installed and not busy)
@@ -1446,6 +1610,7 @@ class MainWindow(QMainWindow):
         verified_reset_at = codex.reset_at if codex is not None and codex.last_verified_at is not None else None
         self._present_dashboard_usage(operational.kind if codex is not None else None, now=current,
                                       verified_reset_at=verified_reset_at)
+        self._present_providers(codex, operational if codex is not None else None, now=current)
         allowance = self.monitor_tray_text(now=current)
         reset_line = self.monitor_tray_resets(now=current)
         tooltip = "\n".join(line for line in (allowance, reset_line, tooltip) if line)
@@ -1453,6 +1618,57 @@ class MainWindow(QMainWindow):
             self.current_tray_tooltip = tooltip
             self.tray_tooltip_changed.emit(tooltip)
         self.presentation_changed.emit()
+
+    def provider_views(self, now: float) -> dict:
+        """Every tracked subscription, in card order."""
+        codex = self.controller.states.get("codex")
+        views = {"codex": codex_view(
+            self.monitor_snapshot, now=now, interval=self.controller.settings.monitoring.interval_minutes,
+            installed=codex is not None and codex.installed, failed=self.monitor_read_failed,
+            reading=self.active_operations.get("codex") == "snapshot")}
+        if self.antigravity.enabled:
+            views["agy"] = self.antigravity.view(now)
+        if self.claude.enabled:
+            views["claude"] = self.claude.view(now)
+        return views
+
+    def _present_providers(self, codex, operational, *, now: float) -> None:
+        views = self.provider_views(now)
+        busy = self._detecting or bool(self.active_operations)
+        if codex is not None:
+            settings = self.controller.settings
+            self.codex_row.present(
+                codex_schedule(settings, codex, operational, now=now,
+                               busy=self.active_operations.get("codex") in {"probe", "sync", "bootstrap", "rollover"},
+                               weekly_only=self.monitor_snapshot is not None and self.monitor_snapshot.weekly_only),
+                can_start=self._can_start_loop("codex", now=now) and not busy,
+                can_check=codex.installed and not busy,
+                recheck=not self.recheck_dashboard_button.isHidden(), enabled=settings.automation_enabled)
+        partner = self.antigravity.partner_view(now) if self.antigravity.enabled else None
+        plans = {"codex": plan_label(self.monitor_snapshot.plan) if self.monitor_snapshot else "",
+                 "claude": self.claude.plan_name}
+        if self.dashboard_view == "overview":
+            self.overview.present(views, now=now, partner=partner, snapshot=self.monitor_snapshot, plans=plans)
+        elif self.dashboard_view == "agy":
+            self.agy_details.present([views["agy"], partner], views["codex"], now=now)
+            self.agy_details.neighbour.present(*(headline(views["claude"], now) if "claude" in views else (tr("Add Claude"), "")))
+        elif self.dashboard_view == "claude":
+            self.claude_details.present([views["claude"]], views["codex"], now=now)
+            self.claude_details.cards[0].subtitle.setText(" · ".join(
+                part for part in (tr("Direct subscription"), plans["claude"]) if part))
+            self.claude_details.neighbour.setVisible(partner is not None)
+            if partner is not None:
+                self.claude_details.neighbour.present(*headline(partner, now))
+        reading = [view for view in views.values() if view.busy]
+        if self.dashboard_view in views:
+            reading = [views[self.dashboard_view]] if views[self.dashboard_view].busy else []
+        self.refresh_all_button.setEnabled(not reading)
+        self._refresh_provider_settings(views, now)
+        checked = max((view.checked_at for view in views.values() if view.checked_at), default=None)
+        self.footer_checked.setText(tr("Last checked {0}").format(checked_time(checked, now)) if checked else "")
+        if self.mini_usage_window is not None and self.mini_usage_window.isVisible():
+            self.mini_usage_window.show_providers(
+                {key: view for key, view in views.items() if key != "codex"}, now=now, busy=bool(reading))
 
     def _present_dashboard_usage(self, schedule_status: str | None, *, now: float,
                                  verified_reset_at: int | None) -> None:
@@ -1497,8 +1713,7 @@ class MainWindow(QMainWindow):
         if self.mini_usage_window is None:
             self.mini_usage_window = MiniUsageWindow()
             self.mini_usage_window.setStyleSheet(self.styleSheet())
-            self.mini_usage_window.agy_check.clicked.connect(self.antigravity.check)
-            self.mini_usage_window.refresh_requested.connect(lambda: self._start_monitor_read("snapshot"))
+            self.mini_usage_window.refresh_requested.connect(self.refresh_all)
         self.mini_usage_window.show()
         self.refresh_clock()
         self.mini_usage_window.raise_()
@@ -1687,38 +1902,59 @@ class MainWindow(QMainWindow):
                 )
 
     def _label_codex_controls(self):
-        enabled = self.controller.settings.antigravity_enabled
-        self.schedule_card.automation_heading.setText(tr("Codex automation") if enabled else tr("Automation"))
-        self.refresh_usage_button.setText(tr("Refresh Codex") if enabled else tr("Refresh usage"))
+        alone = self._single_provider()
+        self.schedule_card.automation_heading.setText(tr("Automation") if alone else tr("Codex automation"))
+
+    def _provider_toggled(self, key: str, enabled: bool, *, saved: bool) -> None:
+        """Turning a subscription on is a request to see it, so check it once right away."""
+        parts = self.provider_settings[key]
+        reader, controls = ((self.antigravity, self.agy_controls) if key == "agy"
+                            else (self.claude, self.claude_controls))
+        if not saved:
+            parts["toggle"].blockSignals(True)
+            parts["toggle"].setChecked(reader.enabled)
+            parts["toggle"].blockSignals(False)
+            self._show_persistence_warning()
+            return
+        parts["background"].blockSignals(True)
+        parts["background"].setChecked(False)
+        parts["background"].blockSignals(False)
+        parts["more"].setVisible(enabled)
+        reader.set_enabled(enabled)
+        controls.changed()
+        self._label_codex_controls()
+        page = self.pages.currentIndex()
+        self.show_dashboard_view("overview")
+        self.show_page(page)
+        if enabled:
+            reader.check()
+
+    def _background_toggled(self, key: str, reader, checked: bool, *, saved: bool) -> None:
+        if saved:
+            reader.set_background(checked)
+            self.refresh_clock()
+            return
+        switch = self.provider_settings[key]["background"]
+        switch.blockSignals(True)
+        switch.setChecked(reader.background)
+        switch.blockSignals(False)
+        self._show_persistence_warning()
 
     def _antigravity_changed(self, enabled: bool) -> None:
-        if self.controller.set_antigravity(enabled):
-            self.agy_background.blockSignals(True)
-            self.agy_background.setChecked(False)
-            self.agy_background.blockSignals(False)
-            self.agy_background.setVisible(enabled)
-            self.agy_controls.changed()
-            self.agy_setup.setVisible(enabled)
-            self.antigravity.set_enabled(enabled)
-            self.refresh_clock()
-            self._label_codex_controls()
-        else:
-            self.antigravity_toggle.blockSignals(True)
-            self.antigravity_toggle.setChecked(self.controller.settings.antigravity_enabled)
-            self.antigravity_toggle.blockSignals(False)
-            self._show_persistence_warning()
+        self._provider_toggled("agy", enabled, saved=self.controller.set_antigravity(enabled))
+
+    def _claude_changed(self, enabled: bool) -> None:
+        self._provider_toggled("claude", enabled, saved=self.controller.set_claude(enabled))
 
     def _agy_background_changed(self, checked: bool) -> None:
-        if not self.controller.settings.antigravity_enabled:
-            return
-        if self.controller.set_antigravity(True, background=checked):
-            self.antigravity.set_background(checked)
-            self.refresh_clock()
-        else:
-            self.agy_background.blockSignals(True)
-            self.agy_background.setChecked(self.controller.settings.antigravity_background)
-            self.agy_background.blockSignals(False)
-            self._show_persistence_warning()
+        if self.antigravity.enabled:
+            self._background_toggled("agy", self.antigravity, checked,
+                                     saved=self.controller.set_antigravity(True, background=checked))
+
+    def _claude_background_changed(self, checked: bool) -> None:
+        if self.claude.enabled:
+            self._background_toggled("claude", self.claude, checked,
+                                     saved=self.controller.set_claude(True, background=checked))
 
     def _monitoring_changed(self, settings: MonitoringSettings) -> None:
         before = self.controller.settings.monitoring
@@ -1806,6 +2042,11 @@ class MainWindow(QMainWindow):
         self.connection_detail.show()
 
     def show_recent_starts(self) -> None:
+        if not self._single_provider():
+            self.show_start_history()
+            self.show()
+            self.raise_()
+            return
         if not hasattr(self, "recent_starts_dialog"):
             history = getattr(self.providers.get("codex"), "history", None)
             self.recent_starts_dialog = RecentStartsDialog(history, self)
@@ -2438,8 +2679,8 @@ class MainWindow(QMainWindow):
             return
         if self.mini_usage_window is not None:
             self.mini_usage_window.close()
-        self.agy_controls.cancel()
-        self.antigravity.cancel()
+        for worker in (self.agy_controls, self.claude_controls, self.antigravity, self.claude):
+            worker.cancel()
         event.accept()
 
 
@@ -2457,11 +2698,12 @@ class DesktopShell:
         self.usage_status_action.setEnabled(False)
         self.reset_status_action = menu.addAction("")
         self.reset_status_action.setEnabled(False)
-        self.agy_lines = [menu.addAction(""), menu.addAction("")]
-        for line in self.agy_lines:
+        #: One line per extra subscription, then Gemini's partner models.
+        self.provider_lines = {key: menu.addAction("") for key in ("agy", "partner", "claude")}
+        for line in self.provider_lines.values():
             line.setEnabled(False)
-        self.agy_check = menu.addAction(tr("Check Antigravity limits"))
-        self.agy_check.triggered.connect(window.antigravity.check)
+        self.refresh_action = menu.addAction(tr("Refresh all"))
+        self.refresh_action.triggered.connect(window.refresh_all)
         self.pause_action = menu.addAction(tr("Pause until tomorrow's first start"))
         self.pause_action.triggered.connect(window.toggle_temporary_pause)
         menu.addSeparator()
@@ -2471,7 +2713,7 @@ class DesktopShell:
         self.usage_snapshot_action.triggered.connect(window.show_usage_snapshot)
         self.mini_usage_action = menu.addAction(tr("Mini usage view"))
         self.mini_usage_action.triggered.connect(window.show_mini_usage)
-        self.history_action = menu.addAction(tr("Recent starts"))
+        self.history_action = menu.addAction(tr("Start history"))
         self.history_action.triggered.connect(window.show_recent_starts)
         menu.addSeparator()
         quit_action = menu.addAction(tr('Quit {0}').format(PRODUCT.display_name))
@@ -2498,23 +2740,31 @@ class DesktopShell:
         current = time.time() if now is None else now
         settings = self.window.controller.settings
         paused = settings.pause_active(current)
-        self.status_action.setText(tr(tray_tooltip_text(
+        status = tr(tray_tooltip_text(
             settings, self.window.controller.states.get("codex"), now=current,
             persistence_error=self.window.controller.persistence_error,
-        )))
+        ))
         allowance = self.window.monitor_tray_text(now=current)
+        if not self.window._single_provider():
+            # With several subscriptions listed, every line names its own.
+            status = status.replace(PRODUCT.display_name, tr("Codex schedule"), 1)
+            allowance = summary_line("Codex", self.window.provider_views(current)["codex"], current)
+        self.status_action.setText(status)
         self.usage_status_action.setText(allowance)
         self.usage_status_action.setVisible(bool(allowance))
         resets = self.window.monitor_tray_resets(now=current)
         self.reset_status_action.setText(resets)
         self.reset_status_action.setVisible(bool(resets))
-        agy = self.window.antigravity
-        lines = agy.summaries(current)
-        for index, action in enumerate(self.agy_lines):
-            action.setText(lines[index] if index < len(lines) else "")
-            action.setVisible(index < len(lines))
-        self.agy_check.setVisible(agy.enabled)
-        self.agy_check.setEnabled(agy.button.isEnabled())
+        agy, claude = self.window.antigravity, self.window.claude
+        for key, name, view in (
+            ("agy", "Gemini", agy.view(current) if agy.enabled else None),
+            ("partner", tr("Claude & GPT via Google"), agy.partner_view(current) if agy.enabled and agy.buckets else None),
+            ("claude", "Claude", claude.view(current) if claude.enabled else None),
+        ):
+            # Menus read a lone ampersand as a keyboard shortcut.
+            self.provider_lines[key].setText(summary_line(name, view, current).replace("&", "&&") if view is not None else "")
+            self.provider_lines[key].setVisible(view is not None and (key != "partner" or bool(view.windows)))
+        self.refresh_action.setVisible(agy.enabled or claude.enabled)
         target = settings.tomorrow_first_start(current)
         self.pause_action.setVisible(paused or target is not None)
         self.pause_action.setText(

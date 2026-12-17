@@ -11,7 +11,7 @@ import json
 import os
 from pathlib import Path
 import re
-from typing import Iterator
+from typing import Iterable, Iterator
 
 
 MINIMUM_VERSION = (1, 5, 22)
@@ -26,12 +26,17 @@ def agy_executables() -> Iterator[Path]:
         directories.insert(0, Path(os.environ["LOCALAPPDATA"]) / "agy" / "bin")
     elif os.name != "nt":
         directories.append(Path.home() / ".local" / "bin")
+    yield from trusted_files(directory / name for directory in directories)
+
+
+def trusted_files(candidates: Iterable[Path]) -> Iterator[Path]:
+    """Real programs at absolute paths, once each, never one from the current folder."""
     seen = set()
-    for directory in directories:
-        if not directory.is_absolute():
+    for path in candidates:
+        if not path.is_absolute():
             continue
         try:
-            candidate = (directory / name).resolve(strict=True)
+            candidate = path.resolve(strict=True)
             if (candidate not in seen and candidate.is_file() and os.access(candidate, os.X_OK)
                     and candidate.parent != Path.cwd().resolve()
                     and (os.name != "nt" or candidate.suffix.lower() == ".exe")):

@@ -22,7 +22,7 @@ from PySide6.QtWidgets import (
 
 from .activity import activity_time
 from .i18n import format_datetime, tr, ui_locale
-from .ui_components import MeterBar, StatusPill, _schedule_time, icon_label, set_button_icon
+from .ui_components import MeterBar, StatusPill, _schedule_time, icon_label, set_button_icon, vertical_rule
 from .ui_icons import make_icon
 from .ui_theme import PROVIDERS, TOKENS
 from .usage_snapshot import _time_left
@@ -66,7 +66,9 @@ class ScheduleView:
     text: str = ""
     detail: str = ""
     edit_label: str = ""
-    pause_label: str = ""
+    #: The one action that fits this state: Pause, Resume, Cancel or Sign in.
+    action_label: str = ""
+    action_icon: str = "pause"
 
 
 PILLS = {"on": ("On", "success"), "paused": ("Paused", "warning"), "off": ("Off", "neutral"),
@@ -74,14 +76,16 @@ PILLS = {"on": ("On", "success"), "paused": ("Paused", "warning"), "off": ("Off"
 
 
 def friendly_number(value: float) -> str:
-    """Whole numbers stay whole; anything else keeps one decimal, rounded down.
+    """Whole numbers stay whole; anything else keeps one decimal.
 
-    Rounding down means a partly used allowance never reads as a full 100%.
+    A partly used allowance never reads as 100%, and the last of one never as 0%.
     """
-    value = max(0.0, min(100.0, round(float(value), 6)))
-    if 0 < value < 0.1:
-        value = 0.1
-    shown = floor(value * 10 + 1e-9) / 10
+    value = max(0.0, min(100.0, float(value)))
+    shown = round(value, 1)
+    if value < 100:
+        shown = min(shown, 99.9)
+    if value > 0:
+        shown = max(shown, 0.1)
     return str(int(shown)) if shown.is_integer() else ui_locale().toString(shown, "f", 1)
 
 
@@ -127,6 +131,8 @@ def countdown_text(window: WindowView, now: float) -> str:
     state = window_state(window, now)
     if state == "running":
         return tr("Resets in {0}").format(_time_left(window.reset_at - now))
+    if state == "idle" and window.name != "five_hour":
+        return tr("Not used yet")
     return {"passed": tr("This window has reset"), "idle": tr("No window running"),
             "unknown": tr("Reset time unavailable")}.get(state, "")
 
@@ -261,7 +267,7 @@ class WindowBlock(QWidget):
         self.countdown.setToolTip(when)
         self.date.setText(date_text(window, now))
         self.date.setToolTip(when)
-        self.date.setVisible(bool(self.date.text()) and (self.primary or show_date or state in {"passed", "idle"}))
+        self.date.setVisible(bool(self.date.text()) and (self.primary or show_date or state == "passed"))
         self.bar.setEnabled(known)
         # The last sliver of an allowance still shows; none at all does not.
         self.bar.setValue(max(1, floor(window.remaining)) if known and window.remaining > 0 else 0)
@@ -341,8 +347,8 @@ class UsageCard(QFrame):
         empty.addWidget(self.empty_detail)
         empty.addSpacing(6)
         empty.addWidget(self.action, 0, Qt.AlignmentFlag.AlignLeft)
-        empty.addStretch(2)
-        root.addWidget(self.empty, 1)
+        empty.addStretch(1)
+        root.addWidget(self.empty, 20)
 
         root.addSpacing(8)
         self.note = named_label("usageEmptyDetail", wrap=True)
@@ -533,14 +539,14 @@ class ScheduleRow(QFrame):
     """One provider's schedule: what it is doing, what happens next, and the controls."""
 
     edit_requested = Signal()
-    pause_requested = Signal()
+    action_requested = Signal()
 
     def __init__(self, provider: str, name: str, icon: str):
         super().__init__()
         self.setObjectName("scheduleRow")
         self.box = QBoxLayout(QBoxLayout.Direction.LeftToRight, self)
-        self.box.setContentsMargins(18, 10, 12, 10)
-        self.box.setSpacing(14)
+        self.box.setContentsMargins(18, 7, 10, 7)
+        self.box.setSpacing(12)
         info = QHBoxLayout()
         info.setSpacing(14)
         info.addWidget(icon_label(icon, PROVIDERS[provider].accent, 26), 0, Qt.AlignmentFlag.AlignVCenter)
@@ -548,15 +554,18 @@ class ScheduleRow(QFrame):
         self.name.setMinimumWidth(72)
         info.addWidget(self.name)
         self.pill = StatusPill()
-        self.pill.setMinimumWidth(52)
+        # Wide enough for On, Off and Paused, so the rows line up.
+        self.pill.setMinimumWidth(66)
         info.addWidget(self.pill, 0, Qt.AlignmentFlag.AlignVCenter)
-        copy = QVBoxLayout()
-        copy.setSpacing(1)
+        self.copy = QBoxLayout(QBoxLayout.Direction.TopToBottom)
+        self.copy.setSpacing(1)
         self.text = named_label("scheduleRowText", wrap=True)
-        self.detail = named_label("usageDate", wrap=True)
-        copy.addWidget(self.text)
-        copy.addWidget(self.detail)
-        info.addLayout(copy, 1)
+        self.detail = named_label("scheduleRowDetail", wrap=True)
+        self.divider = vertical_rule(20)
+        self.copy.addWidget(self.text)
+        self.copy.addWidget(self.divider, 0, Qt.AlignmentFlag.AlignVCenter)
+        self.copy.addWidget(self.detail, 1)
+        info.addLayout(self.copy, 1)
         self.box.addLayout(info, 1)
         buttons = QHBoxLayout()
         buttons.setSpacing(8)
@@ -564,8 +573,8 @@ class ScheduleRow(QFrame):
         self.edit = QPushButton()
         set_button_icon(self.edit, "edit", size=16)
         self.edit.clicked.connect(self.edit_requested)
-        self.pause = QPushButton()
-        self.pause.clicked.connect(self.pause_requested)
+        self.action = QPushButton()
+        self.action.clicked.connect(self.action_requested)
         self.more = QPushButton()
         self.more.setIcon(make_icon("more", TOKENS.text_soft, 18))
         self.more.setIconSize(QSize(18, 18))
@@ -574,7 +583,7 @@ class ScheduleRow(QFrame):
         self.menu = QMenu(self.more)
         self.menu.setToolTipsVisible(True)
         self.more.setMenu(self.menu)
-        for button in (self.edit, self.pause, self.more):
+        for button in (self.edit, self.action, self.more):
             button.setObjectName("rowAction")
             button.setCursor(Qt.CursorShape.PointingHandCursor)
             buttons.addWidget(button)
@@ -589,17 +598,36 @@ class ScheduleRow(QFrame):
         self.detail.setText(view.detail)
         self.detail.setVisible(bool(view.detail))
         self.edit.setText(view.edit_label or tr("Edit schedule"))
-        self.pause.setText(view.pause_label)
-        self.pause.setVisible(bool(view.pause_label))
-        icon = "play" if view.state == "paused" else "pause"
-        if icon != self._icon:
-            self._icon = icon
-            set_button_icon(self.pause, icon, size=16)
+        self.edit.setEnabled(view.state != "busy")
+        self.action.setText(view.action_label)
+        self.action.setVisible(bool(view.action_label))
+        if view.action_icon != self._icon:
+            self._icon = view.action_icon
+            set_button_icon(self.action, view.action_icon, size=16)
+        self._fit()
+
+    def set_supported(self, supported: bool) -> None:
+        self.edit.setVisible(supported)
+        self.more.setVisible(supported)
 
     def resizeEvent(self, event) -> None:  # noqa: N802
         super().resizeEvent(event)
-        self.box.setDirection(QBoxLayout.Direction.TopToBottom if self.width() < 700
-                              else QBoxLayout.Direction.LeftToRight)
+        self._fit()
+
+    def _fit(self) -> None:
+        """One line when it fits, two lines of text when it doesn't, buttons below when narrow."""
+        narrow = self.width() < 700
+        self.box.setDirection(QBoxLayout.Direction.TopToBottom if narrow else QBoxLayout.Direction.LeftToRight)
+        copy = [label.fontMetrics().horizontalAdvance(label.text()) for label in (self.text, self.detail)]
+        buttons = sum(button.sizeHint().width() + 8 for button in (self.edit, self.action, self.more)
+                      if not button.isHidden())
+        taken = self.name.sizeHint().width() + self.pill.sizeHint().width() + 150 + (0 if narrow else buttons)
+        line = sum(copy) + 60 <= self.width() - taken
+        self.copy.setDirection(QBoxLayout.Direction.LeftToRight if line else QBoxLayout.Direction.TopToBottom)
+        self.copy.setSpacing(14 if line else 1)
+        self.divider.setVisible(line and bool(self.detail.text()))
+        self.text.setWordWrap(not line)
+        self.detail.setWordWrap(not line)
 
 
 class SchedulePanel(QFrame):
@@ -607,16 +635,31 @@ class SchedulePanel(QFrame):
         super().__init__()
         self.setObjectName("schedulePanel")
         self.body = QVBoxLayout(self)
-        self.body.setContentsMargins(20, 16, 20, 18)
-        self.body.setSpacing(10)
-        header = QHBoxLayout()
-        header.setSpacing(12)
-        header.addWidget(icon_label("calendar", TOKENS.text_soft, 22), 0, Qt.AlignmentFlag.AlignVCenter)
-        header.addWidget(named_label("schedulePanelTitle", title or tr("Schedules")), 1)
-        self.body.addLayout(header)
-        self.body.addWidget(named_label("usageDate", tr(
+        self.body.setContentsMargins(20, 14, 20, 16)
+        self.body.setSpacing(8)
+        self.header = QBoxLayout(QBoxLayout.Direction.LeftToRight)
+        named = QHBoxLayout()
+        named.setSpacing(12)
+        named.addWidget(icon_label("calendar", TOKENS.text_soft, 24), 0, Qt.AlignmentFlag.AlignVCenter)
+        named.addWidget(named_label("schedulePanelTitle", title or tr("Schedules")))
+        named.addStretch(1)
+        self.header.addLayout(named)
+        self.explainer = named_label("usageDate", tr(
             "Refreshing only reads your usage. A schedule sends one short request, from your included allowance, "
-            "to start a window. Each provider keeps its own reset time."), wrap=True))
+            "to start a window. Each provider keeps its own reset time."), wrap=True)
+        self.header.addWidget(self.explainer, 1, Qt.AlignmentFlag.AlignVCenter)
+        self.body.addLayout(self.header)
+        self.body.addSpacing(2)
 
     def add(self, row: ScheduleRow) -> None:
         self.body.addWidget(row)
+
+    def resizeEvent(self, event) -> None:  # noqa: N802
+        super().resizeEvent(event)
+        needed = self.explainer.fontMetrics().horizontalAdvance(self.explainer.text()) + 220
+        beside = needed <= self.width()
+        self.header.setDirection(QBoxLayout.Direction.LeftToRight if beside else QBoxLayout.Direction.TopToBottom)
+        self.header.setSpacing(24 if beside else 6)
+        self.explainer.setWordWrap(not beside)
+        self.explainer.setAlignment((Qt.AlignmentFlag.AlignRight if beside else Qt.AlignmentFlag.AlignLeft)
+                                    | Qt.AlignmentFlag.AlignVCenter)

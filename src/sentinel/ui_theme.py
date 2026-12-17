@@ -88,7 +88,7 @@ def _provider_styles() -> str:
     }}
     QPushButton#providerLink[provider="{name}"] {{
         color: {p.accent}; background: transparent; border: 1px solid transparent; border-radius: 7px;
-        font-size: 15px; font-weight: 700; padding: 4px 4px 4px 0; text-align: left;
+        font-size: 15px; font-weight: 700; padding: 4px 0;
     }}
     QPushButton#providerLink[provider="{name}"]:hover {{ color: {p.bright}; }}
     QPushButton#providerLink[provider="{name}"]:focus {{ border-color: {p.accent}; }}
@@ -126,21 +126,24 @@ def _provider_styles() -> str:
         background: rgba(10, 21, 32, 150); border: 1px solid {TOKENS.border}; border-radius: 10px;
     }}
     QLabel#scheduleRowName {{ font-size: 16px; font-weight: 700; }}
-    QLabel#scheduleRowText {{ font-size: 14px; color: {TOKENS.text_soft}; }}
+    QLabel#scheduleRowText {{ font-size: 15px; color: {TOKENS.text}; }}
+    QLabel#scheduleRowDetail {{ font-size: 14px; color: #B4C2D2; }}
     QPushButton#rowAction {{
         background: rgba(19, 34, 51, 170); border: 1px solid #34495F; border-radius: 9px;
-        color: {TOKENS.text}; font-size: 14px; font-weight: 600; padding: 7px 14px;
+        color: {TOKENS.text}; font-size: 14px; font-weight: 600; padding: 6px 14px;
     }}
     QPushButton#rowAction:hover {{ background: {TOKENS.surface_hover}; border-color: #4C6580; }}
     QPushButton#rowAction:focus {{ border-color: {TOKENS.accent}; }}
     QPushButton#rowAction:disabled {{ color: {TOKENS.text_faint}; border-color: {TOKENS.border}; }}
     QPushButton#rowAction::menu-indicator {{ image: none; width: 0; }}
-    QPushButton#backLink {{
-        background: transparent; border: 1px solid transparent; border-radius: 7px;
-        color: {TOKENS.text_soft}; font-size: 14px; font-weight: 600; padding: 4px 8px 4px 2px;
+    QPushButton#filterButton {{
+        background: transparent; border: 1px solid {TOKENS.border_strong}; border-radius: 8px;
+        color: {TOKENS.text_soft}; font-size: 13px; font-weight: 600; padding: 5px 12px;
     }}
-    QPushButton#backLink:hover {{ color: {TOKENS.text}; }}
-    QPushButton#backLink:focus {{ border-color: {TOKENS.accent}; }}
+    QPushButton#filterButton:hover {{ background: {TOKENS.surface_hover}; color: {TOKENS.text}; }}
+    QPushButton#filterButton:checked {{ background: {TOKENS.surface_hover}; color: {TOKENS.text}; border-color: #5B7590; }}
+    QPushButton#filterButton:focus {{ border-color: {TOKENS.accent}; }}
+    QPushButton#rowAction[square="true"] {{ padding: 6px 7px; }}
     QMenu::item {{ padding: 8px 18px 8px 14px; border-radius: 6px; }}
     QMenu::item:selected {{ background: {TOKENS.surface_hover}; }}
     QMenu::item:disabled {{ color: {TOKENS.text_muted}; }}
@@ -206,7 +209,7 @@ def desktop_stylesheet(tokens: ThemeTokens = TOKENS) -> str:
     QPushButton#navButton {{
         background: transparent; border: 1px solid transparent;
         border-radius: 10px; color: {tokens.text_soft};
-        padding: 8px 14px; font-size: 13px; font-weight: 600;
+        padding: 8px 15px; font-size: 15px; font-weight: 600;
     }}
     QPushButton#navButton:hover {{ background: {tokens.surface_raised}; color: {tokens.text}; }}
     QPushButton#navButton:focus {{ border: 1px solid #8FA6BD; }}
@@ -500,10 +503,10 @@ def desktop_stylesheet(tokens: ThemeTokens = TOKENS) -> str:
         background: {tokens.background_deep};
         border-top: 1px solid {tokens.border};
     }}
-    QLabel#footerPromise {{ color: {tokens.text_faint}; font-size: 12px; }}
-    QLabel#footerVersion {{ color: {tokens.text_faint}; font-size: 12px; }}
-    QLabel#wordmarkPrimary {{ font-size: 23px; font-weight: 700; color: {tokens.text}; }}
-    QLabel#wordmarkAccent {{ font-size: 23px; font-weight: 700; color: {tokens.accent}; }}
+    QLabel#footerPromise {{ color: {tokens.text_muted}; font-size: 13px; }}
+    QLabel#footerVersion {{ color: {tokens.text_muted}; font-size: 13px; }}
+    QLabel#wordmarkPrimary {{ font-size: 26px; font-weight: 700; color: {tokens.text}; }}
+    QLabel#wordmarkAccent {{ font-size: 26px; font-weight: 700; color: {tokens.accent}; }}
     QLabel#wordmarkQualifier {{ font-size: 16px; font-weight: 500; color: {tokens.text_soft}; }}
     QLabel#metricLabel {{ color: {tokens.text_soft}; font-size: 12px; font-weight: 600; }}
     QLabel#trustChip {{

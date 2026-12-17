@@ -218,6 +218,12 @@ def _build(name: str) -> tuple[QPainterPath, QPainterPath | None]:
         fill = QPainterPath()
         for x in (5, 12, 19):
             _circle(fill, x, 12, 1.9)
+    elif name == "close":
+        _polyline(path, (6.5, 6.5), (17.5, 17.5))
+        _polyline(path, (17.5, 6.5), (6.5, 17.5))
+    elif name == "plus":
+        _polyline(path, (12, 5), (12, 19))
+        _polyline(path, (5, 12), (19, 12))
     elif name == "chevron_left":
         _polyline(path, (14.5, 5.5), (8, 12), (14.5, 18.5))
     else:

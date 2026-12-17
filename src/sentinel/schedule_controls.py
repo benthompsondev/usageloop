@@ -1,0 +1,501 @@
+"""Scheduling shared by every optional provider.
+
+One object per provider owns its schedule, its history and its one running
+check. Providers differ only in the small set of hooks below, and never share a
+reset clock. No scheduler work runs on the UI thread.
+"""
+from __future__ import annotations
+
+import os
+import threading
+import time
+
+from PySide6.QtCore import QLocale, QObject, QThreadPool, QTime, Signal, Slot
+from PySide6.QtGui import QAction
+from PySide6.QtWidgets import (
+    QApplication, QCheckBox, QDialog, QDialogButtonBox,
+    QGridLayout, QLabel, QMessageBox, QVBoxLayout,
+)
+
+from .agy_runtime import Outcome
+from .agy_schedule import AgySchedule, Opportunity
+from .agy_trigger import AgyBlocked as Blocked
+from .i18n import tr, ui_locale
+from .provider_view import ScheduleRow, ScheduleView
+from .schedule import CONTINUOUS, DAILY, WEEKLY
+from .ui_components import Choice, TimeEntry, _schedule_time
+
+
+def note(text):
+    label = QLabel(text)
+    label.setWordWrap(True)
+    return label
+
+
+class ScheduleDialog(QDialog):
+    """One schedule editor for every provider. The wording comes from its controls."""
+
+    def __init__(self, plan, parent, *, title, explanation, toggle):
+        super().__init__(parent)
+        self.setObjectName("appRoot")
+        self.setWindowTitle(title)
+        self.setMinimumWidth(592)
+        layout = QVBoxLayout(self)
+        layout.setContentsMargins(22, 18, 22, 18)
+        layout.setSpacing(12)
+        heading = note(title)
+        heading.setObjectName("schedulePanelTitle")
+        layout.addWidget(heading)
+        copy = note(explanation)
+        copy.setObjectName("scheduleRowText")
+        layout.addWidget(copy)
+        self.pause_until = plan.paused_until
+        self.enabled = QCheckBox(toggle)
+        self.enabled.setChecked(plan.enabled)
+        layout.addWidget(self.enabled)
+        self.mode = Choice()
+        self.mode.addItem(tr("After every reset"), CONTINUOUS)
+        self.mode.addItem(tr("Once each day"), DAILY)
+        self.mode.addItem(tr("Weekly routine"), WEEKLY)
+        self.mode.setCurrentIndex(self.mode.findData(plan.mode))
+        self.mode.setAccessibleName(tr("Schedule"))
+        layout.addWidget(self.mode)
+        self.hint = note("")
+        self.hint.setObjectName("usageDate")
+        layout.addWidget(self.hint)
+        form = QGridLayout()
+        layout.addLayout(form)
+        form.setHorizontalSpacing(14)
+        self.labels = []
+        self.times = []
+        for label, stamp in zip(
+            (tr("Start time"), tr("Monday"), tr("Tuesday"), tr("Wednesday"), tr("Thursday"),
+             tr("Friday"), tr("Saturday"), tr("Sunday")), (plan.daily, *plan.weekly),
+        ):
+            field = TimeEntry(QTime(*stamp))
+            field.setAccessibleName(label)
+            field.setStyleSheet("QTimeEdit { min-width: 108px; }")
+            caption = QLabel(label)
+            caption.setBuddy(field)
+            index = len(self.times)
+            if index == 0:
+                form.addWidget(caption, 0, 0)
+                form.addWidget(field, 0, 1, 1, 3)
+            else:
+                row, column = divmod(index - 1, 2)
+                form.addWidget(caption, row + 1, column * 2)
+                form.addWidget(field, row + 1, column * 2 + 1)
+            self.labels.append(caption)
+            self.times.append(field)
+        # Long day names or a wide fallback font can steal the space
+        # required by the native spin buttons. Keep full accessible names.
+        if any(c.fontMetrics().horizontalAdvance(c.text()) > 94 for c in self.labels[1:]):
+            for day, caption in enumerate(self.labels[1:], 1):
+                caption.setToolTip(caption.text())
+                caption.setText(ui_locale().dayName(day, QLocale.FormatType.ShortFormat))
+        self.mode.currentIndexChanged.connect(self._show_fields)
+        buttons = QDialogButtonBox(QDialogButtonBox.StandardButton.Save | QDialogButtonBox.StandardButton.Cancel)
+        save = buttons.button(QDialogButtonBox.StandardButton.Save)
+        save.setText(tr("Save schedule"))
+        save.setObjectName("primaryButton")
+        buttons.accepted.connect(self.accept)
+        buttons.rejected.connect(self.reject)
+        layout.addWidget(buttons)
+        self._show_fields()
+
+    def _show_fields(self):
+        mode = self.mode.currentData()
+        self.hint.setText({
+            CONTINUOUS: tr("Starts the next window right after each reset. It follows a window you opened, so start the first one yourself."),
+            DAILY: tr("Starts one window a day at your chosen time, for example 8 AM. Nothing else is sent that day."),
+            WEEKLY: tr("Pick a first start for each day. It continues after each reset, then rests overnight."),
+        }[mode])
+        for i in range(len(self.times)):
+            visible = mode == (DAILY if i == 0 else WEEKLY)
+            self.labels[i].setVisible(visible)
+            self.times[i].setVisible(visible)
+        self.adjustSize()
+
+    def plan(self):
+        stamps = tuple((t.time().hour(), t.time().minute()) for t in self.times)
+        return AgySchedule(self.enabled.isChecked(), self.mode.currentData(), stamps[0], stamps[1:],
+                           paused_until=self.pause_until if self.enabled.isChecked() else None)
+
+
+def plan_text(plan: AgySchedule) -> str:
+    if plan.mode == CONTINUOUS:
+        return tr("Starts again after every reset")
+    if plan.mode == WEEKLY:
+        return tr("Weekly routine")
+    return tr("Once each day at {0}").format(ui_locale().toString(QTime(*plan.daily), QLocale.FormatType.ShortFormat))
+
+
+class ScheduleControls(QObject):
+    """Evaluates one provider's schedule and drives its rows."""
+
+    completed = Signal(object, object)
+    sign_in_waiting = Signal(object)
+    presented = Signal()
+
+    # What a provider fills in.
+    provider = icon = name = ""
+    errors: tuple = ()
+    #: The installed tool needs attention. Nothing was sent.
+    runtime_problems: set = set()
+    #: A different build could clear these, so they are checked again after one appears.
+    build_problems: set = set()
+    sign_in_problems = {"sign_in_required", "account_changed"}
+    #: Failed reads before any reservation. Anything past a possible send is never retried.
+    transient = {"usage_unavailable", "runtime_changed"}
+    #: States that need no words once the next start is known.
+    quiet = {"verified", "already_anchored", "unanchored", "signed_in", "cooldown", "already_recorded",
+             "reset_buffer", "busy", "provider_continued", "clock_recovered"}
+    sync_mode = "sync"
+
+    def __init__(self, window, history, *, supported=os.name == "nt"):
+        super().__init__(window)
+        self.window = window
+        self.controller = window.controller
+        self.history = history
+        self.supported = supported
+        self.active = None
+        self.handled = None
+        self.status = ""
+        self.notice = ""
+        self.reset = None
+        self.needs_cli = False
+        self.automatic = False
+        self.retry_at = self.recheck_at = None
+        self.retry_count = 0
+        self.checked_cli = self.blocked_cli = None
+        self.rows: list[ScheduleRow] = []
+        self.sync = self._action(tr("Check for a running window"), self._sync_or_cancel,
+                                 tr("Reads your limits. Sends nothing and uses no allowance."))
+        self.start = self._action(tr("Start a window now…"), self.manual,
+                                  tr("Sends one short request from your included allowance."))
+        self.login = self._action(self.sign_in_text(), self.sign_in, "")
+        self.recent = self._action(tr("Start history"), self.show_history, "")
+        self.turn_off = self._action(tr("Turn off schedule"), self.disable, "")
+        self.completed.connect(self._finished)
+        self.sign_in_waiting.connect(self._waiting_for_sign_in)
+        QApplication.instance().aboutToQuit.connect(self.cancel)
+        self.changed()
+
+    def _action(self, text, slot, tip):
+        action = QAction(text, self)
+        action.triggered.connect(lambda _checked=False: slot())
+        if tip:
+            action.setToolTip(tip)
+        return action
+
+    # ---- provider hooks -------------------------------------------------
+    def plan(self) -> AgySchedule:
+        raise NotImplementedError
+
+    def save_plan(self, plan: AgySchedule) -> bool:
+        raise NotImplementedError
+
+    def tracking(self) -> bool:
+        raise NotImplementedError
+
+    def installed(self):
+        raise NotImplementedError
+
+    def message(self, status, version="", detail="") -> str:
+        raise NotImplementedError
+
+    def sign_in_text(self) -> str:
+        raise NotImplementedError
+
+    def checking_text(self) -> str:
+        raise NotImplementedError
+
+    def idle_text(self) -> str:
+        """What the row says before any schedule exists."""
+        return tr("No automatic starts. UsageLoop only reads your usage.")
+
+    def dialog(self, plan) -> ScheduleDialog:
+        raise NotImplementedError
+
+    def confirm_text(self) -> str:
+        raise NotImplementedError
+
+    def perform(self, mode, opportunity, pending, plan, stop, due):
+        """Runs on a worker thread. Returns an Outcome, or the plan to save."""
+        raise NotImplementedError
+
+    # ---- rows -----------------------------------------------------------
+    def make_row(self) -> ScheduleRow:
+        row = ScheduleRow(self.provider, self.name, self.icon)
+        row.edit_requested.connect(self.configure)
+        row.action_requested.connect(self.row_action)
+        for action in (self.sync, self.start):
+            row.menu.addAction(action)
+        row.menu.addSeparator()
+        for action in (self.recent, self.login, self.turn_off):
+            row.menu.addAction(action)
+        self.rows.append(row)
+        self.render()
+        return row
+
+    def row_action(self):
+        if self.active is not None:
+            self._sync_or_cancel()
+        elif self.status in self.sign_in_problems:
+            self.sign_in()
+        elif self.plan().enabled:
+            self.toggle_pause()
+
+    def sign_in(self):
+        self.run("login")
+
+    def disable(self):
+        plan = self.plan()
+        if plan.enabled:
+            self._save(plan.paused())
+
+    def _save(self, plan):
+        if self.save_plan(plan):
+            self.changed()
+            self.evaluate()
+        else:
+            self.window._show_persistence_warning()
+
+    def _sync_or_cancel(self):
+        if self.active is None:
+            self.run(self.sync_mode)
+        else:
+            self.cancel()
+            self.render()
+
+    def cancel(self):
+        if self.active is not None:
+            self.active.set()
+
+    def toggle_pause(self):
+        plan = self.plan()
+        if plan.enabled:
+            self._save(plan.toggle_pause(time.time()))
+
+    def changed(self):
+        """Read the saved schedule again and forget anything tied to the old one."""
+        self.cancel()
+        self.handled = self.reset = self.blocked_cli = None
+        self.needs_cli = False
+        self.history.account_tag = self.plan().account_tag
+        self.retry_at = self.recheck_at = None
+        self.retry_count = 0
+        self.automatic = False
+        self.status = self.notice = ""
+        if self.supported and self.tracking():
+            self._restore()
+        else:
+            self.render()
+
+    def _restore(self):
+        try:
+            self.reset = self.history.visible_reset(time.time()) if self.history.account_tag else None
+        except self.errors:
+            self.reset = None
+            self.status, self.notice = "history_unreadable", tr("Couldn’t read the saved start history. Nothing will be sent.")
+        self.render()
+
+    def view(self, now) -> ScheduleView:
+        if not self.supported:
+            return ScheduleView("off", tr("Starts work on Windows only. You can still check your limits here."))
+        plan = self.plan()
+        if self.active is not None:
+            stopping = self.active.is_set()
+            return ScheduleView("busy", self.notice, "", action_label="" if stopping else tr("Cancel"), action_icon="close")
+        attention = bool(self.notice) and self.status not in self.quiet
+        sign_in = self.status in self.sign_in_problems
+        if not plan.enabled:
+            return ScheduleView(
+                "attention" if attention else "off", self.notice or self.idle_text(),
+                edit_label=tr("Set up schedule"),
+                action_label=tr("Sign in") if sign_in else "", action_icon="external")
+        opportunity = plan.opportunity(now, self.reset)
+        paused = bool(plan.paused_until and now < plan.paused_until)
+        if paused:
+            return ScheduleView("paused", plan_text(plan),
+                                tr("Resumes: {0}").format(_schedule_time(plan.paused_until, now=now)),
+                                action_label=tr("Resume"), action_icon="play")
+        target = self.recheck_at or self.retry_at or opportunity.target
+        if attention:
+            later = tr("Checks again: {0}").format(_schedule_time(target, now=now)) if target and target > now else ""
+            return ScheduleView("attention", self.notice, later or plan_text(plan),
+                                action_label=tr("Sign in") if sign_in else tr("Pause"),
+                                action_icon="external" if sign_in else "pause")
+        if opportunity.target and opportunity.target > now:
+            detail = tr("Next start: {0}").format(_schedule_time(opportunity.target, now=now))
+        elif opportunity.mode == "sync":
+            detail = tr("Waiting for a window. Open one yourself, or start one from the menu.")
+        else:
+            detail = ""
+        return ScheduleView("on", plan_text(plan), detail, action_label=tr("Pause"), action_icon="pause")
+
+    def render(self):
+        now = time.time()
+        idle = self.active is None
+        running = bool(self.reset and self.reset > now)
+        self.sync.setEnabled(self.supported and idle)
+        self.start.setEnabled(self.supported and idle and not running)
+        self.start.setText(tr("A window is already running") if running else tr("Start a window now…"))
+        self.login.setEnabled(self.supported and idle)
+        self.turn_off.setVisible(self.plan().enabled)
+        view = self.view(now)
+        for row in self.rows:
+            row.set_supported(self.supported)
+            row.present(view)
+        self.presented.emit()
+
+    # ---- editing and manual starts --------------------------------------
+    def configure(self):
+        dialog = self.dialog(self.plan())
+        if dialog.exec() and self.tracking():
+            plan = dialog.plan()
+            if not plan.enabled:
+                self._save(plan)
+            elif self.active is None:
+                self.run("authorize", pending=plan)
+            else:
+                QMessageBox.information(self.window, dialog.windowTitle(), self.checking_text())
+        dialog.deleteLater()
+
+    def manual(self):
+        if QMessageBox.question(
+            self.window, tr("Start a window now…").rstrip("…"), self.confirm_text(),
+            QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No, QMessageBox.StandardButton.No,
+        ) == QMessageBox.StandardButton.Yes:
+            self.run("bootstrap")
+
+    def show_history(self):
+        show = getattr(self.window, "show_start_history", None)
+        if show is not None:
+            show(self.provider)
+
+    # ---- automation -----------------------------------------------------
+    def evaluate(self):
+        if not self.supported or not self.tracking() or self.active is not None:
+            return
+        self.render()
+        now = time.time()
+        plan = self.plan()
+        if not plan.enabled:
+            return
+        opportunity = plan.opportunity(now, self.reset)
+        if opportunity.mode == "pause":
+            return
+        if self.blocked_cli is not None and self.blocked_cli != self.installed():
+            # An update or reinstall replaced the build that was turned down.
+            # Nothing was sent, so check the new one now.
+            self.blocked_cli = self.handled = None
+        if self.recheck_at and not (opportunity.mode == "bootstrap" and opportunity.due(now)
+                                    and self.status == "unanchored"):
+            if now < self.recheck_at:
+                return
+            self.recheck_at = None
+            self.handled = ("sync", None)
+            self.run("sync", Opportunity("sync", None))
+            return
+        if self.retry_at:
+            if now < self.retry_at:
+                return
+            self.retry_at = None
+            if self.handled == ("sync", None):
+                self.run("sync", Opportunity("sync", None))
+                return
+            self.handled = None
+        if (plan.mode == WEEKLY and (self.reset is None or self.reset < now) and self.handled is None
+                and not opportunity.due(now)):
+            # A user might already be working. Check once on activation so
+            # an active clock can continue before the next morning start.
+            self.handled = ("sync", None)
+            self.run("sync", Opportunity("sync", None))
+            return
+        key = (opportunity.mode, opportunity.boundary or opportunity.target)
+        if key == self.handled or (opportunity.mode != "sync" and not opportunity.due(now)):
+            return
+        self.handled = key
+        self.run(opportunity.mode, opportunity)
+
+    def run(self, mode, opportunity=None, pending=None):
+        if not self.supported or self.active is not None or not self.tracking():
+            return
+        self.automatic = opportunity is not None
+        self.checked_cli = self.installed()
+        stop = self.active = threading.Event()
+        self.notice = self.checking_text()
+        self.render()
+        plan = self.plan()
+
+        def due():
+            now = time.time()
+            current = plan.opportunity(now, opportunity.boundary)
+            return (current.mode == opportunity.mode and current.due(now) and opportunity.due(now)
+                    and current.boundary == opportunity.boundary)
+
+        def work():
+            outcome = Outcome("preflight_failed")
+            try:
+                if stop.is_set():
+                    return
+                if opportunity and not plan.account_tag:
+                    raise Blocked("sign_in_required")
+                outcome = self.perform(mode, opportunity, pending, plan, stop, due if opportunity else None)
+            except Blocked as exc:
+                outcome = Outcome.blocked(exc)
+            except self.errors:
+                pass
+            finally:
+                self.completed.emit(stop, outcome)
+
+        QThreadPool.globalInstance().start(work)
+
+    @Slot(object)
+    def _waiting_for_sign_in(self, stop):
+        if self.active is stop and not stop.is_set():
+            self.notice = tr("Finish signing in to Google in your browser. This waits up to five minutes.")
+            self.render()
+
+    def _after(self, outcome):
+        """Provider follow-up once an outcome has been taken in."""
+
+    @Slot(object, object)
+    def _finished(self, stop, outcome):
+        self.active = None
+        if not self.tracking():
+            self.render()
+            return
+        if isinstance(outcome, AgySchedule) and not stop.is_set():
+            self._save(outcome)
+            return
+        if stop.is_set():
+            sent = getattr(outcome, "sent", False)
+            self.status = "needs_review" if sent else "cancelled"
+            self.notice = self.message("needs_review") if sent else tr("Stopped. Nothing was sent.")
+        else:
+            self.status = outcome.status
+            self.notice = self.message(outcome.status, outcome.version, outcome.detail)
+            self.needs_cli = outcome.status in self.runtime_problems
+            self.blocked_cli = self.checked_cli if outcome.status in self.build_problems else None
+            if outcome.status in self.sign_in_problems:
+                self.history.account_tag = ""
+            elif outcome.account_tag:
+                self.history.account_tag = outcome.account_tag
+            # Only retry a failed read before any reservation. A possible
+            # send, authentication error or schema change is never retried.
+            transient = outcome.status in self.transient
+            if self.automatic and transient and not outcome.sent and self.retry_count < 2:
+                self.retry_at = time.time() + (90, 300)[self.retry_count]
+                self.retry_count += 1
+            elif not transient:
+                self.retry_at = None
+                self.retry_count = 0
+            if outcome.recheck_at or outcome.status in {"already_anchored", "provider_continued",
+                                                        "clock_recovered", "unanchored", "verified"}:
+                self.recheck_at = outcome.recheck_at
+            if outcome.status == "signed_in":
+                self.handled = None
+            self._after(outcome)
+        self._restore()
