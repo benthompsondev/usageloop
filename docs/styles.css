@@ -714,7 +714,7 @@ footer p {
   box-shadow: inset 0 0 0 1px var(--background);
 }
 .track .gap {
-  background: repeating-linear-gradient(120deg, #efa75199 0 2px, transparent 2px 6px);
+  background: repeating-linear-gradient(120deg, #879eb863 0 1px, transparent 1px 6px);
 }
 .scheduled .window {
   color: var(--accent-ink);
@@ -732,26 +732,22 @@ footer p {
   font-size: 1.12em;
   white-space: nowrap;
 }
-.times label:last-child::before {
-  content: "";
-  display: inline-block;
-  width: 0.55rem;
-  height: 0.55rem;
-  border-radius: 50%;
-  background: var(--warning);
-  margin-right: 0.35rem;
+.hero h1 { font-size: clamp(2.2rem, 4.2vw, 3.85rem); }
+.hero h1 span { display: block; }
+.shared-note {
+  font-size: 1rem;
+  line-height: 1.5;
+  color: var(--text-soft);
+  margin: 0.85rem 0 0;
 }
-.scheduled .track:not(:empty)::after {
+.scheduled .track:not(:empty) { margin-bottom: 1rem; }
+.scheduled .window.active-at-return::after {
   content: "";
   position: absolute;
-  bottom: -3px;
-  left: var(--return);
-  width: 9px;
-  height: 9px;
-  background: var(--warning);
-  border: 2px solid var(--background);
-  border-radius: 50%;
-  transform: translateX(-50%);
+  inset: auto 1px -6px;
+  height: 3px;
+  border-radius: 2px;
+  background: linear-gradient(to right, var(--accent) var(--elapsed), var(--border-strong) var(--elapsed));
 }
 .assumptions, .example { display: inline-block; font-size: 0.85rem; }
 .example { color: var(--text-muted); }

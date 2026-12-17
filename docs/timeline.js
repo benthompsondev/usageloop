@@ -51,20 +51,26 @@
     }
 
     manual.replaceChildren(block(desk), block(reset, resume - reset, true), block(resume));
-    scheduled.replaceChildren(block(start), block(second), block(third));
-    scheduled.style.setProperty("--return", percent(resume - start));
+    const running = resume >= third ? third : second;
+    const windows = [start, second, third].map(time => {
+      const segment = block(time);
+      if (time === running) {
+        segment.classList.add("active-at-return");
+        segment.style.setProperty("--elapsed", (100 * (resume - time) / windowMinutes) + "%");
+      }
+      return segment;
+    });
+    scheduled.replaceChildren(...windows);
     document.querySelector("#manual").textContent =
       "Your 9 AM request starts the clock. After the 2 PM reset, it sits idle for " +
       duration(resume - reset) + " until you return at " + clock(resume) + ".";
     document.querySelector("#auto").textContent =
-      "Start at " + clock(start) + " and you’re " + duration(desk - start) + " in by 9 AM. Reset at " +
-      clock(second - buffer) + ". Automatic starts at " +
-      clock(second) + " and " + clock(third) + ".";
-    const running = resume >= third ? third : second;
+      "Automatic starts at " + clock(second) + " and " + clock(third) +
+      ". At " + clock(resume) + ", you’re already " + duration(resume - running) + " into the window that started at " + clock(running) + ".";
     const remaining = document.createElement("strong");
     remaining.textContent = duration(running + windowMinutes - resume);
     document.querySelector("#result").replaceChildren(
-      "Back at " + clock(resume) + ", your next reset is ", remaining, " away instead of 5h."
+      "Your next reset is ", remaining, " away instead of 5h."
     );
   }
 

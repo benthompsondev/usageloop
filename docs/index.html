@@ -3,29 +3,29 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>UsageLoop | Schedule Codex 5-hour windows on Windows and Linux</title>
-  <meta name="description" content="Pick your first Codex window start. UsageLoop can start the next one automatically after each reset. Track ChatGPT, Codex, Antigravity and Claude limits for free.">
+  <title>UsageLoop | Schedule ChatGPT and Codex 5-hour windows</title>
+  <meta name="description" content="Schedule your shared ChatGPT and Codex five-hour window. UsageLoop can start the next one automatically after each reset, even while you’re away.">
   <link rel="canonical" href="https://benthompsondev.github.io/usageloop/">
   <meta name="theme-color" content="#08131f">
 
   <meta property="og:type" content="website">
   <meta property="og:site_name" content="UsageLoop">
-  <meta property="og:title" content="UsageLoop | Schedule Codex 5-hour windows on Windows and Linux">
-  <meta property="og:description" content="Pick your first Codex window start. UsageLoop can start the next one automatically after each reset. Track ChatGPT, Codex, Antigravity and Claude limits for free.">
+  <meta property="og:title" content="UsageLoop | Schedule ChatGPT and Codex 5-hour windows">
+  <meta property="og:description" content="Schedule your shared ChatGPT and Codex five-hour window. UsageLoop can start the next one automatically after each reset, even while you’re away.">
   <meta property="og:url" content="https://benthompsondev.github.io/usageloop/">
   <meta property="og:image" content="https://benthompsondev.github.io/usageloop/social-preview.png?v=windows-1">
   <meta property="og:image:width" content="1280">
   <meta property="og:image:height" content="640">
   <meta property="og:image:alt" content="UsageLoop starts Codex at 6 AM and can start the next window automatically after the 11 AM reset.">
   <meta name="twitter:card" content="summary_large_image">
-  <meta name="twitter:title" content="UsageLoop | Schedule Codex 5-hour windows on Windows and Linux">
-  <meta name="twitter:description" content="Pick your first Codex window start. UsageLoop can start the next one automatically after each reset. Track ChatGPT, Codex, Antigravity and Claude limits for free.">
+  <meta name="twitter:title" content="UsageLoop | Schedule ChatGPT and Codex 5-hour windows">
+  <meta name="twitter:description" content="Schedule your shared ChatGPT and Codex five-hour window. UsageLoop can start the next one automatically after each reset, even while you’re away.">
   <meta name="twitter:image" content="https://benthompsondev.github.io/usageloop/social-preview.png?v=windows-1">
 
   <meta name="twitter:image:alt" content="Schedule the first Codex window and automatically start the next after reset.">
 
   <link rel="icon" href="favicon.ico" sizes="any">
-  <link rel="stylesheet" href="styles.css?v=windows-1">
+  <link rel="stylesheet" href="styles.css?v=shared-2">
   <script src="timeline.js" defer></script>
   <script src="lightbox.js?v=lightbox" defer></script>
 
@@ -79,9 +79,10 @@
   <main id="main">
     <section class="hero" id="top" aria-labelledby="hero-title">
       <div class="hero-copy">
-        <p class="eyebrow">Codex 5-hour window scheduler</p>
-        <h1 id="hero-title">Start your Codex clock. <span>Keep it rolling.</span></h1>
-        <p class="lede">Schedule your first five-hour window before work. After each reset, the clock can sit idle until your next request. UsageLoop automatically sends that request for you, even while you’re away.</p>
+        <p class="eyebrow">5-hour window scheduler</p>
+        <h1 id="hero-title">Start your ChatGPT and Codex clock. <span>Keep it rolling.</span></h1>
+        <p class="lede">Schedule your first five-hour window before work. After each reset, UsageLoop can send a small Codex request to start the next one while you’re away.</p>
+        <p class="shared-note">Mostly use ChatGPT? On <a href="#shared">plans with a shared allowance</a>, the same clock applies to both.</p>
         <div class="hero-actions">
           <a class="button primary" href="#download">Download UsageLoop <span aria-hidden="true">↓</span></a>
           <a href="#weekly">Set up a routine</a>
@@ -89,8 +90,8 @@
         <p class="platforms">Free and open source for Windows and Linux</p>
       </div>
       <section id="timeline" aria-labelledby="demo-title">
-        <h2 id="demo-title">A day with Codex</h2>
-        <p>You use Codex at 9 AM, then step away. Each green bar is a new five-hour window that UsageLoop starts for you.</p>
+        <h2 id="demo-title">Your five-hour windows</h2>
+        <p>You make a request at 9 AM, then step away. Each bar shows when a new window starts.</p>
         <div class="times" hidden>
           <label>Scheduled start<select id="start"></select></label>
           <label>Back at your desk<select id="back"></select></label>
@@ -106,7 +107,7 @@
             <div class="track" aria-hidden="true"></div>
             <p id="auto">Start at 6 AM and the first reset is at 11 AM. The next starts can follow at 11:01 AM and 4:02 PM.</p>
           </div>
-          <p id="result">At 9 AM you’re already three hours into the first window.</p>
+          <p id="result">At 3 PM, your next reset is <strong>1h 1m</strong> away instead of 5h.</p>
         </div>
         <a class="assumptions" href="codex-five-hour-window.html">How the timing works</a>
         <span class="example">Example with a 1-minute wait after resets</span>
@@ -136,7 +137,7 @@
       <div class="prose">
         <p class="eyebrow">Usage dashboard</p>
         <h2 id="dashboard-title">What’s left across your plans?</h2>
-        <p>Check ChatGPT and Codex usage, weekly limits and reset countdowns. Add Google Antigravity and Claude side by side, or just track what you use.</p>
+        <p>See your ChatGPT and Codex limits and reset times. Google Antigravity and Claude are optional and off by default.</p>
         <p>Get a low-allowance alert, check the tray or keep the <a href="screenshots/1.7.1/mini.png">mini view</a> on top. Usage checks don’t send prompts.</p>
         <a href="#shared">What counts</a> · <a href="#history">Usage forecasts</a> · <a href="#antigravity">Other subscriptions</a>
       </div>
@@ -213,7 +214,7 @@
     <section class="section split" id="antigravity" aria-labelledby="antigravity-title">
       <div class="prose">
         <h2 id="antigravity-title">Also using Antigravity or Claude?</h2>
-        <p>Open <strong>Settings → More subscriptions</strong> and turn on the ones you use. Both start off, and checking them sends no prompt.</p>
+        <p>UsageLoop is built for Codex first. Tracking for Google Antigravity and Claude is off by default. Turn on either or both in <strong>Settings → More subscriptions</strong>. Checking limits sends no prompt.</p>
         <p>Claude shows the five-hour and weekly limits from your own plan. You’ll need Claude Code installed and signed in. UsageLoop only reads your Claude limits. It doesn’t start Claude windows. Antigravity shows Gemini first, and keeps the Claude and GPT models Google includes separate from your Claude plan.</p>
         <p>On Windows, Gemini can follow its own schedule. If Google renews a window, UsageLoop follows the new reset without sending a prompt. When it needs to start a window, it uses a short request with credit fallback off.</p>
         <p>Starts require a separate sign-in and Antigravity CLI 1.5.31 or later. You can keep the CLI updated as usual. Linux and partner models support monitoring only. </p>
