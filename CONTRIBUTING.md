@@ -1,5 +1,7 @@
 # Contributing to UsageLoop
 
+For the website, screenshots or README, start with the [positioning and release checks](docs/RELEASING.md#keep-the-reason-to-install-clear).
+
 Bug reports, setup feedback, translations and pull requests all help. You don't
 need to write code. Telling me [how setup went][feedback] is useful too.
 

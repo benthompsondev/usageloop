@@ -1,7 +1,11 @@
 # UsageLoop screenshots
 
-These images show the Windows app with sample data. The Dashboard, Antigravity, Claude and mini view show v1.7.1. The other views are from earlier versions.
+These images show the Windows app with sample data. The weekly routine, Dashboard, Antigravity, Claude and mini view show v1.7.1. The other views are from earlier versions.
 Use the [README](../README.md) to download the Windows or Linux build.
+
+## Weekly routine
+
+![Weekly routine controls for weekday and weekend start times](screenshots/1.7.1/weekly.png)
 
 ## Dashboard
 
@@ -49,7 +53,3 @@ Windows users can also set up a separate Gemini routine. All images use sample d
 ## Codex activity
 
 ![Seven days of token activity with a missing day marked](screenshots/1.6.1/activity.png)
-
-## Weekly routine
-
-![Weekly routine controls for weekday and weekend start times](screenshots/1.5.1/weekly.png)
