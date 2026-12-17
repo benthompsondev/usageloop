@@ -377,7 +377,9 @@ class UsageCard(QFrame):
         split = self.wide and width >= 520 and not self.others.isHidden()
         self.body.setDirection(QBoxLayout.Direction.LeftToRight if split else QBoxLayout.Direction.TopToBottom)
         self.body.setSpacing(28 if split else 14)
-        self.rule.setFixedSize(*((1, 150) if split else (max(1, width), 1)))
+        # Limits, never a fixed width: a width taken from the card would feed back into its minimum.
+        self.rule.setMinimumSize(1, 150 if split else 1)
+        self.rule.setMaximumSize(1 if split else 16777215, 150 if split else 1)
         block = (width - 57) // 2 if split else width
         for item in (self.primary, *self.secondary):
             item.set_size(block)
