@@ -128,4 +128,3 @@ class AntigravityReader(UsageReader):
     def partner_view(self, now: float) -> ProviderView:
         """Claude and GPT through Google. A separate allowance from a Claude plan."""
         return self.view(now, "Claude / GPT")
-

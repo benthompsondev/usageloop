@@ -23,13 +23,13 @@ def send():
     code,ms=call("Reply with OK.","--model","haiku","--effort","low","--system-prompt","Reply with OK.")
     res=next((m for m in ms if m.get("type")=="result"),{}); rl=[m["rate_limit_info"] for m in ms if m.get("type")=="rate_limit_event"]
     rec("send",exit=code,error=res.get("is_error"),turns=res.get("num_turns"),cost=res.get("total_cost_usd"),result=(res.get("result") or "")[:60],models=list((res.get("modelUsage") or {})),usage={k:(res.get("usage") or {}).get(k) for k in("input_tokens","cache_creation_input_tokens","output_tokens")},limits=rl)
-def active(row): 
+def active(row):
     if not row or not row.get("resets_at"): return False
     return dt.datetime.fromisoformat(row["resets_at"].replace("Z","+00:00")).timestamp()>time.time()+1
 if __name__=="__main__":
     if sys.argv[1]=="read": read("now"); sys.exit()
     for cycle in range(int(sys.argv[2])):
-        row=read("baseline"); 
+        row=read("baseline");
         if not active(row): rec("note",text="no active window at baseline")
         else:
             reset=dt.datetime.fromisoformat(row["resets_at"].replace("Z","+00:00")).timestamp()
