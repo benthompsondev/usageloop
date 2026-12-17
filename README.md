@@ -3,14 +3,14 @@
 **Know how much AI usage you have left.**
 
 UsageLoop shows what’s left of ChatGPT and Codex, when it resets and how fast
-you’re using it. It can also start your next five-hour Codex window on a
-schedule. It’s a free desktop app for Windows and Linux, with optional
-Google Antigravity support.
+you’re using it. Turn on Google Antigravity or Claude and you can see them all
+side by side. It can also start your next five-hour Codex window on a schedule.
+It’s a free desktop app for Windows and Linux.
 
 **[Download for Windows][windows]** · **[Download for Linux x86_64][linux]** ·
 [Install](#install) · [简体中文](README.zh-CN.md)
 
-![UsageLoop Dashboard showing remaining ChatGPT and Codex allowance, a reset countdown, weekly pace and an upcoming automatic start](docs/screenshots/1.7.0/dashboard.png)
+![UsageLoop Dashboard with ChatGPT and Codex, Antigravity and Claude side by side, each with its remaining allowance, reset countdown and weekly limit](docs/screenshots/1.7.1/dashboard.png)
 
 *UsageLoop on Windows with sample data.*
 
@@ -81,19 +81,27 @@ folder. Tray and alert support depend on your desktop session.
 UsageLoop asks the ChatGPT app or Codex on your computer for your allowance. It
 uses no API key or telemetry and does not read your conversations or sign-in
 files. Checking your usage never sends a message. Usage history stays on your
-computer, and it’s only saved if you turn that on.
+computer, and it’s only saved if you turn that on. Antigravity and Claude work the
+same way: UsageLoop asks the command-line tool you’re already signed in to.
 
-UsageLoop is an independent project. It isn’t affiliated with OpenAI or Google.
+UsageLoop is an independent project. It isn’t affiliated with OpenAI, Google or Anthropic.
 
 [How usage checks and scheduling work](docs/guide.md#how-it-works) ·
 [Report a security issue][security]
 
-## Also using Antigravity?
+## Also using Antigravity or Claude?
 
-Open **Settings → Track Antigravity usage** and choose **Check Antigravity limits**.
-You'll need the signed-in Antigravity CLI. You can check from the Dashboard,
-tray or mini view. The optional ten-minute check just reads your quota.
-It won't send a prompt or start a window.
+Open **Settings → More subscriptions** and turn on the ones you use. Both are off
+until you do. If you only use ChatGPT and Codex, nothing on your Dashboard changes.
+
+**Claude** shows the five-hour and weekly limits from your own plan. You’ll need
+[Claude Code](https://code.claude.com/docs/en/setup) installed and signed in.
+Checking sends no message and uses none of your allowance.
+
+**Antigravity** shows Gemini first. The Claude and GPT models Google includes have
+their own limit, separate from your Claude plan. You’ll need the signed-in
+Antigravity CLI. The optional ten-minute check just reads your quota.
+It won’t send a prompt or start a window.
 
 On Windows, Gemini gets its own schedule. Google can renew a five-hour
 window on its own. When that happens, UsageLoop follows the new reset
@@ -105,7 +113,8 @@ You can keep the CLI updated as usual.
 UsageLoop turns off credit fallback for each start. Linux and partner
 models support monitoring only.
 
-[Setup and CLI requirements](docs/guide.md#antigravity-monitoring) ·
+[Antigravity setup](docs/guide.md#antigravity-monitoring) ·
+[Claude setup](docs/guide.md#claude-subscription) ·
 [See the schedule and quota card](docs/gallery.md#antigravity)
 
 ## Thanks to [dongyue-19](https://github.com/dongyue-19)
@@ -131,8 +140,8 @@ and translations.
 
 [windows]: https://github.com/benthompsondev/usageloop/releases/latest/download/UsageLoop-Setup.exe
 [windows-sha]: https://github.com/benthompsondev/usageloop/releases/latest/download/UsageLoop-Setup.exe.sha256
-[linux]: https://github.com/benthompsondev/usageloop/releases/download/v1.7.0/UsageLoop-1.7.0-linux-x86_64.tar.gz
-[linux-sha]: https://github.com/benthompsondev/usageloop/releases/download/v1.7.0/UsageLoop-1.7.0-linux-x86_64.tar.gz.sha256
+[linux]: https://github.com/benthompsondev/usageloop/releases/download/v1.7.1/UsageLoop-1.7.1-linux-x86_64.tar.gz
+[linux-sha]: https://github.com/benthompsondev/usageloop/releases/download/v1.7.1/UsageLoop-1.7.1-linux-x86_64.tar.gz.sha256
 [release]: https://github.com/benthompsondev/usageloop/releases/latest
 [site]: https://benthompsondev.github.io/usageloop/
 [bug]: https://github.com/benthompsondev/usageloop/issues/new?template=bug_report.yml
