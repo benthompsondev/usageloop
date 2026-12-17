@@ -419,8 +419,11 @@ class MeterBar(QProgressBar):
     fill to the warning colour.
     """
 
-    def __init__(self, height: int = 10, parent: QWidget | None = None):
+    def __init__(self, height: int = 10, parent: QWidget | None = None, *,
+                 colors: tuple[str, str] | None = None, track: str = TOKENS.track):
         super().__init__(parent)
+        self.colors = colors or (TOKENS.accent_deep, TOKENS.accent_bright)
+        self.track = track
         self.setObjectName("meterBar")
         self.setRange(0, 100)
         self.setTextVisible(False)
@@ -432,7 +435,7 @@ class MeterBar(QProgressBar):
         track = QRectF(self.rect())
         radius = track.height() / 2
         painter.setPen(Qt.PenStyle.NoPen)
-        painter.setBrush(QColor(TOKENS.track if self.isEnabled() else "#121E2B"))
+        painter.setBrush(QColor(self.track if self.isEnabled() else "#121E2B"))
         painter.drawRoundedRect(track, radius, radius)
         span = self.maximum() - self.minimum()
         if not self.isEnabled() or span <= 0 or self.value() <= self.minimum():
@@ -445,8 +448,11 @@ class MeterBar(QProgressBar):
             gradient.setColorAt(0, QColor(TOKENS.warning_deep))
             gradient.setColorAt(1, QColor(TOKENS.warning))
         else:
-            gradient.setColorAt(0, QColor(TOKENS.accent_deep))
-            gradient.setColorAt(1, QColor(TOKENS.accent_bright))
+            for stop, name in enumerate(self.colors):
+                color = QColor(name)
+                if self.property("stale"):
+                    color.setAlpha(110)
+                gradient.setColorAt(stop, color)
         painter.setBrush(gradient)
         painter.drawRoundedRect(fill, radius, radius)
 

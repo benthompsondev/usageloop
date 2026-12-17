@@ -217,7 +217,23 @@ class Notice:
     retain_until: int
     reset: BankedReset | None = None
     window: str | None = None
-    remaining: int | None = None
+    remaining: float | None = None
+    group: str = ""
+
+
+def bucket_notices(provider: str, buckets, settings: MonitoringSettings, *, now: float) -> list[Notice]:
+    """The same low-allowance alert for a subscription read through its own CLI."""
+    notices = []
+    for bucket in buckets:
+        if not settings.low_allowance or bucket.remaining > settings.low_allowance or (bucket.reset_at or 0) <= now:
+            continue
+        # A provider can report one reset a few seconds apart on each read, so
+        # claim the neighbouring slots too and alert once per window.
+        slot = round(bucket.reset_at / 600)
+        keys = tuple(_digest(f"low:{provider}:{bucket.group}:{bucket.window}:{slot + step}") for step in (0, -1, 1))
+        notices.append(Notice("low", keys, int(bucket.reset_at), remaining=bucket.remaining, group=bucket.group,
+                              window={"5h": "five_hour"}.get(bucket.window, bucket.window)))
+    return notices
 
 
 def monitor_notices(snapshot: MonitoringSnapshot, settings: MonitoringSettings, *, now: float) -> list[Notice]:

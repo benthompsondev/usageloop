@@ -254,6 +254,17 @@ class ApplicationController:
             return False
         return self._save_settings(replace(self.settings, agy_schedule=schedule))
 
+    def set_claude(self, enabled: bool, *, background: bool = False) -> bool:
+        schedule = self.settings.claude_schedule
+        return self._save_settings(replace(self.settings, claude_enabled=enabled,
+                                           claude_background=enabled and background,
+                                           claude_schedule=schedule if enabled else schedule.paused()))
+
+    def set_claude_schedule(self, schedule: AgySchedule) -> bool:
+        if not self.settings.claude_enabled:
+            return False
+        return self._save_settings(replace(self.settings, claude_schedule=schedule))
+
     def set_monitoring(self, settings: MonitoringSettings) -> bool:
         return self._save_settings(replace(self.settings, monitoring=settings))
 

@@ -77,6 +77,16 @@ def _database(path: QPainterPath) -> None:
         path.cubicTo(4.5, y + 3.6, 19.5, y + 3.6, 19.5, y)
 
 
+def _star(path: QPainterPath, x: float, y: float, r: float) -> None:
+    """A four-point star with curved sides."""
+    k = r * 0.16
+    path.moveTo(x, y - r)
+    for px, py, cx, cy in ((x + r, y, x + k, y - k), (x, y + r, x + k, y + k),
+                           (x - r, y, x - k, y + k), (x, y - r, x - k, y - k)):
+        path.quadTo(cx, cy, px, py)
+    path.closeSubpath()
+
+
 def _build(name: str) -> tuple[QPainterPath, QPainterPath | None]:
     """Return (stroked outline, optional filled shape) on a 24-unit grid."""
     path = QPainterPath()
@@ -175,6 +185,47 @@ def _build(name: str) -> tuple[QPainterPath, QPainterPath | None]:
         path.arcMoveTo(QRectF(4, 4.5, 16, 16), 60)
         path.arcTo(QRectF(4, 4.5, 16, 16), 60, -300)
         _polyline(path, (12, 3), (12, 11))
+    # Provider marks are our own neutral glyphs, not the companies' logos.
+    elif name == "codex":
+        path.addRoundedRect(QRectF(2.8, 3.8, 18.4, 16.4), 4.2, 4.2)
+        _polyline(path, (7.2, 9), (10.4, 12), (7.2, 15))
+        _polyline(path, (12.8, 15.2), (16.8, 15.2))
+    elif name == "claude":
+        _polyline(path, (7.4, 17.8), (7.4, 21.4), (11.4, 17.8))
+        path.moveTo(7.4, 17.8)
+        path.arcTo(QRectF(2.8, 9, 8.8, 8.8), 268, -88)
+        path.lineTo(2.8, 7.8)
+        path.arcTo(QRectF(2.8, 3.2, 9.2, 9.2), 180, -90)
+        path.lineTo(16.6, 3.2)
+        path.arcTo(QRectF(12, 3.2, 9.2, 9.2), 90, -90)
+        path.lineTo(21.2, 13.2)
+        path.arcTo(QRectF(12, 8.6, 9.2, 9.2), 0, -90)
+        path.lineTo(11.4, 17.8)
+        _polyline(path, (8, 8.8), (16, 8.8))
+        _polyline(path, (8, 12.6), (13, 12.6))
+    elif name == "gemini":
+        fill = QPainterPath()
+        _star(fill, 12, 12, 10.4)
+    elif name == "partner":
+        fill = QPainterPath()
+        _star(fill, 9.4, 13, 8.4)
+        _star(fill, 18.6, 5.6, 4.0)
+        _star(fill, 18.8, 19, 3.2)
+    elif name == "edit":
+        _polyline(path, (4, 20), (5, 15.6), (16, 4.6), (19.4, 8), (8.4, 19), close=True)
+        _polyline(path, (13.6, 7), (17, 10.4))
+    elif name == "more":
+        fill = QPainterPath()
+        for x in (5, 12, 19):
+            _circle(fill, x, 12, 1.9)
+    elif name == "close":
+        _polyline(path, (6.5, 6.5), (17.5, 17.5))
+        _polyline(path, (17.5, 6.5), (6.5, 17.5))
+    elif name == "plus":
+        _polyline(path, (12, 5), (12, 19))
+        _polyline(path, (5, 12), (19, 12))
+    elif name == "chevron_left":
+        _polyline(path, (14.5, 5.5), (8, 12), (14.5, 18.5))
     else:
         raise KeyError(name)
     return path, fill

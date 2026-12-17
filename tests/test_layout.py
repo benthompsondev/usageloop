@@ -141,17 +141,6 @@ class HeaderContainmentTests(unittest.TestCase):
                     self.assertTrue(button.isVisible(), button.text())
                     self.assertGreater(button.width(), 0)
 
-    def test_trust_chip_is_shown_whole_or_not_at_all(self):
-        """A clipped chip is the reported defect; hiding it is the fallback."""
-        for width, height in SUPPORTED_SIZES:
-            with self.subTest(size=f"{width}x{height}"):
-                self.settle(width, height)
-                self.assertTrue(self.window.trust_chip.isVisible())
-                chip = self.window.trust_chip
-                left = chip.mapTo(self.header, chip.rect().topLeft()).x()
-                self.assertLessEqual(left + chip.width(), self.header.width())
-                self.assertGreaterEqual(chip.width(), chip.sizeHint().width())
-
     def test_controls_keep_their_full_width_however_wide_the_brand_gets(self):
         """The brand may take the slack; it must never take it from the controls.
 
@@ -276,9 +265,8 @@ class ScaledDisplayLabelTests(unittest.TestCase):
 class LargerUiFontTests(unittest.TestCase):
     """Windows text scaling makes header controls much wider than the default.
 
-    A guessed brand floor stopped protecting the trust chip once the navigation
-    grew, so the chip stayed visible while there was no room for it. This pins
-    the behaviour at an enlarged font instead of assuming the default one.
+    A guessed brand floor once stopped protecting the navigation. This pins the
+    behaviour at an enlarged font instead of assuming the default one.
     """
 
     def setUp(self):
@@ -321,18 +309,18 @@ class LargerUiFontTests(unittest.TestCase):
                         child.objectName() or child.text(),
                     )
 
-    def test_chip_hides_rather_than_clipping_when_it_cannot_fit(self):
-        self.settle(720, 560)
-        controls = self.window.header_controls
-        if self.window.trust_chip.isVisible():
-            for child in [*self.window.nav_buttons, self.window.trust_chip]:
-                self.assertTrue(controls.rect().contains(child.geometry()))
-        # Whether it hid or fitted, navigation must survive either way.
-        for button in self.window.nav_buttons:
-            self.assertTrue(button.isVisible())
-
-
-
+    def test_navigation_drops_its_icons_before_its_words(self):
+        for width in (1920, 1024, 720):
+            with self.subTest(width=width):
+                self.window.resize(width, 720)
+                self.window.show()
+                for _ in range(8):
+                    self.app.processEvents()
+                for button in self.window.nav_buttons:
+                    self.assertTrue(button.isVisible())
+                    right = button.mapTo(self.window.header_widget, button.rect().topRight()).x()
+                    self.assertLessEqual(right, self.window.header_widget.width())
+                    self.assertGreaterEqual(button.width(), button.sizeHint().width())
 
 class SettingsSurfaceTests(unittest.TestCase):
     """Normal controls stay prominent while raw diagnostics stay collapsed."""

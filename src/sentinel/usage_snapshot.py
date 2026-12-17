@@ -27,7 +27,7 @@ from .ui_components import (
     pin_wrapped_heights, set_button_icon, set_icon_label, vertical_rule,
 )
 from .ui_icons import make_icon, paint_icon
-from .ui_theme import TOKENS
+from .ui_theme import PROVIDERS, TOKENS
 
 
 def window_label(name: str) -> str:
@@ -1302,6 +1302,56 @@ class UsageSnapshotDialog(QDialog):
             tile.setVisible(not compact)
 
 
+class MiniProvider(QFrame):
+    """One extra subscription in the mini view: name, amount, bar, reset, weekly."""
+
+    def __init__(self, key: str, name: str, icon: str):
+        super().__init__()
+        palette = PROVIDERS[key]
+        self.setObjectName("usageStrip")
+        self.setProperty("provider", key)
+        layout = QVBoxLayout(self)
+        layout.setContentsMargins(18, 12, 18, 12)
+        layout.setSpacing(7)
+        top = QHBoxLayout()
+        top.setSpacing(9)
+        top.addWidget(icon_label(icon, palette.accent, 18), 0, Qt.AlignmentFlag.AlignVCenter)
+        self.name = QLabel(name)
+        self.name.setObjectName("sectionTitle")
+        top.addWidget(self.name, 1)
+        self.amount = QLabel()
+        self.amount.setObjectName("stripValue")
+        top.addWidget(self.amount)
+        layout.addLayout(top)
+        self.bar = MeterBar(8, colors=(palette.deep, palette.bright), track="#2A3E54")
+        layout.addWidget(self.bar)
+        self.detail = _wrap()
+        self.detail.setObjectName("usageDate")
+        layout.addWidget(self.detail)
+
+    def present(self, view, now: float) -> None:
+        from .provider_view import countdown_text, percent_text, short_label, window_state
+        windows = [w for w in view.windows if w.remaining is not None]
+        self.amount.setVisible(bool(windows))
+        self.bar.setVisible(bool(windows))
+        if not windows:
+            self.detail.setText(view.empty_title)
+            return
+        first = windows[0]
+        old = view.stale or window_state(first, now) == "passed"
+        self.amount.setText(percent_text(first.remaining))
+        self.bar.setValue(max(1, int(first.remaining)) if first.remaining > 0 else 0)
+        self.bar.setProperty("stale", old)
+        self.bar.setProperty("low", not old and first.remaining <= 20)
+        self.bar.setAccessibleName(short_label(first) + " · " + self.amount.text())
+        self.bar.update()
+        parts = [countdown_text(first, now)]
+        parts += [short_label(w) + " " + percent_text(w.remaining) for w in windows[1:2]]
+        if view.stale:
+            parts.append(tr("Older reading"))
+        self.detail.setText(" · ".join(part for part in parts if part))
+
+
 class MiniUsageWindow(QDialog):
     """A movable view of MainWindow's snapshot, refreshed by its existing clock."""
 
@@ -1356,20 +1406,12 @@ class MiniUsageWindow(QDialog):
         self.status.setObjectName("lastAction")
         readings.addWidget(self.status)
         layout.addWidget(card)
-        self.agy_panel = QFrame()
-        self.agy_panel.setObjectName("allowanceCard")
-        agy_layout = QVBoxLayout(self.agy_panel)
-        agy_layout.setContentsMargins(18, 12, 18, 12)
-        agy_layout.setSpacing(8)
-        title, _ = card_header("Antigravity", "layers", object_name="sectionTitle", icon_size=18)
-        agy_layout.addLayout(title)
-        self.agy_summary = _wrap()
-        agy_layout.addWidget(self.agy_summary)
-        self.agy_check = QPushButton(tr("Check Antigravity limits"))
-        self.agy_check.setObjectName("secondaryButton")
-        agy_layout.addWidget(self.agy_check)
-        layout.addWidget(self.agy_panel)
-        self.agy_panel.hide()
+        self.provider_panels = {}
+        for key, name, icon in (("agy", "Gemini", "gemini"), ("claude", "Claude", "claude")):
+            panel = MiniProvider(key, name, icon)
+            panel.hide()
+            layout.addWidget(panel)
+            self.provider_panels[key] = panel
         actions = QHBoxLayout()
         actions.setSpacing(12)
         self.refresh_button = QPushButton(tr("Refresh usage"))
@@ -1393,16 +1435,20 @@ class MiniUsageWindow(QDialog):
         line.addWidget(label, 1)
         return row
 
-    def show_antigravity(self, lines: list[str], available: bool):
-        self.agy_summary.setText("\n".join(lines))
-        changed = self.agy_panel.isHidden() == bool(lines)
-        self.agy_panel.setVisible(bool(lines))
-        if changed and not lines:
-            self.layout().activate()
-            self._fit_height()
+    def show_providers(self, views: dict, *, now: float, busy: bool) -> None:
+        """A compact block for each extra subscription. One button refreshes them all."""
+        before = [panel.isHidden() for panel in self.provider_panels.values()]
+        for key, panel in self.provider_panels.items():
+            view = views.get(key)
+            panel.setVisible(view is not None)
+            if view is not None:
+                panel.present(view, now)
+        self.refresh_button.setText(tr("Refresh all") if views else tr("Refresh usage"))
+        if views:
+            self.refresh_button.setEnabled(not busy)
+        self._fit_height()
+        if before != [panel.isHidden() for panel in self.provider_panels.values()]:
             self.resize(self.width(), self.minimumHeight())
-        self.agy_check.setEnabled(available)
-        self.refresh_button.setText(tr("Refresh Codex") if lines else tr("Refresh usage"))
 
     def _set_topmost(self, enabled: bool) -> None:
         position = self.pos()

@@ -1,11 +1,15 @@
 # UsageLoop screenshots
 
-These images show the Windows app with sample data. The Dashboard, history and allowance guide show v1.7.0. The other views are from earlier versions.
+These images show the Windows app with sample data. The Dashboard, Antigravity, Claude and mini view show v1.7.1. The other views are from earlier versions.
 Use the [README](../README.md) to download the Windows or Linux build.
 
 ## Dashboard
 
-![ChatGPT and Codex allowance, weekly pace and the next scheduled start](screenshots/1.7.0/dashboard.png)
+![ChatGPT and Codex, Antigravity and Claude side by side, with the Codex and Gemini schedules underneath](screenshots/1.7.1/dashboard.png)
+
+Only track ChatGPT and Codex? You get the full-width view:
+
+![ChatGPT and Codex allowance, weekly pace and the next scheduled start](screenshots/1.7.1/codex-only.png)
 
 ## Usage history
 
@@ -21,20 +25,22 @@ Use the [README](../README.md) to download the Windows or Linux build.
 
 ## Mini usage view
 
-![Small movable usage window with the remaining allowance, next reset and banked reset count](screenshots/1.5.1/mini.png)
+![Small movable window with the remaining allowance and next reset for all three](screenshots/1.7.1/mini.png)
 
 ## Antigravity
 
 The Dashboard, tray and mini view share a quota check.
 Windows users can also set up a separate Gemini routine. All images use sample data.
 
-![Antigravity setup in Settings with background checks off](screenshots/1.6.1/antigravity-settings.png)
+![Gemini and the partner models Google includes, with separate five-hour and weekly limits](screenshots/1.7.1/antigravity.png)
 
-![Gemini and partner model groups with separate five-hour and weekly allowances](screenshots/1.6.1/gemini-active-1366.png)
+![Antigravity and Claude in Settings, with background checks off](screenshots/1.7.1/subscriptions.png)
 
-![Gemini weekly routine with weekday and weekend start times](screenshots/1.6.1/gemini-schedule.png)
+![Gemini weekly routine with weekday and weekend start times](screenshots/1.7.1/gemini-schedule.png)
 
-![Codex and Antigravity allowances in the mini view](screenshots/1.6.1/mini-both.png)
+## Claude
+
+![Claude details with the five-hour and weekly limits](screenshots/1.7.1/claude.png)
 
 ## Banked resets
 

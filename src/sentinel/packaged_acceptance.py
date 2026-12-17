@@ -123,6 +123,119 @@ class SyntheticUpdater:
         raise RuntimeError(f"Acceptance must not download or install: {name}")
 
 
+def check_providers(window, store, target: Path, before: dict) -> None:
+    """Both optional subscriptions, from switched off to a full three-card overview."""
+    from .agy import Bucket
+    from .agy_schedule import AgySchedule
+    from .provider_view import percent_text
+    app = QApplication.instance()
+
+    def settle() -> None:
+        for _ in range(5):
+            app.processEvents()
+
+    def capture(widget, name: str) -> None:
+        settle()
+        require(widget.grab().save(str(target / name)), f"{name} capture failed")
+
+    controller = window.controller
+    require(window.codex_panel.isVisibleTo(window.dashboard_page), "Codex alone must keep its own dashboard")
+    window.show_page(1)
+    settle()
+    for key in ("agy", "claude"):
+        parts = window.provider_settings[key]
+        require(not parts["toggle"].isChecked() and parts["more"].isHidden(), "An optional subscription started on")
+    # The packaged check must not touch a real account, so the readers stay idle.
+    with patch.object(window.antigravity, "_begin"), patch.object(window.claude, "_begin"):
+        for key, reader in (("agy", window.antigravity), ("claude", window.claude)):
+            parts = window.provider_settings[key]
+            parts["toggle"].click()
+            settle()
+            require(parts["more"].isVisible() and not parts["background"].isChecked(), "Turning one on changed defaults")
+            reader.cancel()
+    saved = store.load()
+    require(saved.antigravity_enabled and saved.claude_enabled and not saved.automation_enabled
+            and not saved.agy_schedule.enabled and not saved.claude_schedule.enabled,
+            "Optional monitoring changed scheduling")
+    window.refresh_clock()
+    capture(window.providers_card, "provider-settings.png")
+    window.resize(1366, 900)
+    window.show_page(0)
+    for reader in (window.antigravity, window.claude):
+        reader.ready_again()
+    settle()
+    require(all(window.overview.cards[key].action.isVisible() for key in ("agy", "claude")), "No way to start a first check")
+    capture(window, "providers-empty.png")
+    observed = time.time()
+    window.antigravity.present((Bucket("5h", 99.8733, observed + 9100), Bucket("weekly", 37, observed + 250000),
+                                Bucket("5h", 100, None, "Claude / GPT"),
+                                Bucket("weekly", 83, observed + 400000, "Claude / GPT")), observed)
+    window.claude.present((Bucket("5h", 64, observed + 12000, "Claude"),
+                           Bucket("weekly", 71, observed + 250000, "Claude")), observed)
+    original = controller.settings
+    if window.agy_controls.supported:
+        from .schedule_controls import ScheduleDialog
+        for controls in filter(lambda each: each.supported, (window.agy_controls, window.claude_controls)):
+            editor = controls.dialog(controls.plan())
+            require(isinstance(editor, ScheduleDialog) and not editor.plan().enabled, "A schedule defaulted on")
+            editor.mode.setCurrentIndex(editor.mode.findData("weekly"))
+            from PySide6.QtCore import QTime
+            for n, field in enumerate(editor.times[1:]):
+                field.setTime(QTime(7 if n < 5 else 9, 30 if n < 5 else 0))
+            editor.show()
+            settle()
+            require(editor.plan().mode == "weekly" and all(t.isVisible() for t in editor.times[1:])
+                    and not editor.times[0].isVisible(), "The schedule editor lost a day")
+            require(editor.height() <= 520 and editor.width() <= 680, "The schedule editor exceeds a small screen")
+            fields = editor.labels[1:] + editor.times[1:]
+            require(all(editor.rect().contains(a.geometry()) and
+                        not any(a.geometry().intersects(b.geometry()) for b in fields[:i])
+                        for i, a in enumerate(fields)), "Schedule fields overlap or clip")
+            capture(editor, f"{controls.provider}-schedule.png")
+            editor.reject()
+            editor.deleteLater()
+        controller.settings = replace(original, agy_schedule=AgySchedule(True, "weekly"))
+        window.agy_controls.reset, window.agy_controls.notice = int(observed + 9100), ""
+        window.agy_controls.render()
+    for width, columns in ((720, 2), (1366, 3)):
+        window.resize(width, 900)
+        window.refresh_clock()
+        settle()
+        cards = window.overview.grid.cards
+        row = [card for card in cards if card.y() == cards[0].y()]
+        require(window.width() == width and len(cards) == 3 and len(row) == columns, "Cards did not fit their window")
+        require(len({card.height() for card in row}) == 1, "Cards in one row have different heights")
+        require(window.pages.widget(0).horizontalScrollBar().maximum() == 0, "The overview scrolls sideways")
+        require(window.overview.cards["agy"].primary.value.accessibleName()
+                == percent_text(99.9, "{0:g}% remaining"), "A partly used allowance was rounded to full")
+        require(window.overview.partner.isVisible() and all(row.isVisible() for row in window.overview.rows.values()),
+                "A strip or schedule is missing")
+        capture(window, f"overview-{width}.png")
+    for name in ("agy", "claude"):
+        window.show_dashboard_view(name)
+        settle()
+        require(window.pages.widget(0).horizontalScrollBar().maximum() == 0, "Details scroll sideways")
+        capture(window, f"details-{name}.png")
+    window.show_dashboard_view("overview")
+    controller.settings = original
+    for controls in (window.agy_controls, window.claude_controls):
+        controls.changed()
+    window.show_mini_usage()
+    settle()
+    panels = window.mini_usage_window.provider_panels
+    require(all(panel.isVisible() and panel.amount.text() for panel in panels.values()), "Missing mini quota")
+    capture(window.mini_usage_window, "providers-mini.png")
+    window.mini_usage_window.close()
+    window.show_page(1)
+    for key in ("agy", "claude"):
+        window.provider_settings[key]["toggle"].click()
+    settle()
+    require(asdict(store.load()) == before, "Turning subscriptions off changed existing preferences")
+    window.show_page(0)
+    settle()
+    require(window.codex_panel.isVisible(), "The Codex dashboard did not come back")
+
+
 def run_ui_acceptance(app: QApplication, output: Path) -> int:
     """Capture real packaged widgets and fail with a report, never an error dialog."""
     output.mkdir(parents=True, exist_ok=True)
@@ -165,7 +278,7 @@ def run_ui_acceptance(app: QApplication, output: Path) -> int:
                     for width, height in ((720, 560), (1366, 768)):
                         window.resize(width, height)
                         window.show()
-                        for page, name in enumerate(("dashboard", "settings", "about")):
+                        for page, name in enumerate(("dashboard", "settings", "about", "history")):
                             window.nav_buttons[page].click()
                             for _ in range(4):
                                 app.processEvents()
@@ -222,97 +335,7 @@ def run_ui_acceptance(app: QApplication, output: Path) -> int:
                                 >= window.schedule_card.manage_button.minimumSizeHint().height(),
                                 "Preview schedule actions did not finish laying out")
                         require(window.grab().save(str(target / "dashboard-usage.png")), "Usage dashboard capture failed")
-                    from .agy import Bucket
-                    require(window.antigravity.card.isHidden(), "Antigravity must start hidden")
-                    window.refresh_clock()
-                    window.show_page(1)
-                    app.processEvents()
-                    require(window.antigravity_toggle.isVisible() and window.agy_setup.isHidden()
-                            and window.agy_setup_card.y() < window.settings_connection_card.y(),
-                            "Antigravity setup should be near the top and collapsed")
-                    window.antigravity_toggle.click()
-                    app.processEvents()
-                    require(window.agy_check.isVisible() and not window.agy_background.isChecked()
-                            and not store.load().agy_schedule.enabled, "Monitoring opt-in changed defaults")
-                    with patch("sentinel.agy_card.find_agy_executable", return_value=None):
-                        window.agy_check.click()
-                        require("CLI" in window.antigravity.setup_status.text(), "Missing CLI guidance")
-                    window.antigravity.set_enabled(True)
-                    app.processEvents()
-                    require(window.agy_setup_card.grab().save(str(target / "antigravity-settings.png")),
-                            "Missing setup screenshot")
-                    window.show_page(0)
-                    app.processEvents()
-                    require(store.load().antigravity_enabled and not controller.settings.automation_enabled,
-                            "Optional monitoring changed scheduling")
-                    if window.agy_controls.supported:
-                        from .agy_controls import ScheduleDialog
-                        require(not store.load().agy_schedule.enabled, "Gemini automation defaulted on")
-                        editor = ScheduleDialog(store.load().agy_schedule, window)
-                        editor.mode.setCurrentIndex(editor.mode.findData("weekly"))
-                        from PySide6.QtCore import QTime
-                        for n, field in enumerate(editor.times[1:]):
-                            field.setTime(QTime(7 if n < 5 else 9, 30 if n < 5 else 0))
-                        editor.show()
-                        app.processEvents()
-                        require(not editor.plan().enabled and editor.plan().mode == "weekly"
-                                and all(t.isVisible() for t in editor.times[1:])
-                                and not editor.times[0].isVisible(), "Gemini schedule editor lost a day")
-                        require(editor.height() <= 500 and editor.width() <= 680, "Gemini editor exceeds a small screen")
-                        fields = editor.labels[1:] + editor.times[1:]
-                        require(all(editor.rect().contains(a.geometry()) and
-                                    not any(a.geometry().intersects(b.geometry()) for b in fields[:i])
-                                    for i, a in enumerate(fields)), "Gemini schedule fields overlap or clip")
-                        require(editor.grab().save(str(target / "gemini-schedule.png")), "Schedule capture failed")
-                        editor.reject()
-                        editor.deleteLater()
-                    observed = time.time()
-                    window.antigravity.present((Bucket("5h", 64, observed + 9100),
-                                                Bucket("weekly", 37, observed + 250000),
-                                                Bucket("5h", 100, None, "Claude / GPT"),
-                                                Bucket("weekly", 83, observed + 400000, "Claude / GPT")), observed)
-                    for width in (720, 1366):
-                        window.resize(width, 900)
-                        for _ in range(4):
-                            app.processEvents()
-                        require(window.width() == width and window.antigravity.card.isVisible()
-                                and window.antigravity.rows["Gemini", "weekly"][1].value() == 37,
-                                "Optional provider display failed")
-                        window.pages.widget(0).ensureWidgetVisible(window.antigravity.card)
-                        app.processEvents()
-                        require(window.antigravity.card.width() <= width
-                                and all(panel.isVisible() for panel in window.antigravity.panels.values()),
-                                "Provider card exceeds the viewport or lost a group")
-                        require(window.antigravity.card.grab().save(str(target / f"providers-{width}.png")),
-                                "Capture failed")
-                    if window.agy_controls.supported:
-                        from .agy_schedule import AgySchedule
-                        panel = window.agy_controls
-                        original = controller.settings
-                        controller.settings = replace(original, agy_schedule=AgySchedule(True, "weekly"))
-                        panel.reset = int(observed + 9100)
-                        panel.notice = ""
-                        for width in (720, 1366):
-                            window.resize(width, 900)
-                            panel.render()
-                            app.processEvents()
-                            app.processEvents()
-                            require(panel.pause.isVisible() and panel.status.isVisible(), "No Gemini pause control")
-                            require(window.antigravity.card.width() <= width, "Schedule too wide")
-                            require(window.antigravity.card.grab().save(str(target / f"gemini-active-{width}.png")),
-                                    "Gemini clock capture failed")
-                        controller.settings = original
-                        panel.changed()
-                    window.show_mini_usage()
-                    app.processEvents()
-                    require("Claude / GPT" in window.mini_usage_window.agy_summary.text()
-                            and window.mini_usage_window.agy_check.isVisible(), "Missing mini quota")
-                    require(window.mini_usage_window.grab().save(str(target / "providers-mini.png")), "Capture failed")
-                    window.mini_usage_window.close()
-                    window.resize(1366, 900)
-                    window.antigravity_toggle.click()
-                    require(window.antigravity.card.isHidden() and asdict(store.load()) == before,
-                            "Disabling Antigravity changed existing preferences")
+                    check_providers(window, store, target, before)
                     window.refresh_clock()
                     window.usage_cards.reset_details_button.click()
                     snapshot = window.usage_snapshot
@@ -446,7 +469,7 @@ def run_ui_acceptance(app: QApplication, output: Path) -> int:
                         layout.endLayout()
                         glyphs = [glyph for run in layout.glyphRuns() for glyph in run.glyphIndexes()]
                         require(bool(glyphs) and all(glyphs), "Japanese glyphs missing")
-                    report["languages"].append({"language": language, "pages": 3,
+                    report["languages"].append({"language": language, "pages": 4,
                         "sizes": [[720, 560], [1366, 768]], "manual_update": True,
                         "language_saved_without_settings_changes": True, "usage_snapshot": True,
                         "connection_check": True, "activity_refresh": True,
