@@ -1,29 +1,40 @@
 # UsageLoop
 
-**随时知道 AI 额度还剩多少。**
+**自己定好每天第一个 Codex 五小时窗口的启动时间，后续窗口由 UsageLoop 自动接上。**
 
-UsageLoop 显示 ChatGPT 和 Codex 的剩余额度、重置时间和消耗速度，还可以按计划启动下一个 Codex 五小时窗口。免费桌面应用，适用于 Windows 和 Linux，可选支持 Google Antigravity 和 Claude。
+例如，设为早上 6 点启动，9 点坐到电脑前时，倒计时已经走了 3 小时。第一次重置就在上午 11 点左右，而不是下午 2 点。即使你外出了，只要符合条件，UsageLoop 也能在重置后自动启动下一个窗口，下午 4 点左右再接着启动。否则，倒计时可能要等你下次发出请求才会开始。
 
 **[下载 Windows 安装程序][windows]** · **[下载 Linux x86_64 压缩包][linux]** ·
 [安装](#安装) · [English](README.md)
 
+[试试互动时间轴（英文）](https://benthompsondev.github.io/usageloop/#timeline) · [了解五小时窗口](https://benthompsondev.github.io/usageloop/zh-CN/codex-five-hour-window.html)
+
+UsageLoop 是适用于 Windows 和 Linux 的免费开源桌面应用。电脑需要保持唤醒，UsageLoop 也要保持运行。每次启动前都会检查窗口状态和每周额度，通过后才会发送一条简短的真实请求，消耗现有额度。它不能增加额度、绕过限制或改变当前窗口的重置时间。
+
+![Codex 每周计划，工作日早上 6 点启动，周末早上 9 点启动，并显示下次重置和夜间暂停时间](docs/screenshots/1.7.1/weekly-zh.png)
+
+## 设置启动计划
+
+在 **设置 → Codex 计划** 中选择模式，再开启默认关闭的 **自动衔接五小时窗口**。在概览中打开 Codex 的 **…** 菜单，选择 **检查是否有正在运行的窗口**。自动接续需要先确认重置时间。如果还没有窗口，可以正常使用 Codex 后再检查，也可以选择 **立即启动窗口…** 并确认，马上发出一次请求。可在 **启动记录** 中查看结果。
+
+- **每周计划** 可分别设置工作日和周末的首次启动时间，也可按天自定义。重置后至少等一分钟再检查，符合条件就接着启动。距离次日首次启动还有五小时时，暂停自动启动。
+- **连续启动** 在每次重置后继续检查，夜间不暂停。
+- **每天一次** 每天只按选定的本地时间安排一次启动。
+
+**只看到每周额度？** 仍可跟踪用量，但没有可安排的五小时窗口。[查看套餐限制（英文）](https://help.openai.com/en/articles/20001625-understanding-chatgpt-and-codex-shared-usage-limits)
+
 ![UsageLoop 简体中文概览，并排显示 ChatGPT 与 Codex、Antigravity 和 Claude 的剩余额度、重置倒计时和每周额度，使用模拟数据](docs/screenshots/1.7.1/dashboard-zh.png)
 
-在 Plus、Pro 和 Business 套餐中，[ChatGPT 与 Codex 现在共用一份额度](https://help.openai.com/en/articles/20001625-understanding-chatgpt-and-codex-shared-usage-limits)。长时间的推理对话和 Codex 任务会消耗同一份额度，所以即使从未用过 Codex，也可以用 UsageLoop 查看用量。
+在[共用额度的套餐](https://benthompsondev.github.io/usageloop/zh-CN/chatgpt-codex-shared-usage.html)中，推理对话和 Codex 任务会消耗同一份额度。Google Antigravity 和 Claude 可按需开启。
 
 ## 可以做什么
 
 - **查看剩余额度。** 概览显示五小时和每周额度以及重置倒计时，也可从托盘或迷你窗口查看。
 - **了解用量走势。** 查看自上次检查以来用了多少，并用图表查看额度变化。近期记录足够时，会估算五小时额度可能何时用完；记录不足时会直接说明。
 - **弄清哪些操作会消耗额度。** 在聊天或 Codex 任务前后各查询一次，查看差值。UsageLoop 只能看到账号总量，无法区分应用、模型或消息。
-- **按计划启动 Codex 窗口。** 可分别设置工作日和周末的时间，白天衔接窗口，夜间暂停。默认关闭。
 - **留意已存重置的到期时间。** 可开启到期提醒。
 
 [查看迷你窗口、历史、重置详情和每周计划截图](docs/gallery.md)
-
-每次自动启动会从现有额度中发送一条简短的 Codex 请求，只有通过安全检查才会发送。电脑需要保持唤醒，并运行 UsageLoop。UsageLoop 不会增加额度、绕过限制或提前重置当前窗口。[了解五小时窗口](https://benthompsondev.github.io/usageloop/zh-CN/codex-five-hour-window.html)
-
-**只看到每周额度？** Pro 和 Business Premium 套餐本来就只有每周额度。仍然可以查看剩余额度，但没有可安排的五小时窗口。
 
 ## 安装
 

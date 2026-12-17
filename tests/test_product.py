@@ -12,7 +12,7 @@ class ProductMetadataTests(unittest.TestCase):
         root = Path(__file__).resolve().parents[1]
         pattern = r"releases/download/v([0-9]+\.[0-9]+\.[0-9]+)/UsageLoop-\1-linux-x86_64\.tar\.gz"
         version = re.search(pattern, (root / "README.md").read_text(encoding="utf-8")).group(1)
-        for path in ("README.md", "README.zh-CN.md", "docs/index.html"):
+        for path in ("README.md", "README.zh-CN.md", "docs/index.html", "docs/guide.md"):
             page = (root / path).read_text(encoding="utf-8")
             asset = f"releases/download/v{version}/UsageLoop-{version}-linux-x86_64.tar.gz"
             self.assertIn(asset + ".sha256", page)
@@ -218,28 +218,18 @@ class ProductMetadataTests(unittest.TestCase):
     def test_readme_opens_with_the_payoff_and_download_links(self) -> None:
         root = Path(__file__).resolve().parents[1]
         readme = (root / "README.md").read_text(encoding="utf-8")
-        guide = (root / "docs" / "guide.md").read_text(encoding="utf-8")
-        example = (
-            "Your current window ends at 1:00 AM. UsageLoop starts the next one at "
-            "4:00 AM. When you sit down at 7:00 AM, that reset clock has already been "
-            "running for three hours, so your next full reset arrives around 9:00 AM "
-            "instead of noon."
-        )
-
-        intro = readme.split("## ", 1)[0]
-        screenshot = intro.index(f"screenshots/{self.published_version()}/dashboard.png")
-        for label in ("Download for Windows", "Download for Linux", "[Install]"):
-            with self.subTest(label=label):
-                self.assertLess(intro.index(label), screenshot)
-        self.assertIn("Know how much AI usage you have left.", intro)
-        self.assertIn("start your next five-hour Codex window on a schedule", " ".join(intro.split()))
-        self.assertIn("Refresh usage", readme)
-        self.assertIn("scheduling are optional", readme)
-        self.assertIn(example, guide.replace("\n", " "))
-        for limit in ("existing allowance", "bypass a limit", "Windows installer is unsigned"):
-            self.assertIn(limit, " ".join(readme.split()))
-        self.assertEqual(1, readme.count("!["))
+        for language, suffix in (("", ""), (".zh-CN", "-zh")):
+            page = (root / f"README{language}.md").read_text(encoding="utf-8")
+            intro = page.split("## ", 1)[0]
+            schedule = intro.index(f"docs/screenshots/{self.published_version()}/weekly{suffix}.png")
+            for target in ("[windows]", "[linux]", "/#timeline"):
+                with self.subTest(language=language, target=target):
+                    self.assertLess(intro.index(target), schedule)
+            self.assertLess(schedule, page.index(f"/dashboard{suffix}.png"))
+            for image in re.findall(r"!\[.*?\]\((docs/screenshots/[^)]+)\)", page):
+                self.assertTrue((root / image).is_file(), image)
         self.assertIn("docs/guide.md#install", readme)
+        self.assertIn("unsigned", readme.lower())
 
     def test_readme_documents_every_schedule_mode_the_app_offers(self) -> None:
         """The README described only two modes for three releases after Weekly shipped."""
@@ -260,26 +250,28 @@ class ProductMetadataTests(unittest.TestCase):
             self.assertIn(weekly_term, flat)
 
     def test_pages_site_reflects_the_current_product(self) -> None:
-        """Keep the monitoring entry point and the full scheduling explanation."""
-        root = Path(__file__).resolve().parents[1]
-        index = (root / "docs" / "index.html").read_text(encoding="utf-8")
-
-        hero = index[index.index('id="hero-title">'):index.index('id="download"')]
-        self.assertIn("Know how much AI usage you have left", hero)
-        self.assertIn("start your next five-hour Codex window on a schedule", hero)
-        self.assertIn(f"screenshots/{self.published_version()}/dashboard.png", hero)
-        self.assertIn('href="#download"', hero)
-        self.assertIn('id="usage-snapshot"', index)
-        self.assertLess(index.index('id="download"'), index.index('id="weekly"'))
-        self.assertIn("pick weekday and weekend start times", index)
+        """Keep the demo and installation paths intact as the copy evolves."""
+        docs = Path(__file__).resolve().parents[1] / "docs"
+        index = (docs / "index.html").read_text(encoding="utf-8")
+        hero = index[index.index('id="hero-title">'):index.index('id="weekly"')]
+        for target in ('href="#download"', 'href="#weekly"', 'id="timeline"',
+                       'id="start"', 'id="back"', 'aria-live="polite"'):
+            self.assertIn(target, hero)
+        self.assertIn('src="timeline.js"', index)
+        self.assertTrue((docs / "timeline.js").is_file())
+        version = self.published_version()
+        self.assertLess(index.index(f"screenshots/{version}/weekly.png"),
+                        index.index(f"screenshots/{version}/dashboard.png"))
+        for anchor in ("download", "usage-snapshot", "dashboard"):
+            self.assertIn(f'id="{anchor}"', index)
+        sitemap = (docs / "sitemap.xml").read_text(encoding="utf-8")
         for page in ("chatgpt-codex-shared-usage.html", "zh-CN/chatgpt-codex-shared-usage.html",
-                     "check-chatgpt-usage.html", "antigravity-usage.html"):
-            self.assertTrue((root / "docs" / page).is_file())
-            self.assertIn(page, (root / "docs" / "sitemap.xml").read_text(encoding="utf-8"))
-        self.assertIn("scheduled start uses a small request", index)
-        self.assertIn("cannot add quota, bypass a limit, or reset an active window", index)
-        self.assertIn("The installer is currently unsigned", index)
-        self.assertIn(f'"softwareVersion": "{self.published_version()}"', index)
+                     "codex-five-hour-window.html", "zh-CN/codex-five-hour-window.html",
+                     "check-chatgpt-usage.html", "antigravity-usage.html", "banked-resets.html"):
+            self.assertTrue((docs / page).is_file())
+            self.assertIn(page, sitemap)
+        self.assertIn("unsigned", index.lower())
+        self.assertIn(f'"softwareVersion": "{version}"', index)
 
     def test_supporter_slots_stay_hidden_until_populated(self) -> None:
         root = Path(__file__).resolve().parents[1]

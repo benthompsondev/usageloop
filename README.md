@@ -1,24 +1,49 @@
 # UsageLoop
 
-**Know how much AI usage you have left.**
+**Start the day’s first five-hour Codex window before work. Keep the next ones rolling automatically.**
 
-UsageLoop shows what’s left of ChatGPT and Codex, when it resets and how fast
-you’re using it. Turn on Google Antigravity or Claude and you can see them all
-side by side. It can also start your next five-hour Codex window on a schedule.
-It’s a free desktop app for Windows and Linux.
+Set a 6 AM start and sit down at 9 AM. Your first reset could be around **11 AM**
+instead of **2 PM**. Step away before 11 and UsageLoop can start the next
+eligible window for you, then do it again around 4 PM. Otherwise the clock
+can sit idle until your next request.
 
 **[Download for Windows][windows]** · **[Download for Linux x86_64][linux]** ·
 [Install](#install) · [简体中文](README.zh-CN.md)
 
+[Try the interactive timeline](https://benthompsondev.github.io/usageloop/#timeline) ·
+[Set up your weekly routine](docs/guide.md#set-your-weekly-routine)
+
+UsageLoop is free and open source for Windows and Linux. Each scheduled start
+sends one small real Codex request from your existing allowance. Leave the app
+running on an awake computer. It checks the clock and weekly limit before
+sending. It can’t add quota, bypass a limit or move an active reset.
+
+![UsageLoop weekly routine with a 6 AM weekday start, 9 AM weekend start, 11 AM reset and overnight pause](docs/screenshots/1.7.1/weekly.png)
+
+## How scheduled starts work
+
+A reset timer tells you when a window ends. On accounts we’ve tested, the
+next countdown can wait for a qualifying request. UsageLoop can send it for you.
+
+- **Weekly routine** sets the first start for weekdays, weekends or individual
+  days. After each reset, UsageLoop waits at least a minute and checks again.
+  New starts pause five hours before tomorrow’s first start.
+- **Continuous** keeps checking after each reset without the overnight pause.
+- **Once each day** schedules a single start at your chosen local time.
+
+Scheduling starts off. Open **Settings → Codex schedule**, pick your routine
+and turn on **Keep my 5-hour windows ready**. On the Dashboard, open the
+Codex **…** menu and choose **Check for a running window**. Automation needs
+a verified reset to follow. If you’re starting from scratch, use Codex and
+check again, or approve **Start a window now…**. That sends a request right
+away. Check **Start history** to see what Codex confirmed.
+
+**Only seeing a weekly limit?** You can track it, but there’s no five-hour
+window to schedule. [Check which limits apply to your plan](https://help.openai.com/en/articles/20001625-understanding-chatgpt-and-codex-shared-usage-limits).
+
 ![UsageLoop Dashboard with ChatGPT and Codex, Antigravity and Claude side by side, each with its remaining allowance, reset countdown and weekly limit](docs/screenshots/1.7.1/dashboard.png)
 
-*UsageLoop on Windows with sample data.*
-
-[OpenAI now counts ChatGPT and Codex together](https://help.openai.com/en/articles/20001625-understanding-chatgpt-and-codex-shared-usage-limits)
-on Plus, Pro and Business. Some Plus accounts were still waiting for the change
-in December 2026. Once you have it, a long reasoning chat and a Codex task use
-the same allowance. I built UsageLoop for Codex, but it’s now useful even if
-you’ve never opened Codex.
+*UsageLoop on Windows with sample data. Antigravity and Claude are optional.*
 
 ## What you can do
 
@@ -30,24 +55,12 @@ you’ve never opened Codex.
 - **Find out what counts.** Measure your allowance before and after a chat or
   Codex task. UsageLoop shows account totals. It can’t tell you which app,
   model or message used them.
-- **Start Codex windows on a schedule.** Pick weekday and weekend times. UsageLoop can
-  keep windows rolling during the day, then pause overnight. This is off until you
-  turn it on.
 - **Catch banked resets before expiry.** See the deadlines Codex reports and
   set reminders.
 
+On plans with [shared ChatGPT and Codex usage](https://benthompsondev.github.io/usageloop/chatgpt-codex-shared-usage.html),
+a reasoning chat and a Codex task can use the same allowance.
 [See the mini view, history, reset details and weekly schedule](docs/gallery.md).
-
-### How scheduled starts work
-
-If your current window ends while you’re away, UsageLoop can start the next one
-so the countdown is already running when you come back. Each start sends one
-small Codex request from your existing allowance. It can only start when the
-safety checks pass, and your computer needs to be awake with UsageLoop running.
-UsageLoop can’t add quota, bypass a limit, or reset an active window.
-
-**Only seeing a weekly limit?** That’s normal on Pro and Business Premium. You
-can still track it, but there’s no five-hour window to schedule.
 
 ## Install
 

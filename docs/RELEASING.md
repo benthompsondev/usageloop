@@ -1,5 +1,26 @@
 # Building a release
 
+## Keep the reason to install clear
+
+Before changing either README, the site, GitHub About or the social preview,
+read the first screen as a new visitor. Can you tell when the first five-hour
+Codex window starts, what happens after a reset while you’re away, and why
+that matters? Show both steps with a real routine. Keep the headline flexible.
+
+- Weekly routine sets first starts by day, rolls after eligible resets and
+  pauses overnight. Continuous skips that pause. Once each day has no rollovers.
+- Automation needs a verified reset to follow. A start spends allowance.
+  Check the current buffer, eligibility and awake-PC requirements before
+  changing examples. Treat first-request timing as observed behavior.
+  Never promise extra quota or a change to an active reset.
+- Keep banked reset reminders, the dashboard, forecasts, alerts and local
+  operation easy to find. Gemini has its own Windows schedule and Google can
+  renew it. Claude is tracking only. Check provider scope against the public tag.
+- Try the timeline by keyboard and on a phone. Check the idle gap, return
+  before and after a rollover, both languages, screenshots and downloads.
+  Keep release-specific additions in the release notes when they crowd out
+  the reason to install.
+
 ## Windows
 
 Keep the README and website download links on published files until the new
@@ -119,7 +140,7 @@ For a release:
 4. Attach each platform's artifact and its checksum without renaming either.
 5. Install the uploaded artifacts on a clean machine of each platform shipped.
 6. Confirm `/releases/latest` returns the tag and every exact asset.
-7. Update versioned Linux download links in README and `docs/index.html`, and
+7. Update versioned Linux download links in both READMEs, `docs/guide.md` and `docs/index.html`, and
    the structured-data version on the site. Check the live README and website download, checksum, and release-note links.
    Stable links should use `/releases/latest`; keep prereleases pinned
    separately. Refresh the screenshots used by those pages when the visible

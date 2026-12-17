@@ -2,6 +2,10 @@
 
 [Overview and downloads](../README.md) · [Install and upgrade](#install) · [Troubleshooting](#get-help-and-share-feedback)
 
+Choose when the first five-hour Codex window starts and let UsageLoop start
+the next eligible one after each reset, even while you’re away.
+[Compare a day with and without scheduling](https://benthompsondev.github.io/usageloop/#timeline).
+
 ## Why use this instead of a scheduled command?
 
 A small Codex command in cron or Windows Task Scheduler may be all you need.
@@ -10,15 +14,17 @@ If that already works for you, there is no need to install another app.
 UsageLoop adds checks before sending a start request, blocks automatic starts
 when weekly allowance is nearly exhausted, and avoids automatic retries after
 an uncertain send. You can set weekday and weekend routines, pause them, and
-check **Recent starts** to see whether a start was confirmed.
+check **Start history** to see whether a start was confirmed.
 
 ## Set your weekly routine
 
-Most people do not want the same start time seven days a week. UsageLoop lets
-you set a first-start time for weekdays and another for weekends, then override
-any individual day if you want to.
+Open **Settings → Codex schedule** and choose **Weekly routine**. Choose your
+first start times, then turn on **Keep my 5-hour windows ready**.
+[Check for an existing window](#set-up-scheduling) so UsageLoop has a verified
+reset to follow. Leave the computer awake with
+UsageLoop running. Each successful start uses a small real Codex request.
 
-![Weekly routine settings with weekday and weekend start times](screenshots/1.5.1/weekly.png)
+![Weekly routine settings with weekday and weekend start times](screenshots/1.7.1/weekly.png)
 
 - **Weekdays** and **Weekends** each hold one first-start time. Set the time,
   press **Apply Mon–Fri** or **Apply Sat–Sun**, and the button confirms with
@@ -29,13 +35,14 @@ any individual day if you want to.
   start**, the **next reset** five hours later, and when the **overnight pause**
   begins.
 
-After the first start of the day, UsageLoop keeps windows rolling as each one
-resets. It stops starting new windows in the evening so the next morning begins
-on the time you chose rather than drifting later each day.
+For a 6 AM start, the first reset could be around 11 AM. UsageLoop waits
+at least 60 seconds after a reset and checks whether another start is safe.
+If the next window starts at 11:01 AM, its reset would be around 4:01 PM.
+New starts pause five hours before tomorrow’s first start. For another 6 AM
+start that means a 1 AM pause. An active window keeps its reset time.
 
-If you want something simpler, the other two choices are still there:
-**Continuous** starts a new window as soon as the current one resets, and
-**Once each day** uses a single daily start time.
+**Continuous** skips the overnight pause. **Once each day** schedules a
+single daily start without those automatic daytime rollovers.
 
 ### Take a day off without losing your routine
 
@@ -55,7 +62,7 @@ a promise that a request will be sent at that moment.
 
 ### Check what happened while you were away
 
-Open **Recent starts** from the Dashboard or tray to see the last ten window-start
+Open **Start history** in the Dashboard’s Codex menu to see the last ten window-start
 attempts. Each entry shows when it happened, whether it was automatic or a manual
 first start, and whether Codex confirmed the new reset clock.
 
@@ -141,7 +148,7 @@ when UsageLoop heard back from Codex. Totals can arrive late or change after a c
 Go to **Settings → Usage monitoring** if you want background refresh,
 low-allowance alerts, or reminders within seven days or one day of expiry.
 Use **Send a test alert** to see if your desktop displays UsageLoop alerts.
-**Refresh usage** reads allowance and banked resets. **Sync schedule** checks
+**Refresh usage** reads allowance and banked resets. **Check for a running window** checks
 the reset clock that drives scheduled starts. Both are read-only.
 
 If usage won't load, try **Settings → Codex connection → Check connection**.
@@ -345,15 +352,15 @@ alone would report Codex as missing on a machine that clearly has it.
 
 Download the archive and matching checksum:
 
-- [UsageLoop-1.7.0-linux-x86_64.tar.gz](https://github.com/benthompsondev/usageloop/releases/download/v1.7.0/UsageLoop-1.7.0-linux-x86_64.tar.gz)
-- [UsageLoop-1.7.0-linux-x86_64.tar.gz.sha256](https://github.com/benthompsondev/usageloop/releases/download/v1.7.0/UsageLoop-1.7.0-linux-x86_64.tar.gz.sha256)
+- [UsageLoop-1.7.1-linux-x86_64.tar.gz](https://github.com/benthompsondev/usageloop/releases/download/v1.7.1/UsageLoop-1.7.1-linux-x86_64.tar.gz)
+- [UsageLoop-1.7.1-linux-x86_64.tar.gz.sha256](https://github.com/benthompsondev/usageloop/releases/download/v1.7.1/UsageLoop-1.7.1-linux-x86_64.tar.gz.sha256)
 
 From the folder containing both downloads:
 
 ```bash
-sha256sum -c UsageLoop-1.7.0-linux-x86_64.tar.gz.sha256
-tar -xzf UsageLoop-1.7.0-linux-x86_64.tar.gz
-cd UsageLoop-1.7.0-linux-x86_64
+sha256sum -c UsageLoop-1.7.1-linux-x86_64.tar.gz.sha256
+tar -xzf UsageLoop-1.7.1-linux-x86_64.tar.gz
+cd UsageLoop-1.7.1-linux-x86_64
 ./UsageLoop/UsageLoop
 ```
 
@@ -438,7 +445,7 @@ five hours of continuous model work. The weekly limit still applies. OpenAI
 controls these limits, and account behavior can change; check the limits your
 Codex app actually shows.
 
-![UsageLoop 1.4.0 dashboard showing an active five-hour window and the next scheduled action](screenshots/1.4.0/public/en-dashboard.png)
+![UsageLoop dashboard with usage and schedules](screenshots/1.7.1/dashboard.png)
 
 The dashboard shows:
 
@@ -467,7 +474,7 @@ Daylight-saving changes use the Windows local clock.
 The countdown moves locally. It does not poll Codex to make the UI look live.
 Usage percentages are snapshots from the last real observation.
 
-**Sync schedule** is called **Sync usage** in v1.4.1. It takes four read-only
+**Check for a running window** takes four read-only
 Codex observations over about 30 seconds to check the reset clock and weekly
 protection. It never selects a model or starts a Codex turn.
 
@@ -492,8 +499,10 @@ ChatGPT website and phone app can’t share it with UsageLoop.
    its own first-start time: set the
    weekday and weekend times, then check the **Next routine** card before you
    leave.
-2. If no window is running yet, choose **Start my first window now**. This explicit
-   action uses the same evidence and weekly checks as an automatic start.
+2. Open the Codex **…** menu and select **Check for a running window**.
+   Scheduled starts need a verified reset to follow. If there isn’t one yet,
+   use Codex and check again, or confirm **Start a window now…** to send a
+   real request immediately.
 3. Leave UsageLoop in the tray. Automation and start at sign-in stay off until
    you enable them.
 
@@ -512,7 +521,7 @@ and never affect quota.
 
 After you [set up scheduling](#set-up-scheduling), let your chosen routine reach its next
 scheduled start with UsageLoop running and your computer awake and signed in.
-Then open **Recent starts** to check what happened. An active window or a safety
+Then open **Start history** to check what happened. An active window or a safety
 check can prevent a new start; an empty history does not prove a start failed.
 
 [Tell me how it went](https://github.com/benthompsondev/usageloop/issues/new?template=setup_feedback.yml):
@@ -586,7 +595,7 @@ recommends them as the general default, and it does not assume that an unknown
 successor is cheap. A request that may have been sent is never retried with the
 other model.
 
-**Recent starts** shows the saved model and reasoning for each attempt.
+**Start history** shows the saved model and reasoning for each attempt.
 `sentinel doctor` previews the live selection without sending a model request.
 Codex controls usage accounting; a short prompt or lightweight model is not a
 promise of a particular percentage. Success still requires fresh rate-limit

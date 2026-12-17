@@ -4,14 +4,35 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Codex 的 5 小时窗口何时开始？ | UsageLoop</title>
-  <meta name="description" content="说明 UsageLoop 观察到的 Codex 重置时间变化、如何检查窗口状态，以及提前启动正常窗口能做什么、不能做什么。">
+  <meta name="description" content="了解 Codex 五小时窗口何时开始计时，如何设置每天的首次启动时间，以及如何在重置后自动接续下一个窗口。">
   <link rel="canonical" href="https://benthompsondev.github.io/usageloop/zh-CN/codex-five-hour-window.html">
   <link rel="alternate" hreflang="en" href="https://benthompsondev.github.io/usageloop/codex-five-hour-window.html">
   <link rel="alternate" hreflang="zh-CN" href="https://benthompsondev.github.io/usageloop/zh-CN/codex-five-hour-window.html">
   <link rel="alternate" hreflang="x-default" href="https://benthompsondev.github.io/usageloop/codex-five-hour-window.html">
+  <meta property="og:type" content="article">
+  <meta property="og:title" content="Codex 的 5 小时窗口何时开始？ | UsageLoop">
+  <meta property="og:description" content="了解 Codex 五小时窗口何时开始计时，如何设置每天的首次启动时间，以及如何在重置后自动接续下一个窗口。">
+  <meta property="og:url" content="https://benthompsondev.github.io/usageloop/zh-CN/codex-five-hour-window.html">
+  <meta property="og:image" content="https://benthompsondev.github.io/usageloop/social-preview.png?v=windows-1">
+  <meta property="og:image:alt" content="UsageLoop 可按计划启动首个 Codex 窗口，并在重置后自动接续。">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="Codex 的 5 小时窗口何时开始？ | UsageLoop">
+  <meta name="twitter:description" content="了解 Codex 五小时窗口何时开始计时，如何设置每天的首次启动时间，以及如何在重置后自动接续下一个窗口。">
+  <meta name="twitter:image" content="https://benthompsondev.github.io/usageloop/social-preview.png?v=windows-1">
+  <meta name="twitter:image:alt" content="UsageLoop 可按计划启动首个 Codex 窗口，并在重置后自动接续。">
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@type": "WebPage",
+    "name": "Codex 的 5 小时窗口何时开始？ | UsageLoop",
+    "description": "了解 Codex 五小时窗口何时开始计时，如何设置每天的首次启动时间，以及如何在重置后自动接续下一个窗口。",
+    "url": "https://benthompsondev.github.io/usageloop/zh-CN/codex-five-hour-window.html",
+    "inLanguage": "zh-CN"
+  }
+  </script>
   <meta name="theme-color" content="#08131f">
   <link rel="icon" href="../favicon.ico" sizes="any">
-  <link rel="stylesheet" href="../styles.css?v=1.4.0-public">
+  <link rel="stylesheet" href="../styles.css?v=windows-1">
   <link rel="stylesheet" href="../explainer.css?v=2026-10-29">
 </head>
 <body>
@@ -19,10 +40,12 @@
   <header class="site-header">
     <a class="brand" href="../" aria-label="UsageLoop 首页">
       <img src="../favicon.ico" width="38" height="38" alt="">
-      <span><strong>Usage<span>Loop</span></strong> <small>for Codex</small></span>
+      <span><strong>Usage<span>Loop</span></strong></span>
     </a>
     <nav aria-label="页面导航">
       <a href="../">UsageLoop 首页</a>
+      <a href="../#timeline">时间轴（英文）</a>
+      <a href="../#download">下载</a>
       <a class="nav-primary" href="../codex-five-hour-window.html" lang="en" hreflang="en">English</a>
     </nav>
   </header>
@@ -30,8 +53,8 @@
     <article aria-labelledby="page-title">
       <p class="eyebrow">Codex 窗口计时说明</p>
       <h1 id="page-title">Codex 的 5 小时窗口何时开始？</h1>
-      <p class="lede">对于提供 5 小时窗口的账号，UsageLoop 观察到：首个请求启动新窗口后，下一次重置时间才固定下来。仅仅到达上一个窗口的重置时间，并不一定会开始下一轮倒计时。</p>
-      <p class="small">内容核对日期：<time datetime="2026-10-29">2026 年 10 月 29 日</time>。依据是 UsageLoop 开发过程中记录的观察结果及 1.4.0 的应用行为。撰写本文未发送实际模型请求。这些观察结果不是 OpenAI 的保证；账号限制及其行为可能变化。</p>
+      <p class="lede">对于提供 5 小时窗口的账号，UsageLoop 观察到：首个请求启动新窗口后，下一次重置时间才固定下来。仅仅到达上一个窗口的重置时间，并不一定会开始下一轮倒计时。UsageLoop 可以在你选定的时间发送首次请求，并在每次重置后自动接续符合条件的窗口。</p>
+      <p class="small">核对日期为 <time datetime="2026-12-16">2026 年 12 月 16 日</time>。以下示例基于开发过程中的观察，实际行为和限制可能因账号而异。</p>
       <p class="small"><strong>翻译说明：</strong>本文简体中文由 AI 辅助翻译，尚未经中文母语使用者审校。<a href="../codex-five-hour-window.html" lang="en">英文原文</a>可供对照。</p>
       <p class="boundary"><strong>提前启动不会增加额度，也不会绕过限制。</strong>启动操作是一次正常的 Codex 请求，会消耗订阅额度。如果账号没有 5 小时窗口，这种调度方式就不适用。</p>
 
@@ -39,22 +62,28 @@
       <p>在窗口尚未启动时，多次只读观察可能显示：重置时间始终在大约 5 小时后，并不断向后移动。UsageLoop 将其称为<strong>未锚定</strong>。仅凭一个未来的重置时间，不能确认倒计时已经开始。</p>
       <p>窗口启动后，多次观察可能显示同一个未来重置时间。UsageLoop 将其称为<strong>已锚定</strong>，并可据此显示倒计时。读取延迟、过时的观测数据以及时钟差异，都可能影响确认结果。</p>
 
-      <h2>提前启动会改变什么？</h2>
-      <ol class="timing-example" aria-label="示意时间表">
-        <li><strong>凌晨 1:00：</strong>上一个窗口结束。在此示例中，尚未有新请求。</li>
-        <li><strong>凌晨 4:00：</strong>一个小型定时请求启动下一个正常窗口。</li>
-        <li><strong>上午 7:00：</strong>你开始工作，此时窗口已运行约 3 小时。</li>
-        <li><strong>上午 9:00 左右：</strong>这个窗口重置。如果首个请求是在上午 7:00 发出，重置时间则会在中午左右。</li>
+      <h2>离开电脑时会怎样？</h2>
+      <p>假设你上午 9 点使用 Codex，随后离开，下午 3 点回来才再次发出请求。如果期间没有其他活动，原本的窗口可能在下午 2 点重置。下一轮倒计时要等你回来才开始，中间空了一小时。</p>
+      <ol class="timing-example" aria-label="每周计划示例">
+        <li><strong>早上 6 点</strong>，UsageLoop 按计划发出请求，启动当天第一个窗口。</li>
+        <li><strong>上午 9 点</strong>，你开始工作，倒计时已经走了三小时。只要还有额度，两种情况下都可以工作。</li>
+        <li><strong>上午 11 点</strong>，第一个窗口重置。UsageLoop 至少等一分钟再检查，符合条件就可以在 11:01 启动下一个窗口。</li>
+        <li><strong>下午 3 点</strong>，你回来时距离 4:01 重置还剩约一小时。下一次自动启动可能在 4:02。</li>
       </ol>
-      <p>这只是示例，不是对重置时间的承诺。只要还有可用额度，两种情况下你都可以在上午 7:00 工作。提前启动只会影响下一次正常重置的预期时间；启动请求本身也会消耗一些额度。</p>
+      <p><a href="../#timeline">试试不同的时间（英文）</a>。示例假设已确认的上一个窗口已经结束，所有检查和请求均成功且没有额外延迟。实际时间以 Codex 返回的结果为准。</p>
 
       <h2>先检查自己的账号</h2>
       <ol>
         <li>打开 Codex 的用量页面，确认账号是否提供 5 小时限制。在 CLI 中，<code>/status</code> 会显示会话状态，并在可用时显示限额信息。OpenAI 的<a href="https://learn.chatgpt.com/docs/pricing">用量文档</a>提供当前用量面板的入口。</li>
-        <li>在 UsageLoop 1.4.0 中，使用<strong>同步用量</strong>刷新用量观测。同步是只读操作，不会发送模型请求。如果刷新失败，保留的是上次已知信息，并不代表它已更新。</li>
-        <li>分别查看当前倒计时和<strong>最近启动记录</strong>。正在运行的倒计时描述当前窗口；某次启动被标为已确认，则是 UsageLoop 对该次尝试所作的保守判断。</li>
+        <li>在 UsageLoop 中，使用<strong>刷新用量</strong>刷新用量观测。同步是只读操作，不会发送模型请求。如果刷新失败，保留的是上次已知信息，并不代表它已更新。</li>
+        <li>分别查看当前倒计时和<strong>启动记录</strong>。正在运行的倒计时描述当前窗口；某次启动被标为已确认，则是 UsageLoop 对该次尝试所作的保守判断。</li>
       </ol>
       <p><strong>窗口正在运行，并不能证明它是由 UsageLoop 启动的。</strong>另一个 Codex 会话也可能启动窗口。如果较早的一次启动仍未确认，UsageLoop 会保留该结果，不会自动重试该次请求。不要仅仅为了得到“已确认”标签，就重复发送结果不确定的启动请求。可参阅<a href="https://github.com/benthompsondev/usageloop/blob/main/docs/1.4.0-review-follow-up.md#why-the-clock-formula-was-not-changed">确认限制及受控反例（英文）</a>。</p>
+
+      <h2 id="schedule">设置启动计划</h2>
+      <p>在<strong>设置 → Codex 计划</strong>中选择<strong>每周计划</strong>，分别设置工作日和周末的启动时间，或按天自定义。距离次日首次启动还有五小时时，自动启动会暂停。选择<strong>连续启动</strong>可取消夜间暂停，选择<strong>每天一次</strong>则每天只安排一次启动。</p>
+      <p>开启<strong>自动衔接五小时窗口</strong>，让电脑保持唤醒并运行 UsageLoop。在概览的 Codex <strong>…</strong> 菜单中选择<strong>检查是否有正在运行的窗口</strong>。自动接续需要先确认重置时间。如果还没有窗口，可以正常使用 Codex 后再检查，或选择<strong>立即启动窗口…</strong>并确认，马上发送一次真实请求。可在<strong>启动记录</strong>中查看结果。</p>
+      <a href="../screenshots/1.7.1/weekly-zh.png"><img src="../screenshots/1.7.1/weekly-zh.png" width="958" height="568" loading="lazy" alt="每周计划，工作日早上六点启动，周末早上九点启动"></a>
 
       <h2>每周额度是另一项限制</h2>
       <p>五小时窗口重置不会补充每周额度。部分套餐只有每周额度。UsageLoop 可以显示该额度，但没有可安排的五小时窗口。如果你的套餐共享额度，使用 ChatGPT 也可能消耗额度。活动图表只显示 Codex 的令牌用量。详见 <a href="https://help.openai.com/en/articles/20001625-understanding-chatgpt-and-codex-shared-usage-limits">OpenAI 共享额度说明</a>。</p>
@@ -65,7 +94,7 @@
       <h2>什么时候定时命令就足够了？</h2>
       <p>通过 cron 或 Windows 任务计划程序运行一个小型 Codex 命令，可能已经能满足需要。UsageLoop 额外提供发送前的窗口与每周额度检查、不确定结果后的禁止自动重试保护，以及可查看的结果记录。它支持 Windows 和 Linux，需要 Codex 已登录，并且电脑处于唤醒状态、应用正在运行。电脑关机或睡眠时，它无法发送请求。</p>
       <p>可以查看 <a href="../#download">UsageLoop 下载与安装要求</a>。如果现有命令已满足需要，就不必再安装应用。</p>
-      <p class="small">你的账号表现不同？可以<a href="https://github.com/benthompsondev/usageloop/issues/new?template=bug_report.yml">反馈观察到的窗口状态及“最近启动记录”结果</a>。请勿包含凭据、提示词或对话内容。</p>
+      <p class="small">你的账号表现不同？可以<a href="https://github.com/benthompsondev/usageloop/issues/new?template=bug_report.yml">反馈观察到的窗口状态及“启动记录”结果</a>。请勿包含凭据、提示词或对话内容。</p>
     </article>
   </main>
   <footer><p><a href="../">UsageLoop</a> 是独立开源项目。Codex 的限制由 OpenAI 决定。</p><a href="https://github.com/benthompsondev/usageloop">GitHub 源码</a></footer>
