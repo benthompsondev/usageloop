@@ -98,6 +98,25 @@ class UsageReportTests(unittest.TestCase):
         self.assertEqual("", parse_start(b"", 1, NOW).refused)
         self.assertEqual("", parse_start(b"not json", 0, NOW).refused)
 
+    def test_the_reply_says_whether_credits_are_switched_on(self):
+        def reply(*infos):
+            events = [{"type": "rate_limit_event", "rate_limit_info": info} for info in infos]
+            done = {"type": "result", "subtype": "success", "is_error": False, "num_turns": 1}
+            return "\n".join(map(json.dumps, (*events, done))).encode()
+        warning = {"status": "allowed_warning", "rateLimitType": "seven_day", "overageEnabled": True,
+                   "overageStatus": "rejected", "overageDisabledReason": "out_of_credits", "isUsingOverage": False}
+        result = parse_start(reply(warning), 0, NOW)
+        self.assertEqual((True, False, True), (result.ok, result.paid, result.credits_on))
+        self.assertIs(False, parse_start(reply({**warning, "overageEnabled": False}), 0, NOW).credits_on)
+        self.assertIsNone(parse_start(reply({"status": "allowed"}), 0, NOW).credits_on)
+        self.assertTrue(parse_start(reply({**warning, "isUsingOverage": True}), 0, NOW).paid)
+
+    def test_a_credits_required_stop_sent_nothing(self):
+        lines = [{"type": "rate_limit_event", "rate_limit_info": {"status": "rejected", "errorCode": "credits_required"}},
+                 {"type": "result", "subtype": "success", "is_error": True, "num_turns": 1}]
+        result = parse_start("\n".join(map(json.dumps, lines)).encode(), 1, NOW)
+        self.assertEqual((False, "start_refused"), (result.ok, result.refused))
+
     def test_a_bigger_model_is_noticed(self):
         def reply(*models):
             return json.dumps({"type": "result", "subtype": "success", "is_error": False, "num_turns": 1,
@@ -108,6 +127,23 @@ class UsageReportTests(unittest.TestCase):
     def test_paid_credits_are_on_off_or_unknown(self):
         for value, expected in ((True, True), (False, False), (None, None), ("yes", None)):
             self.assertIs(expected, parse_usage(report(limit("session", 0), extra=value), NOW)[1])
+
+    def test_false_only_means_credits_cant_pay_right_now(self):
+        # Shapes from a real account with credits switched on, a monthly cap and
+        # nothing left, and from one with no credits block at all.
+        empty = {"is_enabled": False, "monthly_limit": 4000, "used_credits": 0, "utilization": 0, "currency": "CAD"}
+        for block, expected in ((empty, False), ({**empty, "is_enabled": True}, True), (None, None), ("x", None)):
+            output = report(limit("session", 0)).replace(b'{"is_enabled": false}', json.dumps(block).encode())
+            self.assertIs(expected, parse_usage(output, NOW)[1])
+
+    def test_saved_numbers_are_not_read_as_fresh(self):
+        for note in ("Showing last-known usage", "rate limited until 3:14am"):
+            with self.subTest(note=note):
+                lines = [json.loads(line) for line in report(limit("session", 20, iso(NOW + 900))).splitlines()]
+                lines[1]["message"] = {"content": [{"type": "text", "text": f"Plan usage\n{note}"}]}
+                with self.assertRaises(Blocked) as raised:
+                    parse_usage("\n".join(map(json.dumps, lines)).encode(), NOW)
+                self.assertEqual(("usage_unavailable", "stale"), (str(raised.exception), raised.exception.detail))
 
 
 class CommandTests(unittest.TestCase):

@@ -202,6 +202,21 @@ class MoneyTests(RunnerCase):
         self.service.time = self.service.week_ends + 61
         self.assertEqual("verified", self.run_mode().status)
 
+    def test_credits_switched_on_but_empty_stop_the_routine_after_one_free_message(self):
+        # The report says credits can't pay. Only the reply, near a limit, says they're on.
+        self.service.switch, self.service.warns = True, True
+        outcome = self.run_mode()
+        self.assertEqual(("credits_seen", True), (outcome.status, outcome.sent))
+        self.assertEqual(0, self.service.charged)
+
+    def test_worst_case_billing_change_costs_one_message_at_most(self):
+        # Not Anthropic's published rule: tool messages billed to credits that
+        # auto-reload, while the report still says they can't pay. The budget flag
+        # can't stop this, so the reply is the only safeguard left.
+        self.service.switch, self.service.reload, self.service.bill_tools = True, True, True
+        outcome = self.run_mode()
+        self.assertEqual(("extra_usage", 1), (outcome.status, self.service.charged))
+
     def test_an_overnight_switch_to_paid_credits_cannot_be_reached(self):
         self.service.credits, self.pc.credits_seen, self.service.week_used = True, False, 99.0
         self.run_mode()

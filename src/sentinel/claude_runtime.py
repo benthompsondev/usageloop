@@ -249,8 +249,9 @@ class ClaudeOperationRunner:
             if not reset:
                 record("verified" if seen else "failed_guarded", "anchor_verified" if seen else "anchor_not_verified")
             reset = seen or reset
-            if result.paid or result.other_model:
-                return Outcome("extra_usage" if result.paid else "model_changed", reset, True)
+            if result.paid or result.other_model or result.credits_on:
+                status = "extra_usage" if result.paid else "model_changed" if result.other_model else "credits_seen"
+                return Outcome(status, reset, True)
             return Outcome("verified", reset, True) if reset else replace(self._hold("needs_review", now), sent=True)
         except NotStarted:
             record("failed_recoverable", "not_sent")

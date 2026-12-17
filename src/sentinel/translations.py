@@ -888,6 +888,7 @@ ZH_CN = {
     "Your plan has no five-hour limit, so there is no window to start.": "你的套餐没有五小时限制，因此没有可启动的窗口。",
     "Your weekly allowance is almost used up. Starts wait for the weekly reset.": "每周额度即将用完。将等到每周重置后再启动。",
     "Starts are on hold because paid usage credits may be on for your Claude account. Turn them off in Claude’s usage settings, then check again.": "你的 Claude 账号可能已开启付费用量额度，因此暂停启动。请在 Claude 的用量设置中将其关闭，然后重新检查。",
+    "Claude says usage credits are on for this account. Starts are paused so no message can be billed to them. Turn them off in Claude’s usage settings, then resume.": "Claude 显示此账号已开启用量额度。启动已暂停，确保任何消息都不会从额度中扣费。请在 Claude 的用量设置中将其关闭，然后恢复。",
     "A different Claude model answered the last start. The schedule is off so it can’t use more than expected.": "上次启动由另一个 Claude 模型应答。计划已关闭，避免用量超出预期。",
     "Claude turned down the last start. No window was opened. UsageLoop will try again later.": "Claude 拒绝了上次启动，未打开任何窗口。UsageLoop 稍后会再试。",
     "Your computer’s clock doesn’t match Claude’s reset time. Check the date and time, then check again.": "电脑时钟与 Claude 的重置时间不一致。请检查日期和时间，然后重新检查。",

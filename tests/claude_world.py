@@ -21,7 +21,11 @@ class Service:
         self.windows = []      # (opened, reset)
         self.ledger = []       # (when, who, outcome)
         self.week_used, self.week_ends = 0.0, true_time + 7 * 24 * HOUR
+        # credits: can pay right now. switch: turned on in settings. reload: auto-reload buys more.
         self.credits, self.charged = False, 0
+        self.switch, self.reload, self.warns = False, False, False
+        #: What if Anthropic billed tool messages to credits while allowance is left.
+        self.bill_tools = False
         self.five_hour_limit = True
 
     def current(self, when=None):
@@ -32,11 +36,13 @@ class Service:
     def message(self, who, *, cost=0.1):
         """One accepted message. Returns the window it counts against."""
         self.roll_week()
-        if self.week_used >= 100:
-            if not self.credits:
-                self.ledger.append((self.time, who, "rejected"))
-                return None
+        can_pay = self.credits or (self.switch and self.reload)
+        if self.week_used >= 100 and not can_pay:
+            self.ledger.append((self.time, who, "rejected"))
+            return None
+        if can_pay and (self.week_used >= 100 or (self.bill_tools and who == "usageloop")):
             self.charged += 1
+            self.credits = True
         if self.current() is None:
             mark = self.time // self.step * self.step
             self.windows.append((self.time, mark + 5 * HOUR))
@@ -111,11 +117,14 @@ class Computer:
             return StartResult(False, submitted, refused="start_refused")
         if self.behaviour == "not_started":
             raise NotStarted("claude.exe")
+        charged = self.service.charged
         reset = self.service.message("usageloop")
+        paid = self.service.charged > charged
+        switch = self.service.switch if self.service.warns else None
         if self.behaviour == "timeout":
             raise Blocked("timed_out")
         if self.behaviour == "crash_after_send":
             raise SystemExit("power cut")
         if reset is None:
             return StartResult(False, submitted, refused="start_refused")
-        return StartResult(True, submitted, None if self.behaviour == "silent" else float(reset), self.service.charged > 0)
+        return StartResult(True, submitted, None if self.behaviour == "silent" else float(reset), paid, credits_on=switch)

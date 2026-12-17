@@ -888,6 +888,7 @@ MESSAGES = {
     "Your plan has no five-hour limit, so there is no window to start.": "ご利用のプランには5時間の上限がないため、開始する枠はありません。",
     "Your weekly allowance is almost used up. Starts wait for the weekly reset.": "週間上限にほぼ達しています。週間リセットまで開始を待ちます。",
     "Starts are on hold because paid usage credits may be on for your Claude account. Turn them off in Claude’s usage settings, then check again.": "Claude アカウントで有料の使用量クレジットがオンになっている可能性があるため、開始を保留しています。Claude の使用量設定でオフにしてから、もう一度確認してください。",
+    "Claude says usage credits are on for this account. Starts are paused so no message can be billed to them. Turn them off in Claude’s usage settings, then resume.": "このアカウントでは使用量クレジットがオンになっていると Claude が示しています。メッセージがクレジットで請求されないよう、開始を一時停止しました。Claude の使用量設定でオフにしてから再開してください。",
     "A different Claude model answered the last start. The schedule is off so it can’t use more than expected.": "前回の開始に別の Claude モデルが応答しました。想定以上に使わないよう、スケジュールをオフにしました。",
     "Claude turned down the last start. No window was opened. UsageLoop will try again later.": "前回の開始は Claude に拒否されました。新しい枠は開始されていません。UsageLoop が後でもう一度試します。",
     "Your computer’s clock doesn’t match Claude’s reset time. Check the date and time, then check again.": "コンピューターの時計が Claude のリセット時刻と合っていません。日付と時刻を確かめてから、もう一度確認してください。",

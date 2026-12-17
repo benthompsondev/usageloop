@@ -34,10 +34,13 @@ EFFORT = "low"
 SESSION = ("--output-format", "stream-json", "--verbose", "--safe-mode", "--no-session-persistence",
            "--tools", "", "--strict-mcp-config")
 #: Limits for the one message. The fallback stays on the same small model, because
-#: someone's own settings can name a bigger one. The budget is far above its real cost.
+#: someone's own settings can name a bigger one. The budget is checked against Claude Code's
+#: own estimate, not the bill, so it limits the run but is no promise about charges.
 ONE_MESSAGE = ("--model", MODEL, "--fallback-model", MODEL, "--effort", EFFORT, "--system-prompt", PROMPT,
                "--max-turns", "1", "--max-budget-usd", "0.01")
 #: Errors that mean the API turned the message away before doing any work.
+#: The notes /usage adds when it shows saved numbers instead of fresh ones.
+STALE = re.compile(r"last-known usage|rate limited until", re.IGNORECASE)
 REFUSED = {400, 401, 403, 404, 413, 429, 529}
 OUTPUT_LIMIT = 1_048_576
 
@@ -70,6 +73,9 @@ class StartResult:
     refused: str = ""
     #: Something other than the small model answered.
     other_model: bool = False
+    #: The reply said usage credits are switched on (True) or off (False). None when it didn't say,
+    #: which is most of the time: Claude only reports it near a limit.
+    credits_on: bool | None = None
 
 
 def claude_executables():
@@ -138,9 +144,13 @@ def parse_usage(output: bytes, now: float) -> tuple[tuple[Bucket, ...], bool | N
     # A build that treated "/usage" as a question would have used the plan.
     if result.get("num_turns") not in (0, None) or result.get("total_cost_usd"):
         raise Blocked("usage_unrecognized", detail="turn")
-    report = next((m["usage_report"] for m in messages if isinstance(m.get("usage_report"), dict)), None)
-    if report is None:
+    carrier = next((m for m in messages if isinstance(m.get("usage_report"), dict)), None)
+    if carrier is None:
         raise Blocked("usage_unrecognized")
+    if STALE.search(json.dumps(carrier.get("message"), ensure_ascii=False)):
+        # Claude couldn't fetch fresh numbers and showed saved ones, up to an hour old.
+        raise Blocked("usage_unavailable", detail="stale")
+    report = carrier["usage_report"]
     limits = report.get("rate_limits")
     rows = limits.get("limits") if isinstance(limits, dict) else None
     if not isinstance(rows, list):
@@ -154,6 +164,8 @@ def parse_usage(output: bytes, now: float) -> tuple[tuple[Bucket, ...], bool | N
     if not any(b.group == "Claude" for b in buckets):
         raise Blocked("usage_unavailable")
     buckets.sort(key=lambda b: (b.window != "5h", b.group != "Claude"))
+    # Documented as false "while usage credits can't pay for requests". That covers
+    # switched off and switched on with nothing left, which this report can't tell apart.
     extra = limits.get("extra_usage")
     enabled = extra.get("is_enabled") if isinstance(extra, dict) else None
     return tuple(buckets), enabled if type(enabled) is bool else None
@@ -188,12 +200,15 @@ def _bucket(row: dict) -> Bucket | None:
 def parse_start(output: bytes, returncode: int, submitted: float) -> StartResult:
     messages = _messages(output)
     result = next((m for m in messages if m.get("type") == "result"), {})
-    reset, paid = None, False
+    reset, paid, credits, needs_credits = None, False, None, False
     for message in messages:
         info = message.get("rate_limit_info") if message.get("type") == "rate_limit_event" else None
         if not isinstance(info, dict):
             continue
         paid = paid or info.get("isUsingOverage") is True
+        if type(info.get("overageEnabled")) is bool:
+            credits = credits or info["overageEnabled"]
+        needs_credits = needs_credits or (info.get("status") == "rejected" and info.get("errorCode") == "credits_required")
         windows = info.get("unifiedWindows")
         five = windows.get("five_hour") if isinstance(windows, dict) else None
         stamp = five.get("resetsAt") if isinstance(five, dict) else None
@@ -203,13 +218,17 @@ def parse_start(output: bytes, returncode: int, submitted: float) -> StartResult
           and result.get("num_turns") == 1)
     models = result.get("modelUsage")
     other = isinstance(models, dict) and any(MODEL not in str(name).lower() for name in models)
-    return StartResult(ok, submitted, reset, paid, "" if ok else _refusal(messages, result), other)
+    refused = "" if ok else _refusal(messages, result, needs_credits)
+    return StartResult(ok, submitted, reset, paid, refused, other, credits)
 
 
-def _refusal(messages: list[dict], result: dict) -> str:
+def _refusal(messages: list[dict], result: dict, needs_credits: bool = False) -> str:
     """A refusal has to be explicit. Anything else may have been accepted."""
     answered = any(m.get("type") == "assistant" and not m.get("error") and not m.get("isApiErrorMessage")
                    for m in messages)
+    if needs_credits and not answered and result.get("is_error") is True:
+        # The plan's included usage is gone and the session stopped before any work.
+        return "start_refused"
     status = result.get("api_error_status")
     if answered or result.get("is_error") is not True or type(status) is not int or status not in REFUSED:
         return ""

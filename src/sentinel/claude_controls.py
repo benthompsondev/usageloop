@@ -75,6 +75,7 @@ class ClaudeControls(ScheduleControls):
             "weekly_only": tr("Your plan has no five-hour limit, so there is no window to start."),
             "weekly_exhausted": tr("Your weekly allowance is almost used up. Starts wait for the weekly reset."),
             "credits_on": tr("Starts are on hold because paid usage credits may be on for your Claude account. Turn them off in Claude’s usage settings, then check again."),
+            "credits_seen": tr("Claude says usage credits are on for this account. Starts are paused so no message can be billed to them. Turn them off in Claude’s usage settings, then resume."),
             "model_changed": tr("A different Claude model answered the last start. The schedule is off so it can’t use more than expected."),
             "start_refused": tr("Claude turned down the last start. No window was opened. UsageLoop will try again later."),
             "clock_mismatch": tr("Your computer’s clock doesn’t match Claude’s reset time. Check the date and time, then check again."),
@@ -117,7 +118,7 @@ class ClaudeControls(ScheduleControls):
                 self.read_back.emit(cli.last_reading)
 
     def _after(self, outcome):
-        if outcome.status in {"extra_usage", "model_changed"}:
+        if outcome.status in {"extra_usage", "model_changed", "credits_seen"}:
             notice = self.notice
             self.controller.set_claude_schedule(self.plan().paused())
             self.status, self.notice = outcome.status, notice
