@@ -1,6 +1,6 @@
 """A pretend Claude service for scheduler tests.
 
-It follows what was measured on December 16 and 17, 2026, not what UsageLoop
+It follows what was measured in December 2026, not what UsageLoop
 calculates: a window opens with the first accepted message, the reply knows
 about it at once, and the free report catches up later. It keeps its own ledger
 of every message, so a test can count what was really sent.
