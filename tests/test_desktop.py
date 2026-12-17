@@ -1507,7 +1507,7 @@ class DesktopTests(unittest.TestCase):
             ProviderViewState.waiting("codex", "Codex", installed=True)
         )
         self.assertIn(
-            "If Codex reports a 5-hour window",
+            "each start a five-hour window when you use them",
             window.about_description.text(),
         )
         self.assertIn("does not increase your quota", window.about_description.text())

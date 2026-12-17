@@ -80,7 +80,7 @@ class ClaudeControls(ScheduleControls):
         """Claude Code runs its own sign-in. UsageLoop only opens the window."""
         if self.active is None and self.tracking():
             if open_sign_in():
-                self.status, self.notice = "sign_in_open", tr("Finish signing in in the Claude Code window, then refresh.")
+                self.status, self.notice = "sign_in_open", tr("Finish the sign-in in the Claude Code window, then refresh.")
             else:
                 self.status, self.notice = "runtime_missing", self.message("runtime_missing")
             self.render()

@@ -1324,11 +1324,10 @@ class MainWindow(QMainWindow):
         version.setObjectName("secondaryMetric")
         story.addWidget(version)
         self.about_description = QLabel(
-            tr("If Codex reports a 5-hour window, a new one begins when you use Codex. "
-            "If the previous window ends while you’re away, the next reset clock normally waits until "
-            "you come back and use Codex again. With this PC awake, UsageLoop can start that next window with one minimal "
-            "request, so its reset clock can already be counting down before you return. UsageLoop does "
-            "not increase your quota or bypass limits.")
+            tr("Codex, Gemini and Claude each start a five-hour window when you use them. If one ends while "
+            "you’re away, the next normally waits until you come back. With this PC awake, UsageLoop can start "
+            "it with one short request from your included allowance, so its reset clock is already counting "
+            "down when you return. UsageLoop does not increase your quota or bypass limits.")
         )
         self.about_description.setProperty("muted", True)
         self.about_description.setWordWrap(True)
@@ -1343,7 +1342,7 @@ class MainWindow(QMainWindow):
 
         self.about_steps: list[QFrame] = []
         for number, title, detail in (
-            ("1", tr("Codex reports a 5-hour window"), tr("The clock begins when Codex is used.")),
+            ("1", tr("You turn on a schedule"), tr("Codex, Gemini and Claude each have their own. They all start off.")),
             ("2", tr("UsageLoop starts the next one"), tr("One minimal request can begin it while this PC is awake.")),
             ("3", tr("No shortcuts or extra quota"), tr("Your existing limits and weekly protection still apply.")),
         ):
@@ -1421,7 +1420,7 @@ class MainWindow(QMainWindow):
         )
         support_status = QLabel(
             tr("UsageLoop is an independent open-source project. It is not affiliated with, endorsed by, "
-            "or sponsored by OpenAI. Codex behavior can evolve, so compatibility is checked by capability "
+            "or sponsored by OpenAI, Google or Anthropic. Codex behavior can evolve, so compatibility is checked by capability "
             "instead of trusting a version string.")
         )
         support_status.setProperty("muted", True)
@@ -1429,14 +1428,15 @@ class MainWindow(QMainWindow):
         support_layout.addWidget(support_status)
         privacy, privacy_layout = make_surface_card(
             tr("Privacy and safety"),
-            tr("Codex keeps its own sign-in. UsageLoop never reads tokens, credentials, conversations, "
-            "or account identifiers."),
+            tr("Codex, Antigravity and Claude Code keep their own sign-ins. UsageLoop never reads tokens, "
+            "credentials or conversations. A Gemini or Claude schedule remembers its account as a one-way code, "
+            "not an address."),
             icon="shield",
         )
         boundaries = QLabel(
-            tr("\u2022 Codex automation is off until you switch it on\n"
+            tr("\u2022 Every schedule is off until you switch it on\n"
             "\u2022 Update checks run only when you press the button, and never touch your plan\n"
-            "\u2022 Countdowns are calculated locally and cause no Codex traffic\n"
+            "\u2022 Countdowns are calculated locally and cause no traffic\n"
             "\u2022 A request whose outcome is unclear is never retried automatically\n"
             "\u2022 Weekly limits are respected before any action is considered")
         )
