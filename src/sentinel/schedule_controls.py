@@ -152,6 +152,8 @@ class ScheduleControls(QObject):
     quiet = {"verified", "already_anchored", "unanchored", "signed_in", "cooldown", "already_recorded",
              "reset_buffer", "busy", "provider_continued", "clock_recovered"}
     sync_mode = "sync"
+    #: What may start straight after a read finds no window, instead of waiting to read again.
+    starts_after_sync = {"bootstrap"}
 
     offered = True  # False keeps a provider read only: no rows, no schedule, no sends.
 
@@ -394,7 +396,7 @@ class ScheduleControls(QObject):
             # An update or reinstall replaced the build that was turned down.
             # Nothing was sent, so check the new one now.
             self.blocked_cli = self.handled = None
-        if self.recheck_at and not (opportunity.mode == "bootstrap" and opportunity.due(now)
+        if self.recheck_at and not (opportunity.mode in self.starts_after_sync and opportunity.due(now)
                                     and self.status == "unanchored"):
             if now < self.recheck_at:
                 return
@@ -474,7 +476,7 @@ class ScheduleControls(QObject):
         if isinstance(outcome, AgySchedule) and not stop.is_set():
             self._save(outcome)
             return
-        if stop.is_set():
+        if stop.is_set() and getattr(outcome, "status", "") != "verified":
             sent = getattr(outcome, "sent", False)
             self.status = "needs_review" if sent else "cancelled"
             self.notice = self.message("needs_review") if sent else tr("Stopped. Nothing was sent.")

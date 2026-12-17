@@ -82,6 +82,33 @@ class UsageReportTests(unittest.TestCase):
         self.assertFalse(parse_start(reply(turns=2), 0, NOW).ok)
         self.assertFalse(parse_start(reply(), 1, NOW).ok)
 
+    def test_only_an_explicit_refusal_counts_as_not_sent(self):
+        def reply(status, *more):
+            return "\n".join(map(json.dumps, (*more, {
+                "type": "result", "subtype": "success", "is_error": True, "num_turns": 1, "api_error_status": status}))).encode()
+        for status, refused in ((401, "sign_in_required"), (403, "sign_in_required"), (404, "start_refused"),
+                                (429, "start_refused"), (529, "start_refused"), (500, ""), (502, ""), (None, "")):
+            with self.subTest(status=status):
+                result = parse_start(reply(status), 1, NOW)
+                self.assertEqual((False, refused), (result.ok, result.refused))
+        failed = {"type": "assistant", "error": "rate_limit"}
+        self.assertEqual("start_refused", parse_start(reply(429, failed), 1, NOW).refused)
+        # Claude answered first, then failed. That message was accepted.
+        self.assertEqual("", parse_start(reply(429, {"type": "assistant"}), 1, NOW).refused)
+        self.assertEqual("", parse_start(b"", 1, NOW).refused)
+        self.assertEqual("", parse_start(b"not json", 0, NOW).refused)
+
+    def test_a_bigger_model_is_noticed(self):
+        def reply(*models):
+            return json.dumps({"type": "result", "subtype": "success", "is_error": False, "num_turns": 1,
+                               "modelUsage": {name: {} for name in models}}).encode()
+        self.assertFalse(parse_start(reply("claude-haiku-5-5"), 0, NOW).other_model)
+        self.assertTrue(parse_start(reply("claude-haiku-5-5", "claude-opus-5-5"), 0, NOW).other_model)
+
+    def test_paid_credits_are_on_off_or_unknown(self):
+        for value, expected in ((True, True), (False, False), (None, None), ("yes", None)):
+            self.assertIs(expected, parse_usage(report(limit("session", 0), extra=value), NOW)[1])
+
 
 class CommandTests(unittest.TestCase):
     """The real process path, with Python standing in for Claude Code."""
@@ -148,6 +175,36 @@ class CommandTests(unittest.TestCase):
         self.assertEqual(("runtime_outdated", "2.0.9"), (str(error.exception), error.exception.version))
         self.version = "9.4.0 (Claude Code)"
         self.assertEqual(64.0, ClaudeCli().read().window("5h").remaining)
+
+    def test_a_start_is_one_small_message_with_nothing_attached(self):
+        from sentinel import claude_cli as module
+        secrets = {"ANTHROPIC_API_KEY": "x", "ANTHROPIC_AUTH_TOKEN": "x", "ANTHROPIC_BASE_URL": "x",
+                   "ANTHROPIC_DEFAULT_HAIKU_MODEL": "x", "CLAUDE_CODE_USE_BEDROCK": "1", "CLAUDE_CODE_OAUTH_TOKEN": "x"}
+        order = []
+        with patch.object(module, "signed_by", return_value=True), patch.dict(os.environ, secrets):
+            ClaudeCli().start(lambda: order.append(len(self.calls())))
+        calls = [c for c in self.calls() if c["args"][0] == "-p"]
+        self.assertEqual(1, len(calls))
+        # The attempt was written down before the program ran.
+        self.assertEqual([len(self.calls()) - 1], order)
+        args, env = calls[0]["args"], calls[0]["env"]
+        for flag, value in (("--model", "haiku"), ("--fallback-model", "haiku"), ("--max-turns", "1"), ("--tools", ""),
+                            ("--max-budget-usd", "0.01")):
+            self.assertEqual(value, args[args.index(flag) + 1])
+        for flag in ("--safe-mode", "--strict-mcp-config", "--no-session-persistence"):
+            self.assertIn(flag, args)
+        self.assertIn("CLAUDE_CODE_MAX_RETRIES", env)
+        self.assertFalse(set(secrets) & set(env))
+        self.assertIn("UsageLoop-", calls[0]["cwd"])
+
+    def test_a_program_windows_will_not_run_is_told_apart_from_a_lost_message(self):
+        from sentinel import claude_cli as module
+        with patch.object(module, "signed_by", return_value=True):
+            cli = ClaudeCli()
+            cli.prepare()
+            with patch.object(module.subprocess, "Popen", side_effect=PermissionError("blocked")), \
+                    self.assertRaises(module.NotStarted):
+                cli.start(lambda: None)
 
     def test_an_unsigned_program_never_gets_a_message(self):
         with patch.object(claude_cli, "signed_by", return_value=False), self.assertRaisesRegex(Blocked, "runtime_untrusted"):
@@ -249,10 +306,11 @@ class StartTests(unittest.TestCase):
 
         def start(callback):
             result = original(callback)
-            self.cli.fail_reads = 3
-            return result
+            self.cli.fail_reads = 9
+            return StartResult(result.ok, result.submitted_at)  # A reply that names no window.
         self.cli.start = start
         self.assertEqual("needs_review", self.run_mode("bootstrap").status)
+        self.cli.fail_reads = 0
         # A later read finds the window, without rewriting what the start proved.
         outcome = self.run_mode("sync")
         self.assertEqual(("already_anchored", int(self.cli.reset)), (outcome.status, outcome.reset_at))
@@ -290,6 +348,9 @@ class StartTests(unittest.TestCase):
     def test_a_window_claude_ended_early_stops_counting(self):
         self.run_mode("bootstrap")
         self.cli.reset, self.cli.used = None, 0.0
+        # Right after a start an empty report only means it hasn't caught up.
+        self.assertEqual("already_anchored", self.run_mode("sync").status)
+        self.cli.now += 660
         self.assertEqual("unanchored", self.run_mode("sync").status)
         self.assertIsNone(self.history.latest_reset())
 

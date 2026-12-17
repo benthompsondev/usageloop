@@ -20,9 +20,14 @@ class ClaudeControls(ScheduleControls):
     # Built and tested, but not released. Nobody has watched one work unattended,
     # and docs/claude-integration.md has an open question about Anthropic's terms.
     offered = False
+    # One read is proof enough here, so a routine picks up again after a hold.
+    starts_after_sync = {"bootstrap", "rollover"}
     build_problems = runtime_problems | {"usage_unrecognized", "sign_in_unconfirmed"}
     sign_in_problems = {"sign_in_required", "account_changed", "api_account"}
-    transient = {"usage_unavailable", "timed_out"}
+    # Nothing was sent, and the cause usually clears by itself.
+    transient = {"usage_unavailable", "timed_out", "busy", "stale_preflight", "preflight_failed"}
+    # A good read from the same account proves these are over.
+    cleared_by_reading = sign_in_problems | transient | {"clock_mismatch", "sign_in_open"}
     read_back = Signal(object)
 
     def __init__(self, window, reader, **options):
@@ -55,7 +60,8 @@ class ClaudeControls(ScheduleControls):
     def dialog(self, plan) -> ScheduleDialog:
         return ScheduleDialog(
             plan, self.window, title=tr("Claude schedule"), toggle=tr("Start Claude windows for me"),
-            explanation=tr("At the time you pick, UsageLoop checks for a running window. If there isn’t one, it sends one short Haiku message through your own Claude Code. That uses a little of your plan’s allowance, never more than once every five hours."))
+            explanation=tr("At the time you pick, UsageLoop checks for a running window. If there isn’t one, it sends one short Haiku message through your own Claude Code. That uses a little of your plan’s allowance, never more than once every five hours.")
+            + " " + tr("Keep UsageLoop open and this computer awake."))
 
     def message(self, status, version="", detail="") -> str:
         if status in {"runtime_missing", "runtime_outdated", "runtime_unreadable", "sign_in_required",
@@ -67,7 +73,11 @@ class ClaudeControls(ScheduleControls):
             "needs_review": tr("Claude may have received the last start, but no new window showed up. UsageLoop won’t send another for five hours."),
             "extra_usage": tr("Claude billed the last message as paid extra usage. The schedule is off so it can’t happen again."),
             "weekly_only": tr("Your plan has no five-hour limit, so there is no window to start."),
-            "weekly_exhausted": tr("Your weekly allowance is used up. Starts wait for the weekly reset."),
+            "weekly_exhausted": tr("Your weekly allowance is almost used up. Starts wait for the weekly reset."),
+            "credits_on": tr("Starts are on hold because paid usage credits may be on for your Claude account. Turn them off in Claude’s usage settings, then check again."),
+            "model_changed": tr("A different Claude model answered the last start. The schedule is off so it can’t use more than expected."),
+            "start_refused": tr("Claude turned down the last start. No window was opened. UsageLoop will try again later."),
+            "clock_mismatch": tr("Your computer’s clock doesn’t match Claude’s reset time. Check the date and time, then check again."),
             "not_eligible": tr("Claude didn’t give a reset time. UsageLoop will check again."),
             "unanchored": tr("No Claude window is running. Your next message starts one."),
             "already_anchored": tr("A Claude window is already running."),
@@ -107,26 +117,37 @@ class ClaudeControls(ScheduleControls):
                 self.read_back.emit(cli.last_reading)
 
     def _after(self, outcome):
-        if outcome.status == "extra_usage":
+        if outcome.status in {"extra_usage", "model_changed"}:
             notice = self.notice
             self.controller.set_claude_schedule(self.plan().paused())
-            self.status, self.notice = "extra_usage", notice
+            self.status, self.notice = outcome.status, notice
 
     @Slot(object)
     def observe(self, reading) -> None:
         """Keep the schedule's clock current from ordinary dashboard checks."""
         plan = self.plan()
-        if self.active is not None or not plan.enabled or reading.account_tag != plan.account_tag:
+        if self.active is not None or not plan.enabled:
+            return
+        if reading.account_tag != plan.account_tag:
+            if self.status == "sign_in_required":
+                self.status, self.notice = "account_changed", self.message("account_changed")
+                self.render()
             return
         self.history.account_tag = plan.account_tag
         try:
             reset = self.history.observe(reading)
         except self.errors:
             return
+        if self.status in self.cleared_by_reading:
+            # Offline or signed out, nothing was sent. Carry on where the schedule left off.
+            self.status = self.notice = ""
+            self.handled = self.retry_at = self.recheck_at = None
+            self.retry_count = 0
+            self.reset = self.reset or self.history.latest_reset()
         if reset != self.reset:
             self.reset = reset or self.reset
             if reset:
                 self.recheck_at = None
-                if self.status == "unanchored":
+                if self.status in {"unanchored", "needs_review"}:
                     self.status = self.notice = ""
-            self.render()
+        self.render()

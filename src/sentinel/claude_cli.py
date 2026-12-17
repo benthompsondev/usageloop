@@ -33,7 +33,17 @@ EFFORT = "low"
 #: One plain exchange: no tools, no servers, no hooks or project files, nothing saved.
 SESSION = ("--output-format", "stream-json", "--verbose", "--safe-mode", "--no-session-persistence",
            "--tools", "", "--strict-mcp-config")
+#: Limits for the one message. The fallback stays on the same small model, because
+#: someone's own settings can name a bigger one. The budget is far above its real cost.
+ONE_MESSAGE = ("--model", MODEL, "--fallback-model", MODEL, "--effort", EFFORT, "--system-prompt", PROMPT,
+               "--max-turns", "1", "--max-budget-usd", "0.01")
+#: Errors that mean the API turned the message away before doing any work.
+REFUSED = {400, 401, 403, 404, 413, 429, 529}
 OUTPUT_LIMIT = 1_048_576
+
+
+class NotStarted(OSError):
+    """Windows never ran the program, so nothing left this computer."""
 
 
 @dataclass(frozen=True)
@@ -42,8 +52,8 @@ class ClaudeReading:
     observed_at: float
     plan: str = ""
     account_tag: str = ""
-    #: The person turned on paid extra usage for their plan.
-    extra_usage: bool = False
+    #: Paid usage credits: False is off or empty, None is not reported.
+    extra_usage: bool | None = None
 
     def window(self, name: str) -> Bucket | None:
         return next((b for b in self.buckets if b.window == name and b.group == "Claude"), None)
@@ -56,6 +66,10 @@ class StartResult:
     reset_at: float | None = None
     #: Claude said this message was billed as extra usage, not plan allowance.
     paid: bool = False
+    #: Why the API turned the message away. Empty means it may have been accepted.
+    refused: str = ""
+    #: Something other than the small model answered.
+    other_model: bool = False
 
 
 def claude_executables():
@@ -116,8 +130,8 @@ def _check_billing(messages: list[dict]) -> None:
             raise Blocked("api_account")
 
 
-def parse_usage(output: bytes, now: float) -> tuple[tuple[Bucket, ...], bool]:
-    """Plan limits from the structured usage report, and whether extra usage is on."""
+def parse_usage(output: bytes, now: float) -> tuple[tuple[Bucket, ...], bool | None]:
+    """Plan limits from the structured usage report, and whether paid credits can be used."""
     messages = _messages(output)
     _check_billing(messages)
     result = next((m for m in messages if m.get("type") == "result"), {})
@@ -141,7 +155,8 @@ def parse_usage(output: bytes, now: float) -> tuple[tuple[Bucket, ...], bool]:
         raise Blocked("usage_unavailable")
     buckets.sort(key=lambda b: (b.window != "5h", b.group != "Claude"))
     extra = limits.get("extra_usage")
-    return tuple(buckets), isinstance(extra, dict) and extra.get("is_enabled") is True
+    enabled = extra.get("is_enabled") if isinstance(extra, dict) else None
+    return tuple(buckets), enabled if type(enabled) is bool else None
 
 
 def _bucket(row: dict) -> Bucket | None:
@@ -186,7 +201,19 @@ def parse_start(output: bytes, returncode: int, submitted: float) -> StartResult
             reset = float(stamp)
     ok = (returncode == 0 and result.get("subtype") == "success" and result.get("is_error") is False
           and result.get("num_turns") == 1)
-    return StartResult(ok, submitted, reset, paid)
+    models = result.get("modelUsage")
+    other = isinstance(models, dict) and any(MODEL not in str(name).lower() for name in models)
+    return StartResult(ok, submitted, reset, paid, "" if ok else _refusal(messages, result), other)
+
+
+def _refusal(messages: list[dict], result: dict) -> str:
+    """A refusal has to be explicit. Anything else may have been accepted."""
+    answered = any(m.get("type") == "assistant" and not m.get("error") and not m.get("isApiErrorMessage")
+                   for m in messages)
+    status = result.get("api_error_status")
+    if answered or result.get("is_error") is not True or type(status) is not int or status not in REFUSED:
+        return ""
+    return "sign_in_required" if status in {401, 403} else "start_refused"
 
 
 @dataclass
@@ -201,14 +228,18 @@ class ClaudeCli:
     executable: Path | None = field(default=None, repr=False)
     last_reading: ClaudeReading | None = field(default=None, repr=False)
 
-    def _launch(self, *args: str, timeout: float, before_launch: Callable[[], None] | None = None):
+    def _launch(self, *args: str, timeout: float, before_launch: Callable[[], None] | None = None,
+                **settings: str):
         with tempfile.TemporaryDirectory(prefix="UsageLoop-", ignore_cleanup_errors=True) as folder:
             if before_launch is not None:
                 before_launch()
-            process = subprocess.Popen(
-                [str(self.executable), *args], cwd=folder, env=launch_environment(), shell=False,
-                stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
-                creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+            try:
+                process = subprocess.Popen(
+                    [str(self.executable), *args], cwd=folder, env={**launch_environment(), **settings}, shell=False,
+                    stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
+                    creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+            except OSError as exc:
+                raise NotStarted(str(exc)) from None
             deadline = time.monotonic() + timeout
             with process:
                 while True:
@@ -295,7 +326,7 @@ class ClaudeCli:
             on_request_starting()
             submitted = time.time()
 
-        code, output = self._launch(
-            "-p", PROMPT, *SESSION, "--model", MODEL, "--effort", EFFORT, "--system-prompt", PROMPT,
-            timeout=120, before_launch=starting)
+        # Claude Code normally repeats a failed request by itself. One start is one request.
+        code, output = self._launch("-p", PROMPT, *SESSION, *ONE_MESSAGE, timeout=120, before_launch=starting,
+                                    CLAUDE_CODE_MAX_RETRIES="0")
         return parse_start(output, code, submitted)
