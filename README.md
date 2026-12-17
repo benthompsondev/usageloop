@@ -64,6 +64,8 @@ a reasoning chat and a Codex task can use the same allowance.
 
 ## Install
 
+[Español · Português (Brasil) · Français · 日本語](docs/MULTILINGUAL_GUIDE.md)
+
 You’ll need the [ChatGPT desktop app](https://chatgpt.com/download), signed in on
 the same computer. A signed-in Codex CLI works too. UsageLoop can’t read your
 allowance from the ChatGPT website, phone app or older ChatGPT Classic app.
