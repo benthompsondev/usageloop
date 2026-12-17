@@ -147,7 +147,7 @@ def main() -> int:
     def stale(preview, window):
         window.monitor_snapshot = codex_reading(now, age=5 * HOUR)
         window.antigravity.checked = window.claude.checked = now - 5 * HOUR
-        window.claude.problem = Problem(tr("Couldn’t read your limits"), tr("Open Claude Code once, then try again."))
+        window.claude.problem = Problem(tr("Couldn’t read your limits"), tr("Claude Code didn’t return your plan limits. Check your connection and try again."))
 
     def empty(preview, window):
         window.monitor_snapshot = None
@@ -160,7 +160,7 @@ def main() -> int:
             tr("UsageLoop reads your limits through Google’s command-line tool. Install it and sign in, then check again."),
             tr("Get the Antigravity CLI"), "install")
         from sentinel.claude_usage import problem_for
-        window.claude.problem = problem_for("sign_in", None)
+        window.claude.problem = problem_for("sign_in_required", None)
 
     def checking(preview, window):
         window.antigravity.busy = window.claude.busy = True
@@ -177,6 +177,20 @@ def main() -> int:
         window.antigravity.present(agy_buckets(now, gemini=11.6, partner=64.0), now - 60)
         window.claude.present(claude_buckets(now, used=93.0), now - 60)
 
+    def starts(preview, window):
+        """One start, one window the provider renewed and one it was used for directly."""
+        agy, claude = window.agy_controls.history, window.claude_controls.history
+        for history, hours, origin, model in ((agy, 6, "scheduled", "gemini"), (claude, 2.2, "rollover", "haiku"),
+                                              (claude, 7.4, "manual", "haiku")):
+            history.origin = origin
+            attempt = history.reserve_trigger(
+                mode="rollover" if origin == "rollover" else "bootstrap", idempotency_key=f"preview:{model}:{round(hours * 10)}",
+                boundary_reset_at=None, model=model, reasoning_effort="low", now=now - hours * HOUR)
+            history.transition_trigger(attempt.attempt_id, "launch_attempted", now=now - hours * HOUR + 1)
+            history.transition_trigger(attempt.attempt_id, "verified", now=now - hours * HOUR + 30)
+        agy.record_clock("agy_provider_continued", int(now + 4 * HOUR), now - 50 * 60)
+        window.show_start_history()
+
     def view(name):
         return lambda preview, window: window.show_dashboard_view(name)
 
@@ -191,7 +205,7 @@ def main() -> int:
         "stale": change(stale), "empty": change(empty, schedules=False, automation=False), "setup": change(broken),
         "checking": change(checking), "paused": change(paused), "low": change(low),
         "weekly": change(lambda p, w: None, weekly_only=True), "schedules-off": change(lambda p, w: None, schedules=False, automation=False),
-        "history": change(page(3)), "settings": change(page(1)), "about": change(page(2)),
+        "history": change(starts), "settings": change(page(1)), "about": change(page(2)),
     }
     with patch("sentinel.i18n.QSettings") as factory, tempfile.TemporaryDirectory() as root:
         preferences = QSettings(str(Path(root) / "language.ini"), QSettings.Format.IniFormat)
@@ -216,6 +230,8 @@ def main() -> int:
                     window.refresh_clock(now=now)
                     for _ in range(4):
                         app.processEvents()
+                    if window.focusWidget():
+                        window.focusWidget().clearFocus()
                     window.refresh_clock(now=now)
                     for _ in range(4):
                         app.processEvents()

@@ -61,12 +61,16 @@ from .claude_controls import ClaudeControls
 from .claude_usage import ClaudeReader, INSTALL_URL as CLAUDE_INSTALL_URL
 from .branding import make_app_icon, render_mark
 from .host import platform_label
-from .monitoring import MonitoringNoticeLog, MonitoringSettings, MonitoringSnapshot, monitor_notices
+from .monitoring import (
+    MonitoringNoticeLog, MonitoringSettings, MonitoringSnapshot, bucket_notices, monitor_notices,
+)
 from .overview import CodexRow, Overview, ProviderDetails, codex_schedule, codex_view, headline
 from .product import PRODUCT
 from .presentation import operational_presentation
 from .provider_runtime import ProviderOperationResult
-from .provider_view import UsageCard, UsageStrip, checked_time, named_label, repolish, summary_line
+from .provider_view import (
+    UsageCard, UsageStrip, WindowView, checked_time, named_label, percent_text, repolish, short_label, summary_line,
+)
 from .providers import CompatibilityResult
 from .schedule import DAILY, WEEKLY, schedule_summary
 from .diagnostics import ConnectionStatus, describe_connection, technical_summary
@@ -500,7 +504,7 @@ class MainWindow(QMainWindow):
         content.setMaximumWidth(1260)
         content.setMinimumWidth(560)
         root = QVBoxLayout(content)
-        root.setContentsMargins(36, 22, 36, 24)
+        root.setContentsMargins(36, 18, 36, 14)
         root.setSpacing(14)
         title_label = QLabel(tr(title))
         title_label.setObjectName("pageTitle")
@@ -702,6 +706,8 @@ class MainWindow(QMainWindow):
         self.antigravity = AntigravityReader(
             settings.antigravity_enabled, settings.antigravity_background, cache=readings)
         self.claude = ClaudeReader(settings.claude_enabled, settings.claude_background, cache=readings)
+        for reader in (self.antigravity, self.claude):
+            reader.read.connect(lambda reader=reader: self._notify_provider_read(reader))
         self.agy_controls = AgyControls(self)
         self.claude_controls = ClaudeControls(self, self.claude)
         self.codex_row = CodexRow(self)
@@ -1907,6 +1913,18 @@ class MainWindow(QMainWindow):
                     tr("ChatGPT & Codex allowance is low"),
                     tr("{0}: {1:g}% remaining").format(window_label(notice.window), notice.remaining),
                 )
+
+    def _notify_provider_read(self, reader) -> None:
+        if not self.monitor_notifications_available:
+            return
+        now = time.time()
+        pending = bucket_notices(reader.key, reader.buckets, self.controller.settings.monitoring, now=now)
+        for notice in self.monitor_notices.claim(pending, now=now):
+            name = {"Gemini": "Gemini", "Claude": "Claude", "Claude / GPT": tr("Antigravity partner models")}.get(
+                notice.group, "Claude · " + notice.group)
+            window = short_label(WindowView(notice.window, notice.remaining, None))
+            self.notification_requested.emit(
+                tr("{0} allowance is low").format(name), window + " · " + percent_text(notice.remaining))
 
     def _label_codex_controls(self):
         alone = self._single_provider()

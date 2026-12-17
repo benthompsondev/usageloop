@@ -83,6 +83,8 @@ class ReadingCache:
 
 class UsageReader(QObject):
     updated = Signal()
+    #: Only after a successful check, never for a saved reading.
+    read = Signal()
     key = ""
 
     def __init__(self, enabled: bool, background: bool = False, *, cache: Path | None = None):
@@ -161,6 +163,7 @@ class UsageReader(QObject):
         self.problem = None
         self._keep(buckets, now)
         self.updated.emit()
+        self.read.emit()
 
     def _keep(self, buckets: tuple[Bucket, ...], now: float) -> None:
         self.buckets, self.checked = buckets, now

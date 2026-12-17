@@ -936,6 +936,8 @@ MESSAGES = {
     "Edit schedule": "スケジュールを編集",
     "Direct subscription": "直接契約のサブスクリプション",
     "Usage overview": "使用量の概要",
+    "Setup needed": "設定が必要",
+    "{0} allowance is low": "{0} の残量が少なくなっています",
     "Set up schedule": "スケジュールを設定",
     "Last checked {0}": "最終確認：{0}",
     "Add Claude": "Claude を追加",

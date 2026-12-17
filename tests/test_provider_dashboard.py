@@ -341,6 +341,22 @@ class DashboardTests(unittest.TestCase):
         self.window.refresh_clock(now=now + 5 * 3600)
         self.assertEqual("This window has reset", self.window.overview.cards["claude"].primary.countdown.text())
 
+    def test_low_allowance_alert_covers_every_provider_once(self):
+        self.turn_on("agy", "claude")
+        self.window.monitor_notifications_available = True
+        shown = []
+        self.window.notification_requested.connect(lambda *text: shown.append(text))
+        now = time.time()
+        low = (Bucket("5h", 12, now + 9_000, "Claude"), Bucket("weekly", 80, now + 90_000, "Claude"))
+        self.window.claude.present(low, now)
+        self.assertEqual([], shown)
+        self.controller.set_monitoring(replace(self.store.load().monitoring, low_allowance=20))
+        for drift in (0, 4, -7):
+            self.window.claude.present((replace(low[0], reset_at=low[0].reset_at + drift), low[1]), now)
+        self.window.antigravity.present((Bucket("5h", 100, None, "Gemini"), Bucket("5h", 9, now + 9_000, "Claude / GPT")), now)
+        self.assertEqual([("Claude allowance is low", "5-hour window · 12% left"),
+                          ("Antigravity partner models allowance is low", "5-hour window · 9% left")], shown)
+
     def test_one_button_fixes_whatever_stopped_the_check(self):
         self.turn_on("agy", "claude")
         with patch("sentinel.agy_usage.find_agy_executable", return_value=None):

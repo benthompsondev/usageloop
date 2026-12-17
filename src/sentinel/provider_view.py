@@ -295,7 +295,7 @@ class UsageCard(QFrame):
         self.view = ProviderView()
         self._now = 0.0
         root = QVBoxLayout(self)
-        root.setContentsMargins(26, 20, 26, 14)
+        root.setContentsMargins(26, 18, 26, 12)
         root.setSpacing(0)
         header = QHBoxLayout()
         header.setSpacing(16)
@@ -309,6 +309,9 @@ class UsageCard(QFrame):
         header.addLayout(names, 1)
         self.pill = StatusPill()
         header.addWidget(self.pill, 0, Qt.AlignmentFlag.AlignTop)
+        # Every card's heading sits at the same height, with or without a status.
+        for part in (self.title, self.subtitle):
+            part.setSizePolicy(part.sizePolicy().horizontalPolicy(), QSizePolicy.Policy.Fixed)
         root.addLayout(header)
         root.addSpacing(14)
 
@@ -503,7 +506,7 @@ class CardGrid(QWidget):
         super().__init__()
         self.grid = QGridLayout(self)
         self.grid.setContentsMargins(0, 0, 0, 0)
-        self.grid.setSpacing(16)
+        self.grid.setSpacing(14)
         self.cards: list[QWidget] = []
         self._shape = None
 
@@ -640,7 +643,7 @@ class SchedulePanel(QFrame):
         super().__init__()
         self.setObjectName("schedulePanel")
         self.body = QVBoxLayout(self)
-        self.body.setContentsMargins(20, 14, 20, 16)
+        self.body.setContentsMargins(20, 12, 20, 14)
         self.body.setSpacing(8)
         self.header = QBoxLayout(QBoxLayout.Direction.LeftToRight)
         named = QHBoxLayout()

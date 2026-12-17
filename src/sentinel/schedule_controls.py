@@ -13,7 +13,7 @@ import time
 from PySide6.QtCore import QLocale, QObject, QThreadPool, QTime, Signal, Slot
 from PySide6.QtGui import QAction
 from PySide6.QtWidgets import (
-    QApplication, QCheckBox, QDialog, QDialogButtonBox,
+    QApplication, QDialog, QDialogButtonBox,
     QGridLayout, QLabel, QMessageBox, QVBoxLayout,
 )
 
@@ -23,7 +23,7 @@ from .agy_trigger import AgyBlocked as Blocked
 from .i18n import tr, ui_locale
 from .provider_view import ScheduleRow, ScheduleView
 from .schedule import CONTINUOUS, DAILY, WEEKLY
-from .ui_components import Choice, TimeEntry, _schedule_time
+from .ui_components import Choice, TimeEntry, ToggleSwitch, _schedule_time
 
 
 def note(text):
@@ -50,7 +50,7 @@ class ScheduleDialog(QDialog):
         copy.setObjectName("scheduleRowText")
         layout.addWidget(copy)
         self.pause_until = plan.paused_until
-        self.enabled = QCheckBox(toggle)
+        self.enabled = ToggleSwitch(toggle)
         self.enabled.setChecked(plan.enabled)
         layout.addWidget(self.enabled)
         self.mode = Choice()

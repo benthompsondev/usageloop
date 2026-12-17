@@ -106,7 +106,7 @@ class Overview(QWidget):
         super().__init__()
         layout = QVBoxLayout(self)
         layout.setContentsMargins(0, 0, 0, 0)
-        layout.setSpacing(16)
+        layout.setSpacing(14)
         self.grid = CardGrid()
         self.cards = {
             "codex": UsageCard("codex", tr("ChatGPT & Codex"), tr("Shared allowance"), "codex"),
@@ -118,7 +118,7 @@ class Overview(QWidget):
             card.action_requested.connect(lambda key=key: self.action_requested.emit(key))
         layout.addWidget(self.grid)
         self.strips = QBoxLayout(QBoxLayout.Direction.LeftToRight)
-        self.strips.setSpacing(16)
+        self.strips.setSpacing(14)
         self.resets = UsageStrip("codex", tr("Banked resets"), "", "history")
         self.resets.clicked.connect(self.resets_requested)
         self.partner = UsageStrip("partner", tr("Antigravity partner models"), tr("Claude & GPT via Google"), "partner")
@@ -179,7 +179,7 @@ class ProviderDetails(QWidget):
         self.cards = cards
         layout = QVBoxLayout(self)
         layout.setContentsMargins(0, 0, 0, 0)
-        layout.setSpacing(16)
+        layout.setSpacing(14)
         self.codex = UsageStrip("codex", tr("ChatGPT & Codex"), tr("Shared allowance"), "codex")
         self.codex.clicked.connect(lambda: self.details_requested.emit("codex"))
         layout.addWidget(self.codex)
