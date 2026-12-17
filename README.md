@@ -96,7 +96,8 @@ until you do. If you only use ChatGPT and Codex, nothing on your Dashboard chang
 
 **Claude** shows the five-hour and weekly limits from your own plan. You’ll need
 [Claude Code](https://code.claude.com/docs/en/setup) installed and signed in.
-Checking sends no message and uses none of your allowance.
+Checking sends no message and uses none of your allowance. UsageLoop doesn’t start
+Claude windows.
 
 **Antigravity** shows Gemini first. The Claude and GPT models Google includes have
 their own limit, separate from your Claude plan. You’ll need the signed-in

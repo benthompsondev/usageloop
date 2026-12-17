@@ -37,7 +37,7 @@
     "operatingSystem": ["Windows", "Linux"],
     "softwareVersion": "1.7.1",
     "releaseNotes": "https://github.com/benthompsondev/usageloop/releases/tag/v1.7.1",
-    "featureList": ["ChatGPT and Codex allowance monitoring", "Reset countdowns", "Usage history and estimates", "Low-allowance alerts", "Codex window scheduling", "Banked reset reminders", "Optional Antigravity monitoring", "Gemini scheduling on Windows"],
+    "featureList": ["ChatGPT and Codex allowance monitoring", "Reset countdowns", "Usage history and estimates", "Low-allowance alerts", "Codex window scheduling", "Banked reset reminders", "Optional Antigravity monitoring", "Optional Claude plan limits", "Gemini scheduling on Windows"],
     "isAccessibleForFree": true,
     "offers": {"@type": "Offer", "price": 0, "priceCurrency": "USD"},
     "screenshot": "https://benthompsondev.github.io/usageloop/screenshots/1.7.1/dashboard.png",
@@ -168,7 +168,7 @@
       <div class="prose">
         <h2 id="antigravity-title">Also using Antigravity or Claude?</h2>
         <p>Open <strong>Settings → More subscriptions</strong> and turn on the ones you use. Both start off, and checking them sends nothing.</p>
-        <p>Claude shows the five-hour and weekly limits from your own plan. You’ll need Claude Code installed and signed in. Antigravity shows Gemini first, and keeps the Claude and GPT models Google includes separate from your Claude plan.</p>
+        <p>Claude shows the five-hour and weekly limits from your own plan. You’ll need Claude Code installed and signed in. UsageLoop only reads your Claude limits. It doesn’t start Claude windows. Antigravity shows Gemini first, and keeps the Claude and GPT models Google includes separate from your Claude plan.</p>
         <p>On Windows, Gemini can follow its own schedule. If Google renews a window, UsageLoop follows the new reset without sending a prompt. When it needs to start a window, it uses a short request with credit fallback off.</p>
         <p>Starts require a separate sign-in and Antigravity CLI 1.5.31 or later. You can keep the CLI updated as usual. Linux and partner models support monitoring only. </p>
         <p><a href="antigravity-usage.html">Set up Antigravity</a> · <a href="https://github.com/benthompsondev/usageloop/blob/main/docs/guide.md#claude-subscription">Set up Claude</a> · <a href="screenshots/1.7.1/gemini-schedule.png">See the schedule</a> · <a href="https://github.com/benthompsondev/usageloop/releases/tag/v1.7.1">What changed in v1.7.1</a></p>

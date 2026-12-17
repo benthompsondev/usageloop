@@ -43,7 +43,7 @@ $expected = (Get-Content .\UsageLoop-Setup.exe.sha256).Split()[0]
 
 ## 同时使用 Antigravity 或 Claude？
 
-在“设置 → 更多订阅”中开启要跟踪的服务，两项默认都关闭。Claude 显示你自己套餐的五小时和每周额度，需要安装并登录 [Claude Code](https://code.claude.com/docs/en/setup)。查询不会发送消息，也不消耗额度。
+在“设置 → 更多订阅”中开启要跟踪的服务，两项默认都关闭。Claude 显示你自己套餐的五小时和每周额度，需要安装并登录 [Claude Code](https://code.claude.com/docs/en/setup)。查询不会发送消息，也不消耗额度。UsageLoop 不会启动 Claude 窗口。
 
 ### Antigravity
 
