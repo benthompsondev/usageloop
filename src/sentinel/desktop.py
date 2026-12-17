@@ -66,7 +66,7 @@ from .overview import CodexRow, Overview, ProviderDetails, codex_schedule, codex
 from .product import PRODUCT
 from .presentation import operational_presentation
 from .provider_runtime import ProviderOperationResult
-from .provider_view import UsageCard, UsageStrip, checked_time, named_label, summary_line
+from .provider_view import UsageCard, UsageStrip, checked_time, named_label, repolish, summary_line
 from .providers import CompatibilityResult
 from .schedule import DAILY, WEEKLY, schedule_summary
 from .diagnostics import ConnectionStatus, describe_connection, technical_summary
@@ -342,6 +342,7 @@ class MainWindow(QMainWindow):
         first.setObjectName("wordmarkPrimary")
         second = QLabel('Loop')
         second.setObjectName("wordmarkAccent")
+        self.wordmark = (first, second)
         wordmark.addWidget(first, 0, Qt.AlignmentFlag.AlignBaseline)
         wordmark.addWidget(second, 0, Qt.AlignmentFlag.AlignBaseline)
         wordmark.addStretch()
@@ -434,11 +435,13 @@ class MainWindow(QMainWindow):
                 grid.addWidget(row, index // columns, index % columns)
 
     def _fit_header(self) -> None:
-        """Drop the navigation icons before any navigation text can be cut off."""
+        """Drop the navigation icons, then the wordmark, before any page name is cut off."""
         header = getattr(self, "header_widget", None)
         if header is None:
             return
         available = header.width() - self.HEADER_SIDE_MARGIN * 2
+        for button in self.nav_buttons:
+            repolish(button, "roomy", available >= 1240)
 
         # Measure rather than assume. A larger Windows UI font, or text scaling
         # for accessibility, makes the navigation far wider than it looks at the
@@ -449,10 +452,14 @@ class MainWindow(QMainWindow):
         if icons_hidden:
             nav_cost += self.NAV_ICON_COST * len(self.nav_buttons)
         # Costs are measured with icons, so the decision cannot flip-flop.
-        hide_icons = available < self.brand_block.minimumSizeHint().width() + nav_cost
+        brand = 44 + 14 + sum(part.sizeHint().width() for part in self.wordmark)
+        hide_icons = available < brand + nav_cost
         if hide_icons != icons_hidden:
             self._nav_icons_hidden = hide_icons
             self._paint_nav_icons(getattr(self, "_active_nav", 0))
+        crowded = available < brand + nav_cost - self.NAV_ICON_COST * len(self.nav_buttons)
+        for part in self.wordmark:
+            part.setVisible(not crowded)
 
     def _build_footer(self) -> QWidget:
         """A quiet status strip so a tall window ends deliberately.
@@ -1242,9 +1249,10 @@ class MainWindow(QMainWindow):
             regular.setAccessibleName(title + " · " + regular.text())
             regular.setChecked(reader.background)
             regular.toggled.connect(background)
-            extra.addWidget(regular, 0, Qt.AlignmentFlag.AlignLeft)
             buttons = QHBoxLayout()
             buttons.setSpacing(8)
+            buttons.addWidget(regular)
+            buttons.addStretch(1)
             check = QPushButton(tr("Check now"))
             check.setObjectName("rowAction")
             check.clicked.connect(lambda _checked=False, key=key: self._provider_action(key))
@@ -1254,7 +1262,6 @@ class MainWindow(QMainWindow):
             schedule.clicked.connect(controls.configure)
             buttons.addWidget(check)
             buttons.addWidget(schedule)
-            buttons.addStretch(1)
             extra.addLayout(buttons)
             more.setVisible(reader.enabled)
             body.addWidget(more)

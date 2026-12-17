@@ -155,14 +155,15 @@ class ProductMetadataTests(unittest.TestCase):
             self.assertNotIn("WindowSentinel", text, relative)
             self.assertNotIn("windowsentinel", text, relative)
 
-    def test_codex_only_runtime_contains_no_retired_claude_integration(self) -> None:
+    def test_runtime_never_names_claude_credential_files(self) -> None:
         root = Path(__file__).resolve().parents[1]
         runtime_text = "\n".join(
             path.read_text(encoding="utf-8")
             for path in (root / "src" / "sentinel").glob("*.py")
         )
-        self.assertNotIn(".claude", runtime_text.lower())
-        self.assertNotIn("claude-status", runtime_text.lower())
+        # Claude Code keeps its own sign-in. UsageLoop only runs the program.
+        for private in ('".claude', "'.claude", "/.claude", "\\.claude", ".credentials", "claude-status"):
+            self.assertNotIn(private, runtime_text.lower())
 
     def test_local_setup_and_verification_use_the_current_desktop_entrypoint(self) -> None:
         root = Path(__file__).resolve().parents[1]

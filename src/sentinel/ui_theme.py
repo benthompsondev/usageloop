@@ -209,8 +209,9 @@ def desktop_stylesheet(tokens: ThemeTokens = TOKENS) -> str:
     QPushButton#navButton {{
         background: transparent; border: 1px solid transparent;
         border-radius: 10px; color: {tokens.text_soft};
-        padding: 8px 15px; font-size: 15px; font-weight: 600;
+        padding: 8px 13px; font-size: 14px; font-weight: 600;
     }}
+    QPushButton#navButton[roomy="true"] {{ padding: 9px 18px; font-size: 16px; }}
     QPushButton#navButton:hover {{ background: {tokens.surface_raised}; color: {tokens.text}; }}
     QPushButton#navButton:focus {{ border: 1px solid #8FA6BD; }}
     QPushButton#navButton[active="true"] {{

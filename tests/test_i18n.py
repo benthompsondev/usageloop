@@ -122,7 +122,8 @@ class LocalizationTests(unittest.TestCase):
     def test_ui_and_language_choice_do_not_start_requests_or_modify_schedule(self):
         state = ProviderViewState.waiting("codex", "Codex", installed=True)
         window, provider = self.make_window(state)
-        self.assertEqual(["概览", "设置", "关于"], [button.text() for button in window.nav_buttons])
+        self.assertEqual(["概览", "历史", "设置", "关于"],
+                         [window.nav_buttons[index].text() for index in window.NAV_ORDER])
         self.assertEqual("自动衔接五小时窗口", window.automation_title_label.text())
         self.assertEqual("查看剩余额度", window.overall_title.text())
         before = window.controller.store.load()

@@ -32,6 +32,9 @@ class SimulatedCLI:
         self.result = "headless_success"
         self.before = lambda: None
 
+    def login(self, **_options):
+        """Already signed in."""
+
     def check_account(self):
         pass
 
@@ -308,7 +311,6 @@ class SchedulingTests(unittest.TestCase):
     def test_desktop_dispatch_first_start_rollover_and_opt_out(self):
         from PySide6.QtWidgets import QApplication, QWidget
         from PySide6.QtCore import QThreadPool
-        from sentinel.agy_card import AntigravityCard
         from sentinel.agy_controls import AgyControls
         from sentinel.app_state import AppSettings
         from unittest.mock import Mock
@@ -319,8 +321,7 @@ class SchedulingTests(unittest.TestCase):
         ctl = window.controller = ApplicationController([], store)
         ctl.start()
         ctl.settings = AppSettings(antigravity_enabled=True)
-        card = AntigravityCard(True)
-        panel = AgyControls(window, card)
+        panel = AgyControls(window)
         local = datetime.fromtimestamp(self.cli.now)
         plan = AgySchedule(True, WEEKLY, weekly=((local.hour, local.minute),)*7)
         pool = QThreadPool.globalInstance()
@@ -330,7 +331,7 @@ class SchedulingTests(unittest.TestCase):
         def simulated(cli, history, **kwargs):
             return AgyOperationRunner(cli, history, clock=lambda: cli.now, sleep=cli.sleep,
                                       cancelled=kwargs["cancelled"])
-        with patch("sentinel.agy_controls.time", Mock(time=lambda: self.cli.now)), \
+        with patch("sentinel.schedule_controls.time", Mock(time=lambda: self.cli.now)), \
                 patch("sentinel.agy_controls.AgyHeadlessRunner", return_value=self.cli) as adapter, \
                 patch("sentinel.agy_controls.AgyOperationRunner", side_effect=simulated):
             panel.evaluate()
@@ -452,7 +453,6 @@ class SchedulingTests(unittest.TestCase):
     def test_offline_checks_back_off_and_recover_without_retrying_a_send(self):
         import threading
         from PySide6.QtWidgets import QApplication, QWidget
-        from sentinel.agy_card import AntigravityCard
         from sentinel.agy_controls import AgyControls
         from sentinel.agy_runtime import Outcome
         from sentinel.app_state import AppSettings
@@ -464,9 +464,8 @@ class SchedulingTests(unittest.TestCase):
         window.controller.start()
         plan = AgySchedule(True, CONTINUOUS, account_tag=self.cli.account_tag)
         window.controller.settings = AppSettings(antigravity_enabled=True, agy_schedule=plan)
-        card = AntigravityCard(True)
-        panel = AgyControls(window, card)
-        with patch("sentinel.agy_controls.time", Mock(time=lambda: self.cli.now)), patch.object(panel, "run") as run:
+        panel = AgyControls(window)
+        with patch("sentinel.schedule_controls.time", Mock(time=lambda: self.cli.now)), patch.object(panel, "run") as run:
             panel.evaluate()
             self.assertEqual(1, run.call_count)
             panel.automatic = True

@@ -249,7 +249,6 @@ class CompatibilityTests(unittest.TestCase):
 
     def test_schedule_resumes_once_the_installed_cli_changes(self):
         from PySide6.QtWidgets import QApplication, QWidget
-        from sentinel.agy_card import AntigravityCard
         from sentinel.agy_controls import AgyControls
         from sentinel.agy_runtime import Outcome
         from sentinel.agy_schedule import AgySchedule
@@ -259,12 +258,11 @@ class CompatibilityTests(unittest.TestCase):
         QApplication.instance() or QApplication([])
         window = QWidget()
         self.addCleanup(window.close)
-        card = AntigravityCard(True)
         window.controller = ApplicationController([], AppStateStore(self.root / "state.json"))
         window.controller.start()
         window.controller.settings = AppSettings(
             antigravity_enabled=True, agy_schedule=AgySchedule(True, CONTINUOUS, account_tag="a" * 64))
-        panel = AgyControls(window, card)
+        panel = AgyControls(window)
         from sentinel.agy_controls import _installed_cli
 
         def check(*_args):

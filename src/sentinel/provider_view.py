@@ -372,6 +372,11 @@ class UsageCard(QFrame):
         footer.addWidget(self.checked)
         root.addLayout(footer)
 
+    def minimumSizeHint(self) -> QSize:  # noqa: N802
+        # Text resizes with the card, so today's large number must not stop
+        # the window from getting narrower.
+        return QSize(180, super().minimumSizeHint().height())
+
     def set_wide(self, wide: bool) -> None:
         """Put the windows side by side when one card has a whole row."""
         self.wide = wide

@@ -349,163 +349,6 @@ class DesktopTests(unittest.TestCase):
         self.addCleanup(window.close)
         return window, provider
 
-    def test_antigravity_is_optional_manual_and_never_drives_codex(self):
-        from sentinel.agy import Bucket
-        from dataclasses import replace
-        with patch("sentinel.agy_card.find_agy_executable", return_value=None) as discover:
-            window, _ = self.make_window(ProviderViewState.waiting("codex", "Codex", installed=False))
-            card = window.antigravity
-            before = window.controller.settings
-            card.check()
-            self.assertTrue(card.card.isHidden())
-            window.antigravity_toggle.click()
-            self.assertFalse(card.card.isHidden())
-            self.assertEqual(replace(before, antigravity_enabled=True), window.controller.store.load())
-            window.refresh_clock()
-            discover.assert_not_called()
-            card.button.click()
-            discover.assert_called_once()
-            self.assertIn("1.5.22", card.status.text())
-            window.refresh_clock()
-            self.assertFalse(window.agy_install.isHidden())
-            with patch("sentinel.desktop.QDesktopServices.openUrl") as opened:
-                window.agy_install.click()
-            self.assertEqual("https://antigravity.google/docs/install/", opened.call_args.args[0].toString())
-            card.set_enabled(True)
-            window.refresh_clock()
-            self.assertTrue(window.agy_install.isHidden())
-            card.present((Bucket("5h", 0, 1001),), 1000)
-            self.assertEqual(0, card.rows["Gemini", "5h"][1].value())
-            card.tick(1001)
-            self.assertFalse(card.buckets)
-            card.present((Bucket("weekly", 60, None),), 1000)
-            card.tick(1900)
-            self.assertFalse(card.buckets)
-            window.antigravity_toggle.click()
-            card.present((Bucket("weekly", 30, None),), 2000)
-            self.assertFalse(card.buckets)
-            self.assertTrue(card.card.isHidden())
-            self.assertEqual(before, window.controller.store.load())
-
-    def test_antigravity_background_is_separate_and_cannot_replay_missed_checks(self):
-        from sentinel.agy_card import REFRESH_SECONDS
-        with patch("sentinel.agy_card.find_agy_executable", return_value=None) as discover:
-            window, _ = self.make_window(ProviderViewState.waiting("codex", "Codex", installed=False))
-            card = window.antigravity
-            window.antigravity_toggle.click()
-            window.agy_background.click()
-            discover.assert_called_once()
-            state = window.controller.store.load()
-            self.assertTrue(state.antigravity_background)
-            self.assertFalse(state.automation_enabled)
-            self.assertEqual(0, state.monitoring.interval_minutes)
-            with patch("sentinel.agy_card.time.monotonic", return_value=card.next_read + 8 * REFRESH_SECONDS):
-                window.refresh_clock()
-                window.refresh_clock()
-                self.assertEqual(2, discover.call_count)
-            window.antigravity_toggle.click()
-            self.assertFalse(window.controller.store.load().antigravity_background)
-            window.antigravity_toggle.click()
-            self.assertFalse(window.agy_background.isChecked())
-            self.assertEqual(2, discover.call_count)
-
-    def test_antigravity_restart_stays_idle_unless_background_opted_in(self):
-        from sentinel.agy_card import AntigravityCard
-        with patch("sentinel.agy_card.find_agy_executable", return_value=None) as discover:
-            for enabled, background in ((False, True), (True, False), (True, True)):
-                card = AntigravityCard(enabled, background)
-                card.tick(1000)
-                card.tick(1001)
-                self.assertEqual(int(enabled and background), discover.call_count)
-                card.set_enabled(False)
-                self.assertFalse(card.background)
-
-    def test_antigravity_presents_one_snapshot_everywhere_and_clears_on_failure(self):
-        from sentinel.agy import Bucket
-        import time
-        window, _ = self.make_window(ProviderViewState.waiting("codex", "Codex", installed=False))
-        shell = DesktopShell(window)
-        self.addCleanup(shell.tray.hide)
-        window.antigravity_toggle.click()
-        window.show_mini_usage()
-        now = time.time()
-        card = window.antigravity
-        card.present((Bucket("weekly", 0, now + 600), Bucket("5h", 100, None, "Claude / GPT")), now)
-        window.refresh_clock(now=now)
-        self.assertIn("0%", shell.agy_lines[0].text())
-        self.assertIn("Claude / GPT", window.mini_usage_window.agy_summary.text())
-        self.assertIn("Start unconfirmed", card.rows["Claude / GPT", "5h"][0].text())
-        window.refresh_clock(now=now+601)
-        self.assertFalse(card.panels["Gemini"].isVisibleTo(card.card))
-        self.assertIn("Claude / GPT", shell.agy_lines[0].text())
-        card._fail()
-        window.refresh_clock()
-        self.assertNotIn("100%", window.mini_usage_window.agy_summary.text())
-        window.antigravity_toggle.click()
-        self.assertFalse(shell.agy_check.isVisible())
-        self.assertTrue(window.mini_usage_window.agy_panel.isHidden())
-        self.assertTrue(all(not h.text() for h in card.headings.values()))
-        self.assertTrue(all(not l.text() and not l.toolTip() and m.value() == -1
-                            for l, m in card.rows.values()))
-
-    def test_antigravity_real_process_transport_with_synthetic_cli(self):
-        import json
-        import sys
-        import time
-        from PySide6.QtCore import QProcess
-        window, _ = self.make_window(ProviderViewState.waiting("codex", "Codex", installed=False))
-        window.antigravity_toggle.click()
-        card = window.antigravity
-        report = {"status": "SUCCESS", "command": {"data": {"groups": [
-            {"name": "Gemini Models", "buckets": [{"window": "5h", "remaining_fraction": 0.63}]}
-        ]}}}
-        real_start = QProcess.start
-        calls = []
-
-        def simulate(process, executable, args):
-            self.assertEqual(sys.executable, executable)
-            calls.append(args)
-            output = "1.5.31" if args == ["--version"] else json.dumps(report)
-            return real_start(process, sys.executable, ["-I", "-c", f"print({output!r})"])
-
-        with patch("sentinel.agy_card.find_agy_executable", return_value=sys.executable), \
-                patch.object(QProcess, "start", simulate):
-            card.check()
-            card.check()
-            deadline = time.monotonic() + 8
-            while card.process and time.monotonic() < deadline:
-                QTest.qWait(10)
-        self.assertEqual([["--version"], ["usage", "--json"]], calls)
-        self.assertEqual(63, card.rows["Gemini", "5h"][1].value())
-        self.assertIsNone(card.process)
-        self.assertTrue(card.button.isEnabled())
-        self.assertFalse(window.controller.settings.automation_enabled)
-
-    def test_antigravity_single_flight_and_disable_discard_late_result(self):
-        from unittest.mock import MagicMock
-        from PySide6.QtCore import QProcess
-        window, _ = self.make_window(ProviderViewState.waiting("codex", "Codex", installed=True))
-        window.antigravity_toggle.click()
-        card = window.antigravity
-        pending = MagicMock()
-        with patch("sentinel.agy_card.find_agy_executable", return_value="agy"), patch.object(card, "_start") as start:
-            card.check()
-            start.assert_called_once_with(["--version"])
-            card.process = pending
-            pending.bytesAvailable.return_value = 7
-            pending.readAllStandardOutput.return_value = b"1.5.31"
-            card.check()
-            start.assert_called_once()
-            card._finish(pending, 0, QProcess.ExitStatus.NormalExit, ["--version"])
-            start.assert_called_with(["usage", "--json"])
-            late = card.process = MagicMock()
-            window.antigravity_toggle.click()
-            late.kill.assert_called_once()
-            window.antigravity_toggle.click()
-            card._finish(late, 0, QProcess.ExitStatus.NormalExit, ["usage", "--json"])
-            late.readAllStandardOutput.assert_not_called()
-            self.assertFalse(card.buckets)
-
     def test_window_shows_primary_control_and_provider_state(self):
         window, _provider = self.make_window(
             ProviderViewState.waiting("codex", "Codex", installed=True)
@@ -524,7 +367,7 @@ class DesktopTests(unittest.TestCase):
         self.assertTrue(window.recheck_dashboard_button.isHidden())
         self.assertLessEqual(window.minimumSizeHint().width(), 1366)
         self.assertLessEqual(window.minimumSizeHint().height(), 768)
-        self.assertEqual(3, window.findChild(QStackedWidget).count())
+        self.assertEqual(4, window.findChild(QStackedWidget).count())
 
     def test_dashboard_recheck_appears_after_a_failed_check(self):
         state = ProviderViewState.waiting(
@@ -539,8 +382,8 @@ class DesktopTests(unittest.TestCase):
         self.assertFalse(window.recheck_dashboard_button.isHidden())
         self.assertEqual(0, provider.action_calls)
         self.assertEqual(
-            ["Dashboard", "Settings", "About"],
-            [button.text() for button in window.nav_buttons],
+            ["Dashboard", "History", "Settings", "About"],
+            [window.nav_buttons[index].text() for index in window.NAV_ORDER],
         )
         self.assertIn("Reads allowance", window.refresh_usage_button.toolTip())
         self.assertIn(
@@ -1085,12 +928,22 @@ class DesktopTests(unittest.TestCase):
         window, _provider = self.make_window(state)
         self.assertEqual("NEEDS ATTENTION", window.provider_cards["codex"].status_label.text())
 
-    def test_shipped_window_contains_no_claude_copy(self):
+    def test_extra_subscriptions_stay_out_of_the_way_until_turned_on(self):
         window, _provider = self.make_window(
             ProviderViewState.waiting("codex", "Codex", installed=True)
         )
-        visible_copy = " ".join(label.text() for label in window.findChildren(QLabel))
-        self.assertNotIn("Claude", visible_copy)
+        window.show()
+        QApplication.processEvents()
+        for page in (0, window.HISTORY_PAGE):
+            window.show_page(page)
+            QApplication.processEvents()
+            visible = " ".join(label.text() for label in window.pages.widget(page).findChildren(QLabel)
+                               if label.isVisible())
+            self.assertNotIn("Claude", visible)
+            self.assertNotIn("Antigravity", visible)
+        for parts in window.provider_settings.values():
+            self.assertFalse(parts["toggle"].isChecked())
+            self.assertFalse(parts["background"].isChecked())
 
     def test_codex_card_shows_clock_usage_weekly_safety_and_last_action(self):
         state = ProviderViewState(
