@@ -132,6 +132,19 @@ def _messages(output: bytes) -> list[dict]:
     return messages
 
 
+def _header(carrier: dict) -> str:
+    """The text /usage printed above its breakdown. Skill and server names come later, so they can't
+    look like a note."""
+    message = carrier.get("message")
+    content = message.get("content") if isinstance(message, dict) else None
+    if isinstance(content, list):
+        content = "\n".join(part["text"] for part in content
+                            if isinstance(part, dict) and isinstance(part.get("text"), str))
+    if not isinstance(content, str):
+        return ""
+    return re.split(r"what['\u2019]s contributing", content, maxsplit=1, flags=re.IGNORECASE)[0]
+
+
 def _check_billing(messages: list[dict]) -> None:
     for message in messages:
         source = message.get("apiKeySource") if message.get("type") == "system" else None
@@ -171,19 +184,6 @@ def parse_usage(output: bytes, now: float) -> tuple[tuple[Bucket, ...], bool | N
     extra = limits.get("extra_usage")
     enabled = extra.get("is_enabled") if isinstance(extra, dict) else None
     return tuple(buckets), enabled if type(enabled) is bool else None
-
-
-def _header(carrier: dict) -> str:
-    """The text /usage printed above its breakdown. Skill and server names come later, so they can't
-    look like a note."""
-    message = carrier.get("message")
-    content = message.get("content") if isinstance(message, dict) else None
-    if isinstance(content, list):
-        content = "\n".join(part["text"] for part in content
-                            if isinstance(part, dict) and isinstance(part.get("text"), str))
-    if not isinstance(content, str):
-        return ""
-    return re.split(r"what['\u2019]s contributing", content, maxsplit=1, flags=re.IGNORECASE)[0]
 
 
 def _bucket(row: dict) -> Bucket | None:
