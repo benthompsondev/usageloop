@@ -25,7 +25,7 @@ def installed_builds() -> tuple:
     return tuple((str(path), file_runtime_identity(path)) for path in claude_executables())
 
 
-def problem_for(status: str, version: str = "") -> Problem:
+def problem_for(status: str, version: str = "", detail: str = "") -> Problem:
     """Plain words for anything that stops a read."""
     if status == "runtime_missing":
         return Problem(tr("Install Claude Code"),
@@ -47,6 +47,10 @@ def problem_for(status: str, version: str = "") -> Problem:
         return Problem(tr("Claude Code changed its usage report"),
                        tr("UsageLoop stopped checking so it can’t use your allowance by mistake. Check for a UsageLoop update."),
                        tr("Check again"), "blocked")
+    if status == "usage_unavailable" and detail == "stale":
+        # Claude Code showed saved numbers. Keeping the last reading keeps its own time.
+        return Problem(tr("Couldn’t get fresh numbers"),
+                       tr("Claude Code couldn’t get fresh numbers right now. UsageLoop will try again."))
     return Problem(tr("Couldn’t read your limits"),
                    tr("Claude Code didn’t return your plan limits. Check your connection and try again."))
 
@@ -112,7 +116,7 @@ class ClaudeReader(UsageReader):
         status = str(outcome)
         self.blocked_build = installed_builds() if status == "usage_unrecognized" else None
         # Numbers from an earlier sign-in may not be this person's any more.
-        self.fail(problem_for(status, outcome.version or version),
+        self.fail(problem_for(status, outcome.version or version, outcome.detail),
                   forget=status in {"sign_in_required", "api_account"})
 
     def deliver(self, reading: ClaudeReading) -> None:

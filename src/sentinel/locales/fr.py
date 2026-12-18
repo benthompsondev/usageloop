@@ -894,6 +894,8 @@ MESSAGES = {
     "This reset was already handled.": "Cette réinitialisation a déjà été traitée.",
     "Finish the sign-in in the Claude Code window, then refresh.": "Terminez la connexion dans la fenêtre Claude Code, puis actualisez.",
     "Claude Code didn’t return your plan limits. Check your connection and try again.": "Claude Code n’a pas renvoyé les quotas de votre forfait. Vérifiez votre connexion et réessayez.",
+    "Couldn’t get fresh numbers": "Impossible d’obtenir des chiffres à jour",
+    "Claude Code couldn’t get fresh numbers right now. UsageLoop will try again.": "Claude Code n’a pas pu obtenir de chiffres à jour pour le moment. UsageLoop réessaiera.",
     "Install Claude Code": "Installez Claude Code",
     "UsageLoop reads your limits through Claude Code. The Claude desktop app alone isn’t enough. Install Claude Code, sign in, then check again.": "UsageLoop lit vos quotas avec Claude Code. L’application de bureau Claude ne suffit pas. Installez Claude Code, connectez-vous, puis vérifiez à nouveau.",
     "Get Claude Code": "Obtenir Claude Code",

@@ -894,6 +894,8 @@ MESSAGES = {
     "This reset was already handled.": "このリセットは処理済みです。",
     "Finish the sign-in in the Claude Code window, then refresh.": "Claude Code のウィンドウでログインを済ませてから、更新してください。",
     "Claude Code didn’t return your plan limits. Check your connection and try again.": "Claude Code からプランの上限が返りませんでした。接続を確認して、もう一度お試しください。",
+    "Couldn’t get fresh numbers": "最新の数値を取得できませんでした",
+    "Claude Code couldn’t get fresh numbers right now. UsageLoop will try again.": "Claude Code は今、最新の数値を取得できませんでした。UsageLoop がもう一度試します。",
     "Install Claude Code": "Claude Code をインストール",
     "UsageLoop reads your limits through Claude Code. The Claude desktop app alone isn’t enough. Install Claude Code, sign in, then check again.": "UsageLoop は Claude Code で利用上限を読み取ります。Claude デスクトップアプリだけでは足りません。Claude Code をインストールしてログインし、もう一度確認してください。",
     "Get Claude Code": "Claude Code を入手",
