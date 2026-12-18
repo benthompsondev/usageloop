@@ -223,6 +223,10 @@ class ScheduleControls(QObject):
     def dialog(self, plan) -> ScheduleDialog:
         raise NotImplementedError
 
+    def agreed(self) -> bool:
+        """A last yes before a schedule goes from off to on. Most providers need none."""
+        return True
+
     def confirm_text(self) -> str:
         raise NotImplementedError
 
@@ -363,7 +367,8 @@ class ScheduleControls(QObject):
             if not plan.enabled:
                 self._save(plan)
             elif self.active is None:
-                self.run("authorize", pending=plan)
+                if self.plan().enabled or self.agreed():
+                    self.run("authorize", pending=plan)
             else:
                 QMessageBox.information(self.window, dialog.windowTitle(), self.checking_text())
         dialog.deleteLater()

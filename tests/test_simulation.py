@@ -30,15 +30,18 @@ wait(70)
 starts = [text for _at, text in service.events if text.startswith("UsageLoop started")]
 other = [text for _at, text in service.events if text.startswith("UsageLoop used")]
 history = [e.get("state") for e in map(json.loads, open(controls.history.path, encoding="utf-8")) if e.get("state")]
+service.switch_on = False
+wait(40)
+stopped = [text for _at, text in service.events if text.startswith("UsageLoop started")][len(starts):]
 print(json.dumps({{"windows": len(service.windows), "starts": len(starts), "joined": len(other),
                   "verified": history.count("verified"), "title": window.windowTitle(),
-                  "folder": folder.name}}))
+                  "after_switch": len(stopped), "status": controls.status, "folder": folder.name}}))
 """
 
 
 @unittest.skipUnless(os.name == "nt", "Windows desktop scheduler")
 class SimulationTests(unittest.TestCase):
-    def test_a_continuous_schedule_rolls_without_running_anything(self):
+    def test_a_continuous_schedule_rolls_until_the_project_switch_stops_it(self):
         result = subprocess.run(
             [sys.executable, "-c", CHECK.format(packaging=str(ROOT / "packaging"))], capture_output=True,
             text=True, timeout=240,
@@ -52,6 +55,9 @@ class SimulationTests(unittest.TestCase):
         self.assertEqual(0, facts["joined"], facts)
         self.assertEqual(facts["starts"], facts["verified"], facts)
         self.assertIn("simulation", facts["title"])
+        # Then the project switch goes off, and about seven more hours pass with no start.
+        self.assertEqual(0, facts["after_switch"], facts)
+        self.assertEqual("starts_stopped", facts["status"], facts)
 
 
 if __name__ == "__main__":

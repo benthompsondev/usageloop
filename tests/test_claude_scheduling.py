@@ -54,7 +54,8 @@ class RunnerCase(unittest.TestCase):
     def run_mode(self, mode="bootstrap", pc=None, path=None, **options):
         pc = pc or self.pc
         return ClaudeOperationRunner(pc, ClaudeHistory(path or self.path), clock=pc.clock, sleep=pc.sleep,
-                                     cancelled=options.pop("cancelled", lambda: False)).run(mode, **options)
+                                     cancelled=options.pop("cancelled", lambda: False),
+                                     switch=options.pop("switch", lambda: True)).run(mode, **options)
 
     def sends(self):
         return len(self.service.sent_by("usageloop"))
@@ -333,7 +334,8 @@ class LongRunTests(unittest.TestCase):
             patch("sentinel.claude_controls.ClaudeCli", side_effect=connected),
             patch("sentinel.claude_controls.installed_builds", return_value="build"),
             patch("sentinel.claude_controls.ClaudeOperationRunner", side_effect=lambda cli, history, **options: real(
-                cli, history, clock=self.pc.clock, sleep=self.pc.sleep, cancelled=options["cancelled"])),
+                cli, history, clock=self.pc.clock, sleep=self.pc.sleep, cancelled=options["cancelled"],
+                switch=lambda: True)),
         ):
             target.start()
             self.addCleanup(target.stop)
@@ -532,6 +534,31 @@ class LongRunTests(unittest.TestCase):
         self.assertEqual([], self.service.ledger)
 
 
+    def test_turning_starts_on_asks_first_and_no_leaves_them_off(self):
+        from PySide6.QtWidgets import QMessageBox
+        plan = AgySchedule(True, CONTINUOUS)
+        dialog = type("Dialog", (), {"exec": lambda _self: 1, "plan": lambda _self: plan,
+                                     "windowTitle": lambda _self: "", "deleteLater": lambda _self: None})()
+        runs = []
+        answer = QMessageBox.StandardButton.No
+        with patch.object(self.controls, "dialog", lambda _plan: dialog), \
+                patch.object(self.controls, "run", lambda mode, *_args, **_options: runs.append(mode)), \
+                patch("sentinel.claude_controls.QMessageBox.question", side_effect=lambda *_a: answer) as asked:
+            self.controls.configure()
+            self.assertEqual([], runs)
+            self.assertFalse(self.controls.plan().enabled)
+            self.assertIn("Anthropic", asked.call_args.args[2])
+            self.assertIn("GitHub", asked.call_args.args[2])
+            answer = QMessageBox.StandardButton.Yes
+            self.controls.configure()
+            self.assertEqual(["authorize"], runs)
+            # Changing a schedule that is already on doesn't ask again.
+            self.schedule(CONTINUOUS)
+            self.controls.configure()
+            self.assertEqual(2, asked.call_count)
+            self.assertEqual(2, runs.count("authorize"))
+        self.assertEqual(0, len(self.service.sent_by("usageloop")))
+
 class SettingsTests(unittest.TestCase):
     def test_settings_from_1_7_1_keep_their_schedule_and_the_others(self):
         from sentinel.app_state import AppSettings, AppStateStore
@@ -555,3 +582,70 @@ class SettingsTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class ProjectSwitchTests(RunnerCase):
+    """The project can stop every copy's starts without a release, and nothing else depends on it."""
+
+    def test_a_stopped_switch_sends_nothing_and_reserves_nothing(self):
+        outcome = self.run_mode(switch=lambda: False)
+        self.assertEqual("starts_stopped", outcome.status)
+        self.assertEqual(0, self.sends())
+        self.assertEqual([], self.history.trigger_attempts())
+        self.assertEqual(int(self.pc.clock()) + HOUR, outcome.recheck_at)
+
+    def test_an_unreachable_switch_sends_nothing_and_tries_again_soon(self):
+        def offline():
+            raise OSError("no network")
+        outcome = self.run_mode(switch=offline)
+        self.assertEqual("switch_unreachable", outcome.status)
+        self.assertEqual(0, self.sends())
+        self.assertEqual(int(self.pc.clock()) + 15 * MINUTE, outcome.recheck_at)
+
+    def test_the_switch_is_only_asked_when_a_start_would_go_out(self):
+        asked = []
+
+        def switch():
+            asked.append(True)
+            return True
+        self.assertEqual("unanchored", self.run_mode("sync", switch=switch).status)
+        self.assertEqual([], asked)
+        self.assertEqual("verified", self.run_mode(switch=switch).status)
+        self.assertEqual(1, len(asked))
+        self.assertEqual(1, self.sends())
+        self.assertEqual("cooldown", self.run_mode(switch=switch).status)
+        self.assertEqual(1, len(asked))
+
+    def test_only_a_clear_yes_from_github_allows_starts(self):
+        from io import BytesIO
+        from urllib.error import HTTPError, URLError
+        from sentinel import claude_runtime
+
+        def served(body):
+            return patch.object(claude_runtime, "urlopen", lambda request, timeout: BytesIO(body))
+        with served(b'{"claude_starts": true}'):
+            self.assertTrue(claude_runtime.starts_switch())
+        for body in (b'{"claude_starts": false}', b'{"claude_starts": "true"}', b'{"claude_starts": 1}',
+                     b'[true]', b'not json', b'\xff\xfe'):
+            with served(body):
+                self.assertFalse(claude_runtime.starts_switch(), body)
+
+        def missing(request, timeout):
+            raise HTTPError(request.full_url, 404, "Not Found", {}, None)
+        with patch.object(claude_runtime, "urlopen", missing):
+            self.assertFalse(claude_runtime.starts_switch())
+
+        def unreachable(request, timeout):
+            raise URLError("offline")
+
+        def down(request, timeout):
+            raise HTTPError(request.full_url, 503, "Unavailable", {}, None)
+        for failing in (unreachable, down):
+            with patch.object(claude_runtime, "urlopen", failing), self.assertRaises(OSError):
+                claude_runtime.starts_switch()
+        self.assertTrue(claude_runtime.SWITCH_URL.startswith(
+            "https://raw.githubusercontent.com/benthompsondev/usageloop/main/"))
+
+    def test_the_project_file_is_a_switch_the_app_can_read(self):
+        data = json.loads((Path(__file__).parents[1] / "switches.json").read_text(encoding="utf-8"))
+        self.assertIsInstance(data["claude_starts"], bool)

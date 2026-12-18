@@ -288,7 +288,8 @@ class StartTests(unittest.TestCase):
 
     def run_mode(self, mode, **options):
         runner = ClaudeOperationRunner(self.cli, ClaudeHistory(self.history.path), clock=lambda: self.cli.now,
-                                       sleep=self.cli.sleep, cancelled=options.pop("cancelled", lambda: False))
+                                       sleep=self.cli.sleep, cancelled=options.pop("cancelled", lambda: False),
+                                       switch=lambda: True)
         return runner.run(mode, **options)
 
     def test_a_start_is_confirmed_by_a_fresh_read_and_happens_once(self):
@@ -411,7 +412,8 @@ class ControlTests(unittest.TestCase):
             patch("sentinel.claude_controls.ClaudeCli", return_value=self.cli),
             patch("sentinel.claude_controls.installed_builds", return_value="build"),
             patch("sentinel.claude_controls.ClaudeOperationRunner", side_effect=lambda cli, history, **options: real(
-                cli, history, clock=lambda: cli.now, sleep=cli.sleep, cancelled=options["cancelled"])),
+                cli, history, clock=lambda: cli.now, sleep=cli.sleep, cancelled=options["cancelled"],
+                switch=lambda: True)),
         ):
             target.start()
             self.addCleanup(target.stop)

@@ -4,6 +4,7 @@ from __future__ import annotations
 from dataclasses import replace
 
 from PySide6.QtCore import Signal, Slot
+from PySide6.QtWidgets import QMessageBox
 
 from .agy_schedule import AgySchedule
 from .claude_cli import ClaudeCli
@@ -25,7 +26,8 @@ class ClaudeControls(ScheduleControls):
     build_problems = runtime_problems | {"usage_unrecognized", "sign_in_unconfirmed"}
     sign_in_problems = {"sign_in_required", "account_changed", "api_account"}
     # Nothing was sent, and the cause usually clears by itself.
-    transient = {"usage_unavailable", "timed_out", "busy", "stale_preflight", "preflight_failed"}
+    transient = {"usage_unavailable", "timed_out", "busy", "stale_preflight", "preflight_failed",
+                 "switch_unreachable"}
     # A good read from the same account proves these are over.
     cleared_by_reading = sign_in_problems | transient | {"clock_mismatch", "sign_in_open"}
     read_back = Signal(object)
@@ -63,6 +65,17 @@ class ClaudeControls(ScheduleControls):
             explanation=tr("At the time you pick, UsageLoop checks for a running window. If there isn’t one, it sends one short Haiku message through your own Claude Code. That uses a little of your plan’s allowance, never more than once every five hours.")
             + " " + tr("Keep UsageLoop open and this computer awake."))
 
+    def agreed(self) -> bool:
+        """Turning starts on is a choice about the person's own account, so say what's unknown first."""
+        text = "\n\n".join((
+            tr("Anthropic hasn’t said whether apps may start windows this way. Turn this on only if you’re comfortable with that for your account."),
+            tr("Before each start, UsageLoop checks a switch in its GitHub project, so starts can be stopped for everyone if Claude changes how they count."),
+            tr("Starts should only use your plan’s allowance. UsageLoop holds them whenever Claude reports usage credits on, but it can’t always tell, so keep credits off while starts are on."),
+            tr("Turn on Claude starts?")))
+        return QMessageBox.question(self.window, tr("Claude schedule"), text,
+                                    QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
+                                    QMessageBox.StandardButton.No) == QMessageBox.StandardButton.Yes
+
     def message(self, status, version="", detail="") -> str:
         if status in {"runtime_missing", "runtime_outdated", "runtime_unreadable", "sign_in_required",
                       "api_account", "sign_in_unconfirmed", "usage_unrecognized", "usage_unavailable"}:
@@ -88,6 +101,8 @@ class ClaudeControls(ScheduleControls):
             "busy": tr("Another UsageLoop check is running."),
             "cooldown": tr("A window was already started in the last five hours."),
             "already_recorded": tr("This reset was already handled."),
+            "starts_stopped": tr("Claude starts are stopped for everyone while UsageLoop checks a change on Claude’s side. Nothing was sent. Tracking still works."),
+            "switch_unreachable": tr("UsageLoop couldn’t check that Claude starts are still allowed, so nothing was sent. It will try again."),
         }.get(status, tr("That didn’t finish. Nothing was sent."))
 
     def sign_in(self):

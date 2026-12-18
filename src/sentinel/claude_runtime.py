@@ -13,6 +13,9 @@ from __future__ import annotations
 
 from dataclasses import replace
 from typing import Callable
+from urllib.error import HTTPError
+from urllib.request import Request, urlopen
+import json
 import subprocess
 import time
 
@@ -21,6 +24,7 @@ from .agy_schedule import RECOVERY_LIMIT
 from .agy_trigger import AgyBlocked as Blocked
 from .claude_cli import ClaudeCli, ClaudeReading, EFFORT, MODEL, NotStarted
 from .history import HistoryStateError
+from .product import PRODUCT
 from .schedule import FIVE_HOUR_WINDOW_SECONDS, RESET_BUFFER_SECONDS
 from .single_instance import SingleInstanceGuard
 
@@ -40,6 +44,28 @@ WEEKLY_MARGIN = 5
 #: Messages Claude turned away inside one window's length before giving up until later.
 REFUSAL_LIMIT = 3
 CLOCK_EVENTS = {"claude_window", "claude_window_closed"}
+#: A file in the project that can stop Claude starts in every copy without a new release, if
+#: Claude changes how these messages count or Anthropic says they aren't allowed.
+SWITCH_URL = (f"https://raw.githubusercontent.com/{PRODUCT.github_owner}/{PRODUCT.github_repo}"
+              "/main/switches.json")
+
+
+def starts_switch(timeout: float = 10) -> bool:
+    """Whether the project still allows Claude starts. Only a clear yes counts.
+
+    A missing or broken file means no. Raises OSError when GitHub can't be reached or is down.
+    """
+    request = Request(SWITCH_URL, headers={"User-Agent": f"{PRODUCT.github_repo}/{PRODUCT.version}"})
+    try:
+        with urlopen(request, timeout=timeout) as response:
+            data = json.loads(response.read(4096))
+    except HTTPError as error:
+        if error.code >= 500:
+            raise
+        return False
+    except ValueError:
+        return False
+    return isinstance(data, dict) and data.get("claude_starts") is True
 
 
 class ClaudeHistory(AgyHistory):
@@ -126,9 +152,10 @@ class ClaudeHistory(AgyHistory):
 
 class ClaudeOperationRunner:
     def __init__(self, cli: ClaudeCli, history: ClaudeHistory, *, clock=time.time, sleep=time.sleep,
-                 cancelled: Callable[[], bool] = lambda: False):
+                 cancelled: Callable[[], bool] = lambda: False, switch: Callable[[], bool] | None = None):
         self.cli, self.history = cli, history
         self._clock, self._sleep, self.cancelled = clock, sleep, cancelled
+        self._switch = switch
 
     def _check_cancelled(self):
         if self.cancelled():
@@ -207,6 +234,15 @@ class ClaudeOperationRunner:
             return Outcome("start_refused", recheck_at=int(min(refused)) + FIVE_HOUR_WINDOW_SECONDS + 1)
         if mode == "rollover" and not RESET_BUFFER_SECONDS <= now - boundary < RECOVERY_LIMIT:
             return Outcome("reset_buffer" if now < boundary + RESET_BUFFER_SECONDS else "unknown_boundary")
+        # Asked only now, when everything else says send, so GitHub hears from UsageLoop
+        # no more often than a start could happen.
+        try:
+            allowed = (self._switch or starts_switch)()
+        except OSError:
+            return Outcome("switch_unreachable", recheck_at=int(now) + RECHECK_SECONDS)
+        if not allowed:
+            return Outcome("starts_stopped", recheck_at=int(now) + 4 * RECHECK_SECONDS)
+        self._check_cancelled()
         self.cli.check_publisher()
         return self._start(mode, boundary, due, reading)
 

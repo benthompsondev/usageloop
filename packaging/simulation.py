@@ -72,6 +72,7 @@ class ClaudeService:
         self.events: list[tuple[float, str]] = []
         self.week_used, self.week_ends = 12.0, now + 5 * DAY + 7 * HOUR
         self.next_start, self.offline = "reply", False
+        self.switch_on = True   # The project's switch for every copy, as GitHub would serve it.
 
     def _window(self, at: float):
         window = self.windows[-1] if self.windows else None
@@ -205,7 +206,7 @@ def build():
     from PySide6.QtCore import Qt, QTimer
     from PySide6.QtWidgets import (QApplication, QHBoxLayout, QLabel, QListWidget, QPushButton, QVBoxLayout,
                                    QWidget)
-    from sentinel import claude_controls, claude_usage
+    from sentinel import claude_controls, claude_runtime, claude_usage
     from sentinel.agy_controls import AgyControls
     from sentinel.app_controller import ApplicationController
     from sentinel.app_state import AppStateStore
@@ -218,6 +219,7 @@ def build():
     service, start = ClaudeService(), CLOCK()
     cli = lambda *_args, **options: SimulatedCli(service, **options)  # noqa: E731
     for target in (patch.object(claude_controls, "ClaudeCli", cli), patch.object(claude_usage, "ClaudeCli", cli),
+                   patch.object(claude_runtime, "starts_switch", lambda: service.switch_on),
                    patch.object(claude_controls, "installed_builds", lambda: ("simulated",)),
                    patch.object(claude_usage, "installed_builds", lambda: ("simulated",)),
                    patch.object(MainWindow, "_start_operation", lambda *_args, **_options: None),
@@ -270,9 +272,13 @@ def build():
     def toggle_offline():
         service.offline = not service.offline
 
+    def toggle_switch():
+        service.switch_on = not service.switch_on
+
     row(("60× speed", lambda: CLOCK.set_speed(60)), ("600× speed", lambda: CLOCK.set_speed(600)),
         ("Stop time", lambda: CLOCK.set_speed(0)), ("Skip 1 hour", lambda: CLOCK.skip(HOUR)))
     row(("Use Claude myself", lambda: service.message("You", 8.0)), ("Go offline / online", toggle_offline))
+    row(("Project switch off / on", toggle_switch),)
     row(("Next start goes unanswered", lambda: set_next("unclear")),
         ("Next start is turned away", lambda: set_next("refused")))
     events = QListWidget()
@@ -286,7 +292,8 @@ def build():
         # The scheduler checks once per tick, so a tick never covers more than a simulated minute.
         window.automation_timer.setInterval(int(max(100, 60_000 / max(CLOCK.speed, 1))))
         upcoming = {"reply": "answered normally", "unclear": "goes unanswered", "refused": "turned away"}[service.next_start]
-        when.setText(f"{_clock_text(now)}  ·  {CLOCK.speed:g}× speed  ·  {state}  ·  next start: {upcoming}")
+        switch = "starts allowed" if service.switch_on else "starts stopped"
+        when.setText(f"{_clock_text(now)}  ·  {CLOCK.speed:g}× speed  ·  {state}  ·  {switch}  ·  next start: {upcoming}")
         window.monitor_snapshot = provider.read_usage_snapshot()
         window.antigravity.present(_gemini_buckets(start), now - 30)
         if now - last_check[0] >= 600:
