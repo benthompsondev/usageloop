@@ -900,6 +900,8 @@ ZH_CN = {
     "This reset was already handled.": "此次重置已处理。",
     "Finish the sign-in in the Claude Code window, then refresh.": "请在 Claude Code 窗口中完成登录，然后刷新。",
     "Claude Code didn’t return your plan limits. Check your connection and try again.": "Claude Code 未返回套餐额度。请检查网络连接后重试。",
+    "Couldn’t get fresh numbers": "无法获取最新数据",
+    "Claude Code couldn’t get fresh numbers right now. UsageLoop will try again.": "Claude Code 暂时无法获取最新数据。UsageLoop 会再试一次。",
     "Install Claude Code": "安装 Claude Code",
     "UsageLoop reads your limits through Claude Code. The Claude desktop app alone isn’t enough. Install Claude Code, sign in, then check again.": "UsageLoop 通过 Claude Code 读取你的额度，仅有 Claude 桌面应用还不够。请安装 Claude Code 并登录，然后重新检查。",
     "Get Claude Code": "获取 Claude Code",

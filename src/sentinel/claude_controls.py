@@ -66,7 +66,7 @@ class ClaudeControls(ScheduleControls):
     def message(self, status, version="", detail="") -> str:
         if status in {"runtime_missing", "runtime_outdated", "runtime_unreadable", "sign_in_required",
                       "api_account", "sign_in_unconfirmed", "usage_unrecognized", "usage_unavailable"}:
-            return problem_for(status, version).detail
+            return problem_for(status, version, detail).detail
         return {
             "account_changed": tr("Claude Code is signed in to a different account. Save the schedule again to use this one."),
             "runtime_untrusted": tr("Windows couldn’t confirm that Anthropic signed this Claude Code. Reinstall it, then try again."),

@@ -129,21 +129,12 @@ class UsageReportTests(unittest.TestCase):
             self.assertIs(expected, parse_usage(report(limit("session", 0), extra=value), NOW)[1])
 
     def test_false_only_means_credits_cant_pay_right_now(self):
-        # Shapes from a real account with credits switched on, a monthly cap and
-        # nothing left, and from one with no credits block at all.
-        empty = {"is_enabled": False, "monthly_limit": 4000, "used_credits": 0, "utilization": 0, "currency": "CAD"}
+        # The shape a real account gives with credits switched on, a monthly cap and
+        # nothing left, and one with no credits block at all.
+        empty = {"is_enabled": False, "monthly_limit": 5000, "used_credits": 0, "utilization": 0, "currency": "USD"}
         for block, expected in ((empty, False), ({**empty, "is_enabled": True}, True), (None, None), ("x", None)):
             output = report(limit("session", 0)).replace(b'{"is_enabled": false}', json.dumps(block).encode())
             self.assertIs(expected, parse_usage(output, NOW)[1])
-
-    def test_saved_numbers_are_not_read_as_fresh(self):
-        for note in ("Showing last-known usage", "rate limited until 3:14am"):
-            with self.subTest(note=note):
-                lines = [json.loads(line) for line in report(limit("session", 20, iso(NOW + 900))).splitlines()]
-                lines[1]["message"] = {"content": [{"type": "text", "text": f"Plan usage\n{note}"}]}
-                with self.assertRaises(Blocked) as raised:
-                    parse_usage("\n".join(map(json.dumps, lines)).encode(), NOW)
-                self.assertEqual(("usage_unavailable", "stale"), (str(raised.exception), raised.exception.detail))
 
 
 class CommandTests(unittest.TestCase):

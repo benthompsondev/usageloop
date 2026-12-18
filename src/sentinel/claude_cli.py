@@ -39,9 +39,12 @@ SESSION = ("--output-format", "stream-json", "--verbose", "--safe-mode", "--no-s
 ONE_MESSAGE = ("--model", MODEL, "--fallback-model", MODEL, "--effort", EFFORT, "--system-prompt", PROMPT,
                "--max-turns", "1", "--max-budget-usd", "0.01")
 #: Errors that mean the API turned the message away before doing any work.
-#: The notes /usage adds when it shows saved numbers instead of fresh ones.
-STALE = re.compile(r"last-known usage|rate limited until", re.IGNORECASE)
 REFUSED = {400, 401, 403, 404, 413, 429, 529}
+#: The notes /usage prints above its numbers when it couldn't fetch fresh ones and shows
+#: saved ones, up to an hour old. Claude Code's screens are English only. A rate limit with no known
+#: end reads "requests temporarily limited · try again in a moment", as all did before 2.1.304.
+STALE = re.compile(r"last-known usage|couldn['\u2019]t refresh|rate limited until|temporarily limited",
+                   re.IGNORECASE)
 OUTPUT_LIMIT = 1_048_576
 
 
@@ -147,8 +150,7 @@ def parse_usage(output: bytes, now: float) -> tuple[tuple[Bucket, ...], bool | N
     carrier = next((m for m in messages if isinstance(m.get("usage_report"), dict)), None)
     if carrier is None:
         raise Blocked("usage_unrecognized")
-    if STALE.search(json.dumps(carrier.get("message"), ensure_ascii=False)):
-        # Claude couldn't fetch fresh numbers and showed saved ones, up to an hour old.
+    if STALE.search(_header(carrier)):
         raise Blocked("usage_unavailable", detail="stale")
     report = carrier["usage_report"]
     limits = report.get("rate_limits")
@@ -169,6 +171,19 @@ def parse_usage(output: bytes, now: float) -> tuple[tuple[Bucket, ...], bool | N
     extra = limits.get("extra_usage")
     enabled = extra.get("is_enabled") if isinstance(extra, dict) else None
     return tuple(buckets), enabled if type(enabled) is bool else None
+
+
+def _header(carrier: dict) -> str:
+    """The text /usage printed above its breakdown. Skill and server names come later, so they can't
+    look like a note."""
+    message = carrier.get("message")
+    content = message.get("content") if isinstance(message, dict) else None
+    if isinstance(content, list):
+        content = "\n".join(part["text"] for part in content
+                            if isinstance(part, dict) and isinstance(part.get("text"), str))
+    if not isinstance(content, str):
+        return ""
+    return re.split(r"what['\u2019]s contributing", content, maxsplit=1, flags=re.IGNORECASE)[0]
 
 
 def _bucket(row: dict) -> Bucket | None:

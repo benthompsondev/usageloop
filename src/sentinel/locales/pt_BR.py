@@ -900,6 +900,8 @@ MESSAGES = {
     "This reset was already handled.": "Esta renovação já foi tratada.",
     "Finish the sign-in in the Claude Code window, then refresh.": "Conclua o login na janela do Claude Code e atualize.",
     "Claude Code didn’t return your plan limits. Check your connection and try again.": "O Claude Code não retornou os limites do seu plano. Verifique a conexão e tente novamente.",
+    "Couldn’t get fresh numbers": "Não foi possível obter números atualizados",
+    "Claude Code couldn’t get fresh numbers right now. UsageLoop will try again.": "O Claude Code não conseguiu obter números atualizados agora. O UsageLoop vai tentar de novo.",
     "Install Claude Code": "Instale o Claude Code",
     "UsageLoop reads your limits through Claude Code. The Claude desktop app alone isn’t enough. Install Claude Code, sign in, then check again.": "O UsageLoop lê seus limites pelo Claude Code. Só o app Claude para desktop não basta. Instale o Claude Code, entre na conta e verifique novamente.",
     "Get Claude Code": "Obter o Claude Code",
