@@ -30,9 +30,6 @@ MINIMUM_VERSION = (2, 1, 273)
 PROMPT = "Reply with OK."
 MODEL = "haiku"
 EFFORT = "low"
-#: One plain exchange: no tools, no servers, no hooks or project files, nothing saved.
-SESSION = ("--output-format", "stream-json", "--verbose", "--safe-mode", "--no-session-persistence",
-           "--tools", "", "--strict-mcp-config")
 #: Limits for the one message. The fallback stays on the same small model, because
 #: someone's own settings can name a bigger one. The budget is checked against Claude Code's
 #: own estimate, not the bill, so it limits the run but is no promise about charges.
@@ -40,6 +37,9 @@ ONE_MESSAGE = ("--model", MODEL, "--fallback-model", MODEL, "--effort", EFFORT, 
                "--max-turns", "1", "--max-budget-usd", "0.01")
 #: Errors that mean the API turned the message away before doing any work.
 REFUSED = {400, 401, 403, 404, 413, 429, 529}
+#: One plain exchange: no tools, no servers, no hooks or project files, nothing saved.
+SESSION = ("--output-format", "stream-json", "--verbose", "--safe-mode", "--no-session-persistence",
+           "--tools", "", "--strict-mcp-config")
 #: The notes /usage prints above its numbers when it couldn't fetch fresh ones and shows
 #: saved ones, up to an hour old. Claude Code's screens are English only. A rate limit with no known
 #: end reads "requests temporarily limited · try again in a moment", as all did before 2.1.304.
