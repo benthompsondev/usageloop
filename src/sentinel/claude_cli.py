@@ -33,6 +33,11 @@ EFFORT = "low"
 #: One plain exchange: no tools, no servers, no hooks or project files, nothing saved.
 SESSION = ("--output-format", "stream-json", "--verbose", "--safe-mode", "--no-session-persistence",
            "--tools", "", "--strict-mcp-config")
+#: The notes /usage prints above its numbers when it couldn't fetch fresh ones and shows
+#: saved ones, up to an hour old. Claude Code's screens are English only. A rate limit with no known
+#: end reads "requests temporarily limited · try again in a moment", as all did before 2.1.304.
+STALE = re.compile(r"last-known usage|couldn['\u2019]t refresh|rate limited until|temporarily limited",
+                   re.IGNORECASE)
 OUTPUT_LIMIT = 1_048_576
 
 
@@ -109,6 +114,19 @@ def _messages(output: bytes) -> list[dict]:
     return messages
 
 
+def _header(carrier: dict) -> str:
+    """The text /usage printed above its breakdown. Skill and server names come later, so they can't
+    look like a note."""
+    message = carrier.get("message")
+    content = message.get("content") if isinstance(message, dict) else None
+    if isinstance(content, list):
+        content = "\n".join(part["text"] for part in content
+                            if isinstance(part, dict) and isinstance(part.get("text"), str))
+    if not isinstance(content, str):
+        return ""
+    return re.split(r"what['\u2019]s contributing", content, maxsplit=1, flags=re.IGNORECASE)[0]
+
+
 def _check_billing(messages: list[dict]) -> None:
     for message in messages:
         source = message.get("apiKeySource") if message.get("type") == "system" else None
@@ -124,9 +142,12 @@ def parse_usage(output: bytes, now: float) -> tuple[tuple[Bucket, ...], bool]:
     # A build that treated "/usage" as a question would have used the plan.
     if result.get("num_turns") not in (0, None) or result.get("total_cost_usd"):
         raise Blocked("usage_unrecognized", detail="turn")
-    report = next((m["usage_report"] for m in messages if isinstance(m.get("usage_report"), dict)), None)
-    if report is None:
+    carrier = next((m for m in messages if isinstance(m.get("usage_report"), dict)), None)
+    if carrier is None:
         raise Blocked("usage_unrecognized")
+    if STALE.search(_header(carrier)):
+        raise Blocked("usage_unavailable", detail="stale")
+    report = carrier["usage_report"]
     limits = report.get("rate_limits")
     rows = limits.get("limits") if isinstance(limits, dict) else None
     if not isinstance(rows, list):
