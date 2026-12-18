@@ -168,17 +168,25 @@ Findings:
 
 ## Help for tracking alone
 
-These help the released, read-only Claude card and could ship without starts:
-
-- A `/usage` report showing saved “last-known” numbers, or a rate-limit note, counts as a failed
-  read instead of fresh numbers.
-- Clearer comments on what the credits field means.
+The stale-report fix went to `main` on its own in PR 29, so the released Claude card gets it
+without starts. A `/usage` report that says it couldn't refresh, is showing last-known usage or
+is rate limited now counts as a missed check: the card keeps the last real reading with its own
+time. This branch merged PR 29's commits, so there's one copy of the check here.
 
 ## Before starts can ship
 
-1. A yes from Anthropic for this exact design.
-2. One live start by the packaged app. Steps are below.
-3. The maintainer’s release approval.
+Where it stands on December 17, 2026: on hold until Anthropic answers. No more live starts, no
+cloud-task version, no account changes and nothing public about starts before then.
+
+1. **Anthropic’s answer.** The question is drafted and not sent. It asks about personal use,
+   window-start requests, public distribution, the read-only tracking, billing, and the cloud
+   task API trigger as an alternative. Starts only ship if the answer clearly allows this design.
+2. **PR 29 on `main` first.** Then merge `main` into this branch. That was checked both ways:
+   with PR 29 squash-merged or merged as is, it’s clean and the result is this branch unchanged.
+3. **One live start by the packaged app.** Steps are below. Only after a yes.
+4. **Billing.** If the answer says these requests could ever be billed to credits, add a
+   warning to the schedule dialog or keep starts off.
+5. **CI green, then the maintainer’s release approval.**
 
 `ClaudeControls.offered` is the switch. While it’s `False` there is no Claude schedule row,
 Settings button or start history, and the scheduler won’t run even if a saved schedule exists.
