@@ -10,6 +10,14 @@ there is no second copy to clash with. Nothing starts until someone saves one.
 """
 
 from dataclasses import replace
+import sys
+
+SIMULATE = "--simulate" in sys.argv
+if SIMULATE:
+    import simulation
+
+    sys.argv.remove("--simulate")
+    simulation.install()  # Before anything else reads the clock.
 
 from sentinel import product
 
@@ -67,4 +75,4 @@ ClaudeControls.offered = True
 hold_starts()
 
 if __name__ == "__main__":
-    raise SystemExit(main())
+    raise SystemExit(simulation.run() if SIMULATE else main())

@@ -33,8 +33,7 @@ dates and hours shifted.
   third came more than two hours after the last reset, so a window counted from that reset would
   have ended over two hours sooner. A 20-minute mark also fits all three, so the code never works
   out a reset. It only uses the ones Claude reports.
-- **The report’s `extra_usage.is_enabled: false` isn’t proof that credits are switched off.** A start
-  reply can say credits are on but empty while the report says `false`.
+- **The report can’t say whether credits are switched on.** See [Paid credits](#paid-credits).
 - From Git Bash, set `MSYS_NO_PATHCONV=1`. Otherwise `/usage` becomes a file path and is sent
   as a message.
 
@@ -101,14 +100,79 @@ None of them mention a message sent only to start a window. So:
 Several [open-source warm-up tools](https://github.com/vdsmon/claude-warmup) do the same thing. That
 isn’t permission, and no official reply about them turned up.
 
-## The strongest supported alternative
+## Paid credits
 
-Claude’s own scheduler. Claude Desktop and the cloud both run scheduled tasks on the plan. One
-daily task with useful work in it, such as a morning summary, opens the first window. A cron
-schedule five hours apart, such as `0 7,12,17,22 * * *`, keeps them rolling, because each task
-always runs at the same small offset. UsageLoop would plan the times and track the windows, and
-Claude would send its own messages. It follows the clock and can’t react to a window that opened
-early. Cloud tasks run with the PC off. This hasn’t been tried live.
+Two fields, and they answer different questions. Both are in Anthropic’s
+[Agent SDK reference](https://code.claude.com/docs/en/agent-sdk/typescript).
+
+| Field | Where | Documented meaning |
+| --- | --- | --- |
+| `usage_report.rate_limits.extra_usage.is_enabled` | Free `/usage` read | false “while usage credits can’t pay for requests” |
+| `rate_limit_info.overageEnabled` | Reply to a message, only on a warning near a limit | whether the account “has usage credits turned on” |
+
+So `is_enabled: false` covers both switched off and switched on with nothing left. A real account
+with credits on, a monthly cap and no balance gave `is_enabled: false` in the report and
+`overageEnabled: true` with `out_of_credits` in a reply. Nothing free tells the two apart before a
+message is sent.
+
+[Usage credits](https://support.claude.com/en/articles/12429409-extra-usage-for-paid-claude-plans) can
+also auto-reload: buy more when the balance drops below a threshold. So “empty” isn’t a stable
+state, and `--max-budget-usd` doesn’t help: it’s checked against Claude Code’s own token estimate,
+which the same reference says “is not what your plan bills”.
+
+What UsageLoop does:
+
+- No start unless the report says credits can’t pay, the five-hour meter is empty and at least 5%
+  of the week is left. Anthropic’s article says credits only pay once an included limit is fully
+  used, so under its published rule a start can’t be charged.
+- If a reply says credits are switched on, the schedule pauses until the person resumes it.
+- If a reply says a message was billed, the schedule turns off.
+- A `credits_required` stop counts as nothing sent.
+
+What it can’t promise: if Anthropic billed tool messages to credits while plan allowance is left,
+and credits were switched on and funded, one message could be charged before the schedule stopped.
+`tests/test_claude_scheduling.py` covers that case. Only switching credits off removes it.
+
+## Claude’s own scheduling
+
+Checked against Anthropic’s docs on December 17, 2026: [cloud tasks](https://code.claude.com/docs/en/routines),
+[Desktop tasks](https://code.claude.com/docs/en/desktop-scheduled-tasks) and
+[`/loop`](https://code.claude.com/docs/en/scheduled-tasks). Nothing here was tried live.
+
+| | Cloud task | Desktop task | `/loop` |
+| --- | --- | --- | --- |
+| Runs on | Anthropic’s cloud, PC can be off | This PC, app open and awake | An open session |
+| Schedule | Presets or cron, hourly at most | Presets or cron, hourly at most in the form | Down to a minute |
+| Started from outside | Yes: an API trigger with a per-task token | No documented way | No |
+| Plan usage | “The same way interactive sessions do” | Same | Same |
+| Past a limit with credits on | Keeps running on metered overage | Same | Same |
+
+Findings:
+
+- **Every run is a full Claude Code session.** It does the task’s work with the task’s model. Nothing
+  native can check for a running window first and skip the run without using Claude.
+- **A fixed schedule can keep windows rolling.** Runs five hours apart, such as `7,12,17,22` local,
+  land at or just after each reset, because windows start on a ten-minute mark and Desktop runs a
+  task at the same small offset every time. It can’t react to a window someone opened early.
+- **The API trigger is the only adaptive route Anthropic documents.** The person creates a cloud task
+  at claude.ai/code/routines with work they actually want done, generates its token, and pastes
+  it into UsageLoop. UsageLoop reads limits for free and fires the task only when no window is
+  running. The docs name “internal tools” as a use. It’s a research preview behind an
+  experimental beta header, limited to 30 fires an hour per task, and the token would need
+  storing with Windows’ own encryption.
+- **UsageLoop can’t manage Desktop tasks.** Schedules change in the app or by asking Claude. Only
+  the prompt is a file on disk.
+- **None of this settles the purpose question.** Native scheduling is supported for doing work. A
+  task whose only job is starting a window has the same open question as UsageLoop’s own message,
+  so the inquiry asks about the API trigger too.
+
+## Help for tracking alone
+
+These help the released, read-only Claude card and could ship without starts:
+
+- A `/usage` report showing saved “last-known” numbers, or a rate-limit note, counts as a failed
+  read instead of fresh numbers.
+- Clearer comments on what the credits field means.
 
 ## Before starts can ship
 
@@ -128,6 +192,16 @@ and single-instance lock. It never starts a Codex or Gemini window, because an i
 hold the same schedule. Claude schedules do work in it, and are off until someone saves one.
 
 Anthropic limits use of its logos, so the Claude and ChatGPT cards use neutral icons.
+
+### The simulation
+
+`UsageLoop Preview.exe --simulate` opens the whole dashboard against pretend services, with time
+60 times faster, so five hours pass in five minutes. Claude’s real scheduler, history and screens
+run against a pretend Claude that follows the measured rules. Codex and Gemini show pretend
+usage, and their starts stay held as in the normal preview. Nothing runs a program or goes online,
+and it saves to a temporary folder that goes away on exit. A small panel can change the speed,
+skip an hour, use Claude by hand, go offline, or make the next start go unanswered or get
+turned away. `tests/test_simulation.py` runs a continuous schedule through it.
 
 ### The live start test
 
