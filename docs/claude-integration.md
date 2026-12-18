@@ -89,16 +89,43 @@ Read on December 17, 2026.
   building a tool for others should use API keys or linked billing, and tools that “route
   third-party traffic against subscription limits” are prohibited.
 
-None of them mention a message sent only to start a window. So:
+None of them mention a message sent only to start a window.
 
-- **Someone’s own use:** scripting their own Claude Code is documented. Doing it only to start a
-  window isn’t addressed either way.
-- **Offering it in UsageLoop:** not permitted as far as these pages show, and the login article
-  leans against it. It stays off until Anthropic says yes.
-- **API keys** don’t touch plan windows, so they can’t do this job.
+Looked at again on December 17, 2026, with no plan to ask Anthropic:
 
-Several [open-source warm-up tools](https://github.com/vdsmon/claude-warmup) do the same thing. That
-isn’t permission, and no official reply about them turned up.
+- **What has been enforced is other programs using plan sign-ins.** Tools that took the sign-in
+  token out of Claude Code and used it themselves. Anthropic started refusing those tokens outside
+  Claude Code in January 2026 and spelled the rule out in February
+  ([The Register](https://www.theregister.com/software/2026/02/20/anthropic-clarifies-ban-on-third-party-tool-access-to-claude/5014546)).
+  UsageLoop never touches a token. It runs the person's own Claude Code.
+- **Other tools already do this.** At least five open-source projects start windows by running the
+  local `claude` on a timer: [CCAutoRenew](https://github.com/Utakata/CCAutoRenew),
+  [cwarm](https://pypi.org/project/cwarm/), [quota-beat](https://github.com/yesongh/quota-beat),
+  [unsnooze](https://github.com/saaranshM/unsnooze) and
+  [claude-warmup](https://github.com/vdsmon/claude-warmup). None of their pages or issues mention a
+  ban or a warning, and no Anthropic reply about them turned up. They're small, so that's weak
+  evidence, and existing isn't permission.
+- **Reported suspensions came from heavy automated use**, such as a script spawning `claude -p` over
+  and over, not from one message per window. Those are single reports, not rulings.
+- **Anthropic's stated worries** when it added weekly limits in July 2025 were Claude Code running
+  around the clock and accounts being shared or resold
+  ([TechCrunch](https://techcrunch.com/2025/07/28/anthropic-unveils-new-rate-limits-to-curb-claude-code-power-users/)).
+  One message every five hours is neither, and the weekly limit still caps the total.
+- **How `claude -p` counts can change.** Anthropic announced moving it off plan limits onto separate
+  credit, then paused that. If it comes back, a start might not open a window at all, or might be
+  billed differently. The project switch below is for that.
+- **The developer line on the legal page matters most.** Products or services that interact with
+  Claude should use API keys. The person turns starts on themselves and signs in through
+  Anthropic, but UsageLoop is still the product sending the message. Opting in helps. It doesn't
+  turn a rule for developers into a choice for users.
+
+So:
+
+- **Someone's own use:** scripting their own Claude Code is documented, and one message per window
+  is ordinary use by any reading. The open part is the purpose. That's a reasonable personal call.
+- **Offering it in UsageLoop:** not clearly allowed, and the developer line leans against it. If
+  that reading is wrong, users' accounts pay for it, not UsageLoop. It stays off in public builds.
+- **API keys** don't touch plan windows, so they can't do this job.
 
 ## Paid credits
 
@@ -163,33 +190,53 @@ Findings:
 - **UsageLoop can’t manage Desktop tasks.** Schedules change in the app or by asking Claude. Only
   the prompt is a file on disk.
 - **None of this settles the purpose question.** Native scheduling is supported for doing work. A
-  task whose only job is starting a window has the same open question as UsageLoop’s own message,
-  so the inquiry asks about the API trigger too.
+  task whose only job is starting a window has the same open question as UsageLoop’s own message.
+- **The closest supported version is a Desktop task the person makes.** UsageLoop could suggest the
+  times from their own resets, give them a short prompt to paste, and then show whether each window
+  started when planned. Claude does the sending, on Claude's own scheduler. It can't react to a
+  window someone opened early, and each run is a full session, but it gets most of the value with
+  nothing sent by UsageLoop.
 
 ## Help for tracking alone
 
-The stale-report fix went to `main` on its own in PR 29, so the released Claude card gets it
-without starts. A `/usage` report that says it couldn't refresh, is showing last-known usage or
-is rate limited now counts as a missed check: the card keeps the last real reading with its own
-time. This branch merged PR 29's commits, so there's one copy of the check here.
+The stale-report fix is on `main` (PR 29), so the released Claude card gets it without starts. A
+`/usage` report that says it couldn't refresh, is showing last-known usage or is rate limited now
+counts as a missed check: the card keeps the last real reading with its own time. This branch
+merged `main` after that, so there's one copy of the check here.
 
 ## Before starts can ship
 
-Where it stands on December 17, 2026: on hold until Anthropic answers. No more live starts, no
-cloud-task version, no account changes and nothing public about starts before then.
+Where it stands on December 17, 2026: parked. The maintainer decided not to ask Anthropic, so
+nothing here waits on a reply. Public builds keep starts off. No more live starts, no cloud-task
+version and no account changes for now.
 
-1. **Anthropic’s answer.** The question is drafted and not sent. It asks about personal use,
-   window-start requests, public distribution, the read-only tracking, billing, and the cloud
-   task API trigger as an alternative. Starts only ship if the answer clearly allows this design.
-2. **PR 29 on `main` first.** Then merge `main` into this branch. That was checked both ways:
-   with PR 29 squash-merged or merged as is, it’s clean and the result is this branch unchanged.
-3. **One live start by the packaged app.** Steps are below. Only after a yes.
-4. **Billing.** If the answer says these requests could ever be billed to credits, add a
-   warning to the schedule dialog or keep starts off.
-5. **CI green, then the maintainer’s release approval.**
+Starts are switched off in two places:
 
-`ClaudeControls.offered` is the switch. While it’s `False` there is no Claude schedule row,
-Settings button or start history, and the scheduler won’t run even if a saved schedule exists.
+- **`ClaudeControls.offered`**, in the build. While it’s `False` there is no Claude schedule row,
+  Settings button or start history, and the scheduler won’t run even if a saved schedule exists.
+- **`switches.json`** at the root of this repo, for every copy at once. Right before a start would
+  go out, and only then, UsageLoop reads it from GitHub. Anything but `"claude_starts": true` sends
+  nothing: `false`, a missing file or a broken one. If GitHub can't be reached it sends nothing and
+  tries again in 15 minutes. A change on `main` reaches every copy within minutes, with no release.
+  It says `false` today.
+
+Turning starts on also asks once more: what Anthropic hasn't said, that the switch exists, and to
+keep usage credits off. Saying no leaves the schedule off.
+
+What would change the answer for public builds:
+
+1. **Something from Anthropic that covers it.** A docs or terms change about tools running someone's
+   own Claude Code on a schedule, a reply on
+   [anthropics/claude-code#35744](https://github.com/anthropics/claude-code/issues/35744), which asks
+   for a way to start windows early, or Claude adding a start time itself, which would make this
+   unnecessary.
+2. **One supervised live start by the packaged app.** Steps are below.
+3. **Billing.** UsageLoop can't tell credits that are off from credits that are on but empty, so the
+   prompt asks people to keep credits off. That's a request, not a guarantee. A supported way to
+   read the setting, or Anthropic saying plan messages never touch credits while allowance is
+   left, would close it.
+4. **`switches.json` set to true, CI green, then the maintainer’s release approval.**
+
 When turning it on, also update the About page, release notes, guide, website and screenshots,
 which say only Codex and Gemini have schedules.
 
@@ -208,17 +255,19 @@ Anthropic limits use of its logos, so the Claude and ChatGPT cards use neutral i
 run against a pretend Claude that follows the measured rules. Codex and Gemini show pretend
 usage, and their starts stay held as in the normal preview. Nothing runs a program or goes online,
 and it saves to a temporary folder that goes away on exit. A small panel can change the speed,
-skip an hour, use Claude by hand, go offline, or make the next start go unanswered or get
-turned away. `tests/test_simulation.py` runs a continuous schedule through it.
+skip an hour, use Claude by hand, go offline, make the next start go unanswered or get turned
+away, or turn the project switch off and on. `tests/test_simulation.py` runs a continuous schedule
+through it, then turns the switch off and checks that no more starts go out.
 
 ### The live start test
 
 One message at most. Only run it once someone has decided the terms question for their own account.
+`switches.json` on `main` has to say true first. Public builds ignore it while `offered` is `False`.
 
 1. Wait for a five-hour window to end. From that reset until the test is over, don’t use Claude
    anywhere: no Claude Code, desktop, web or phone, and no scheduled tasks.
 2. Before the reset, open the preview, turn Claude on, and save a **Once each day** schedule for ten
-   minutes after the reset.
+   minutes after the reset. Read the prompt that asks before starts turn on, and answer Yes.
 3. Leave it alone for three minutes after that time. The row should show tomorrow’s start, and
    History should show a confirmed start.
 4. The card should show a reset five hours after the ten-minute mark the start fell in. Ten minutes
