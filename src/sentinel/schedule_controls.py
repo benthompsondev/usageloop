@@ -158,6 +158,8 @@ class ScheduleControls(QObject):
     #: States that need no words once the next start is known.
     quiet = {"verified", "already_anchored", "unanchored", "signed_in", "cooldown", "already_recorded",
              "reset_buffer", "busy", "provider_continued", "clock_recovered"}
+    #: An unclear start still holds back new ones, so these never hide it.
+    held = {"", "cancelled", "needs_review", "other_account"} | quiet - {"busy"}
     sync_mode = "sync"
 
     offered = True  # False keeps a provider read only: no rows, no schedule, no sends.
@@ -181,6 +183,7 @@ class ScheduleControls(QObject):
         self.retry_count = 0
         self.checked_cli = self.blocked_cli = None
         self.last = None
+        self.waiting_on = None
         #: The next chosen time, when it was last looked at, and why it has not worked yet.
         self.expected = self.looked_at = None
         self.expected_tag = ""
@@ -228,9 +231,9 @@ class ScheduleControls(QObject):
     def checking_text(self) -> str:
         raise NotImplementedError
 
-    def needs_review(self) -> bool:
-        """An earlier unclear start still holds back the schedule."""
-        return False
+    def hold(self):
+        """An earlier unclear start that still holds back the schedule, as a Hold."""
+        return None
 
     def last_record(self):
         """The last start or skipped time, read from the history."""
@@ -321,17 +324,23 @@ class ScheduleControls(QObject):
         self.retry_count = 0
         self.automatic = False
         self.status = self.notice = ""
+        self.waiting_on = None
         if self.supported and self.tracking():
             self._restore()
         else:
             self.render()
+        if self.waiting_on and self.waiting_on.until is not None:
+            now = time.time()
+            self.recheck_at = max(now, min(self.waiting_on.until, now + WATCH_SECONDS))
 
     def _restore(self):
+        self.waiting_on = None
         try:
             self.reset = self.history.visible_reset(time.time()) if self.history.account_tag else None
             self.last = self.last_record() if self.plan().enabled else None
-            if not self.status and self.plan().enabled and self.needs_review():
-                self.status, self.notice = "needs_review", self.message("needs_review")
+            self.waiting_on = self.hold() if self.plan().enabled else None
+            if self.waiting_on and self.status in self.held:
+                self.status, self.notice = self.waiting_on.status, self.message(self.waiting_on.status)
         except self.errors:
             self.reset = self.last = None
             self.status, self.notice = "history_unreadable", tr("Couldn’t read the saved start history. Nothing will be sent.")
@@ -393,6 +402,11 @@ class ScheduleControls(QObject):
                                 action_label=tr("Resume"), action_icon="play")
         target = self.recheck_at or self.retry_at or opportunity.target
         if attention:
+            if self.waiting_on and self.status == self.waiting_on.status:
+                if self.waiting_on.until is None:
+                    target = None  # No later check can settle this one.
+                elif self.waiting_on.until > now:
+                    target = self.waiting_on.until  # Looks before then can't lift the hold.
             later = tr("Checks again: {0}").format(_schedule_time(target, now=now)) if target and target > now else ""
             return ScheduleView("attention", self.notice, later or plan_text(plan), self.last_text(now),
                                 action_label=tr("Sign in") if sign_in else tr("Pause"),
@@ -598,6 +612,10 @@ class ScheduleControls(QObject):
         waiting = (plan.opportunity(now, self.reset).mode == "sync"
                    and self.status in self.transient | {"unanchored", "sign_in_required"})
         failed = self.automatic and plan.mode != DAILY and self.status in self.transient
-        if waiting or failed:
+        hold = self.waiting_on
+        held = hold is not None and hold.until is not None
+        if waiting or failed or held:
             self.recheck_at = now + WATCH_SECONDS
+            if held and hold.until > now:
+                self.recheck_at = min(self.recheck_at, hold.until)
             self.render()

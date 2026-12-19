@@ -45,6 +45,9 @@ class Google:
         self.faults = []      # raised by the next reads, oldest first
         self.offline = lambda now: False
         self.result = "headless_success"
+        #: Whether an unclear request still reached Google and opened a window.
+        self.accepts = False
+        self.request_takes = 3
         self.starts, self.reads = [], 0
 
     def true(self):
@@ -91,8 +94,8 @@ class Google:
         assert self.reset is None, "sent while a window was running"
         assert not self.starts or self.now - self.starts[-1] >= 5 * HOUR, "two requests in one window"
         self.starts.append(self.now)
-        self.now += 3
-        if self.result == "headless_success":
+        self.now += self.request_takes
+        if self.result == "headless_success" or self.accepts:
             self.reset, self.full = int(self.true() + 5 * HOUR - 2), False
         return TriggerRunResult(self.result, True, submitted)
 
@@ -463,6 +466,7 @@ class Scheduling(unittest.TestCase):
         self.google.renews = dice.random() < 0.25
         self.history.path.unlink(missing_ok=True)
         mode = dice.choice((DAILY, DAILY, WEEKLY, CONTINUOUS))
+        unclear = dice.choice((0, 0.3, 0.8))
         outages = [(begin, begin + dice.choice((120, 900, 3 * HOUR)))
                    for begin in (at(14, 12) + dice.uniform(0, 4 * 24 * HOUR) for _ in range(6))]
         self.google.offline = lambda now: any(begin < now < end for begin, end in outages)
@@ -484,9 +488,11 @@ class Scheduling(unittest.TestCase):
                     self.google.open(5)
             elif event < 0.75:
                 self.google.faults = [dice.choice((OSError("x"), AgyBlocked("preflight_failed")))]
+            self.google.result = "headless_timeout" if dice.random() < unclear else "headless_success"
+            self.google.accepts = dice.random() < 0.5
         self.tick()
-        self.assertLessEqual(set(self.states()), {"verified", "failed_recoverable"})
-        self.assertEqual(len(self.google.starts), self.states().count("verified"))
+        self.assertLessEqual(set(self.states()), {"verified", "failed_recoverable", "failed_guarded"})
+        self.assertEqual(len(self.google.starts), len(self.states()) - self.states().count("failed_recoverable"))
         if mode == DAILY:
             days = [row[0][:2] for row in self.listed() if row[1] == "Scheduled start" and row[2] != "Not sent"]
             renewed = [row[0] for row in self.listed() if row[1] in {"Google renewed the window", "Reset time confirmed again"}]
@@ -495,21 +501,214 @@ class Scheduling(unittest.TestCase):
                 self.assertEqual({"15", "16", "17", "18"}, set(days), self.listed())
 
     # ---- an unclear result --------------------------------------------------
-    def test_an_unclear_start_is_never_repeated_and_stays_visible_after_a_restart(self):
-        self.google.result = "headless_timeout"
-        self.open_app(mode=DAILY)
-        self.until(at(15, 5))
-        self.assertIn("the result is unclear", self.shown())
+    def unclear_morning(self, *, accepts, mode=DAILY, hour=4):
+        """One start on the 15th whose result never became clear."""
+        self.google.now = at(15, hour) - HOUR
+        self.google.result, self.google.accepts = "headless_timeout", accepts
+        self.open_app(mode=mode)
+        self.until(at(15, hour, 5))
+        self.assertEqual(["15 %02d:00" % hour], self.started())
+        self.google.result, self.google.accepts = "headless_success", False
+        return self.history.trigger_attempts()[0]
+
+    def test_an_unclear_start_stays_visible_then_clears_for_the_next_morning(self):
+        for accepts in (False, True):
+            with self.subTest(accepts=accepts):
+                self.google = Google(at(14, 12))
+                self.history.path.unlink(missing_ok=True)
+                before = self.unclear_morning(accepts=accepts)
+                for _ in range(2):
+                    self.assertIn("the result is unclear", self.shown())
+                    self.assertIn("Checks again: Today at 9:0", self.shown())
+                    self.assertIn("Not confirmed", self.shown())
+                    self.open_app()  # a restart keeps saying it
+                self.until(at(15, 8, 55))
+                self.assertIn("the result is unclear", self.shown())
+                self.until(at(15, 9, 15))
+                self.assertNotIn("the result is unclear", self.shown())
+                self.assertIn("Next start: Tomorrow at 4:00 AM", self.shown())
+                self.until(at(17, 5))
+                self.assertEqual(["15 04:00", "16 04:00", "17 04:00"], self.started())
+                # What happened on the 15th is never rewritten.
+                self.assertEqual(before, self.history.trigger_attempts()[0])
+                self.assertIn(("15 04:00", "Scheduled start", "Not confirmed"), [row[:3] for row in self.listed()])
+                self.assertIn("Starts back on", [row[1] for row in self.listed()])
+
+    def test_the_next_chosen_time_clears_it_even_if_the_app_was_closed_all_day(self):
+        self.unclear_morning(accepts=True)
+        self.close_app()
+        self.asleep_until(at(16, 4))
         self.open_app()
-        self.assertIn("the result is unclear", self.shown())
-        self.google.result = "headless_success"
-        self.until(at(16, 12))
+        self.tick()
+        self.assertEqual(["15 04:00", "16 04:00"], self.started())
+        self.assertEqual(["failed_guarded", "verified"], self.states())
+
+    def test_a_new_time_inside_those_five_hours_is_skipped_and_explained(self):
+        self.unclear_morning(accepts=False)
+        self.open_app(mode=DAILY, daily=(8, 0))
+        self.until(at(15, 12))
         self.assertEqual(1, len(self.google.starts))
-        # A later window the person opened settles it, after an explicit check.
-        self.google.open(5)
+        self.assertIn(("15 08:00", "Scheduled start", "Skipped", "The last start was still unclear, so nothing was sent."),
+                      self.listed())
+
+    def test_schedules_that_follow_resets_pick_up_again_after_an_unclear_start(self):
+        for mode, accepts in ((CONTINUOUS, False), (CONTINUOUS, True), (WEEKLY, True)):
+            with self.subTest(mode=mode, accepts=accepts):
+                self.google = Google(at(15, 3, 30))
+                self.history.path.unlink(missing_ok=True)
+                if mode == CONTINUOUS:
+                    self.google.open(1)
+                self.google.result, self.google.accepts = "headless_timeout", accepts
+                self.open_app(mode=mode)
+                self.until(at(15, 4, 45))
+                self.assertEqual(1, len(self.google.starts))
+                self.google.result, self.google.accepts = "headless_success", False
+                self.until(at(15, 14))
+                self.assertEqual(2, len(self.google.starts), self.started())
+                self.assertLess(self.google.starts[1], self.google.starts[0] + 5 * HOUR + 15 * 60)
+                self.assertEqual(["failed_guarded", "verified"], self.states())
+
+    def test_trouble_when_the_five_hours_end_keeps_the_hold_and_says_why(self):
+        def far_off():
+            self.google.fast = 600
+        def low():
+            self.google.week = 0.4
+        def offline():
+            self.google.offline = lambda now: True
+        def renewed():
+            self.google.reset, self.google.full, self.google.renews = int(self.google.true() + 4 * HOUR), True, True
+        for trouble, words in ((far_off, "clock doesn’t match"), (low, "Weekly allowance too low"),
+                               (offline, "Couldn’t read Antigravity limits"), (renewed, "isn’t settled yet")):
+            with self.subTest(trouble=trouble.__name__):
+                self.google = Google(at(14, 12))
+                self.history.path.unlink(missing_ok=True)
+                self.unclear_morning(accepts=False)
+                self.until(self.history.hold(TAG).until - 20)
+                trouble()
+                self.until(at(15, 11))
+                self.assertIn(words, self.shown())
+                self.assertIsNotNone(self.history.hold(TAG))
+                self.assertEqual(1, len(self.google.starts))
+
+    def test_it_clears_after_trouble_passes(self):
+        self.unclear_morning(accepts=False)
+        self.google.offline = lambda now: at(15, 8) < now < at(15, 13)
+        self.until(at(15, 14, 30))
+        self.assertIsNone(self.history.hold(TAG))
+        self.assertNotIn("unclear", self.shown())
+        self.assertEqual(1, len(self.google.starts))
+
+    def test_another_google_account_cannot_clear_it(self):
+        self.unclear_morning(accepts=False)
+        other = "b" * 64
+        self.google.account_tag = other
+        self.panel.window.controller.settings = AppSettings(
+            antigravity_enabled=True, agy_schedule=AgySchedule(True, account_tag=other))
+        self.panel.window.controller.store.save(self.panel.window.controller.settings, {})
+        self.open_app()
+        self.until(at(16, 5))
+        self.assertEqual(1, len(self.google.starts))
+        self.assertIn("different Google account", self.shown())
+        self.assertNotIn("Checks again", self.shown())
+        self.assertEqual("other_account", self.history.hold(other).status)
+        self.assertEqual("needs_review", self.history.hold(TAG).status)
+        self.assertEqual("unanchored", self.runner().run("review").status)
+        self.assertIsNotNone(self.history.hold(TAG))
+
+    def runner(self):
+        return AgyOperationRunner(self.google, AgyHistory(self.history.path), clock=lambda: self.google.now,
+                                  sleep=self.google.sleep)
+
+    def test_nothing_is_sent_a_moment_before_the_last_possible_window_ends(self):
+        self.google.result = "headless_timeout"
+        self.assertEqual("needs_review", self.runner().run("bootstrap").status)
+        ends = self.history.hold(TAG).until
+        self.assertGreaterEqual(ends, self.google.now + 5 * HOUR)
+        self.google.result, reads = "headless_success", self.google.reads
+        for early in (4 * HOUR, HOUR, 90, 1):
+            self.google.now = ends - early
+            self.assertEqual("needs_review", self.runner().run("bootstrap").status)
+        self.assertEqual(reads, self.google.reads)  # it doesn't even ask
+        self.google.now = ends - 30  # a look that begins early and finishes late proves nothing
+        self.assertEqual("unanchored", self.runner().run("review").status)
+        self.assertGreater(self.google.now, ends)
+        self.assertIsNotNone(self.history.hold(TAG))
+        self.assertNotIn("agy_hold_released", self.history.path.read_text())
+        self.google.now = ends
+        self.assertEqual("verified", self.runner().run("bootstrap").status)
+        self.assertEqual(2, len(self.google.starts))
+
+    def test_a_request_that_slept_is_timed_from_when_it_really_ended(self):
+        self.google.result, self.google.request_takes = "headless_timeout", 6 * HOUR
+        self.runner().run("bootstrap")
+        self.assertGreaterEqual(self.history.hold(TAG).until, self.google.starts[0] + 11 * HOUR)
+
+    def crash_mid_start(self):
+        class Killed(BaseException):
+            pass
+
+        def die(*, on_request_starting):
+            on_request_starting()
+            raise Killed
+        with patch.object(self.google, "run", die), self.assertRaises(Killed):
+            self.runner().run("bootstrap")
+        self.assertEqual(["launch_attempted"], self.states())
+
+    def test_reopening_after_a_crash_looks_at_once_and_keeps_the_hold(self):
+        self.google.now = at(15, 4)
+        self.crash_mid_start()
+        self.asleep_until(at(15, 4, 20))
+        self.open_app(mode=DAILY)
+        self.tick()
+        self.assertEqual(["failed_guarded"], self.states())
+        self.assertIn("the result is unclear", self.shown())
+        self.assertIn("Checks again: Today at 9:25 AM", self.shown())
+        self.until(at(16, 5))
+        self.assertEqual(["16 04:00"], self.started())
+
+    def test_a_start_cut_off_by_a_crash_is_timed_from_the_next_look(self):
+        self.crash_mid_start()
+        self.google.now += 8 * HOUR
+        self.assertEqual("needs_review", self.runner().run("bootstrap").status)
+        self.assertEqual(["failed_guarded"], self.states())
+        self.google.now += 4 * HOUR
+        self.assertEqual("needs_review", self.runner().run("bootstrap").status)
+        self.google.now += HOUR + 300
+        self.assertEqual("verified", self.runner().run("bootstrap").status)
+
+    def test_a_start_cut_off_before_launch_was_never_sent(self):
+        self.history.account_tag = TAG
+        self.history.reserve_trigger(mode="bootstrap", idempotency_key="agy:gemini:bootstrap:1", boundary_reset_at=None,
+                                     model=AGY_MODEL, reasoning_effort="medium", now=self.google.now)
+        self.google.now += 60
+        self.assertEqual("verified", self.runner().run("bootstrap").status)
+        self.assertEqual(["failed_recoverable", "verified"], self.states())
+
+    def test_a_forged_or_early_release_is_ignored(self):
+        self.google.result = "headless_timeout"
+        self.runner().run("bootstrap")
+        attempt, = self.history.trigger_attempts()
+        for stamp in (self.google.now, self.google.now + 5 * HOUR - 1, True, "late", None):
+            self.history._append({"event": "agy_hold_released", "attempt_id": attempt.attempt_id, "observed_at": stamp})
+        self.assertIsNotNone(self.history.hold(TAG))
+
+    def test_a_manual_start_without_a_schedule_works_again_too(self):
+        self.google.result = "headless_timeout"
+        self.runner().run("bootstrap")
+        self.google.result = "headless_success"
+        self.google.now += 5 * HOUR + 600
+        tag = self.google.account_tag
+        self.google.account_tag = ""  # not known until the check has read the sign-in
+        with patch.object(self.google, "preflight", lambda: setattr(self.google, "account_tag", tag)):
+            self.assertEqual("verified", self.runner().run("bootstrap").status)
+
+    def test_the_person_can_still_clear_it_sooner_with_a_running_window(self):
+        self.unclear_morning(accepts=True)
         self.panel.run("review")
-        self.until(at(17, 5))
-        self.assertEqual("17 04:00", self.started()[-1])
+        self.tick()
+        self.assertIsNone(self.history.hold(TAG))
+        self.until(at(16, 5))
+        self.assertEqual(["15 04:00", "16 04:00"], self.started())
 
 
 if __name__ == "__main__":

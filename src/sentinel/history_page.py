@@ -55,6 +55,8 @@ def provider_rows(provider: str, events) -> list[StartRow]:
         "agy_clock_recovered": (tr("Reset time confirmed again"), tr("No request was sent.")),
         "agy_observed_activity": (tr("Window already running"), tr("{0} was used outside UsageLoop.").format(name)),
         "observed": (tr("Window already running"), tr("{0} was used outside UsageLoop.").format(name)),
+        "agy_hold_released": (tr("Starts back on"),
+                              tr("Any window from the unclear start was over, and a new check showed it was safe to continue.")),
     }
     outcomes = {
         "verified": ("Confirmed", "success", tr("{0} showed a running five-hour window after this start.").format(name)),

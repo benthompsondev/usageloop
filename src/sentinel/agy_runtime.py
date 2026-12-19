@@ -1,7 +1,8 @@
 """Antigravity Gemini scheduler adapted from dongyue-19's PR #14.
 
 All models in the group share one guard. Dashboard data never authorizes
-a start. An interrupted, ambiguous or unqualified send needs human review.
+a start. An interrupted, ambiguous or unqualified send holds back new ones
+until its window must be over and a fresh check on the same account agrees.
 """
 from __future__ import annotations
 
@@ -29,6 +30,9 @@ GROUP = "agy-gemini"
 CLOCK_LIMIT = 30
 # Reported resets can differ by a second or two between reads.
 SAME_RESET = 5
+# How long an unclear start holds back new ones: the longest window it could have
+# opened, plus room for a slow request, clock drift and Google's own rounding.
+HOLD_SECONDS = FIVE_HOUR_WINDOW_SECONDS + 300
 ERRORS = (AgyBlocked, HistoryStateError, OSError, ValueError, RuntimeError,
           subprocess.SubprocessError, RecursionError, TypeError, OverflowError)
 
@@ -57,6 +61,20 @@ class StartRecord:
     status: str
     reset_at: int | None = None
     version: str = ""
+
+
+@dataclass(frozen=True)
+class Hold:
+    """An unclear start that still blocks new ones. ``until`` is None if time alone can't clear it."""
+
+    status: str
+    until: float | None
+
+
+def _held_until(attempt) -> float:
+    if attempt.state in {"reserved", "launch_attempted"}:
+        return math.inf  # Cut off. Nobody saw the request end, so there is nothing to count from yet.
+    return max(attempt.created_at, attempt.updated_at) + HOLD_SECONDS
 
 
 class AgyHistory(SafeHistory):
@@ -91,15 +109,58 @@ class AgyHistory(SafeHistory):
         if reset <= observed or reset != self.latest_reset():
             raise AgyBlocked("unknown_boundary")
         # A clock on a different Google account cannot resolve this send.
-        owned = {row.get("attempt_id") for row in self._read_rows(strict=True)
-                 if row.get("event") == "trigger_state" and row.get("state") == "reserved"
-                 and self.account_tag and row.get("account_tag") == self.account_tag}
+        owned = self.owned(self.account_tag)
         for attempt in self.trigger_attempts():
             if (attempt.attempt_id in owned and attempt.state not in {"verified", "failed_recoverable"}
                     and reset >= attempt.created_at + FIVE_HOUR_WINDOW_SECONDS - 10
-                    and not self.reviewed(attempt, reset)):
+                    and not self.reviewed(attempt, reset) and not self.released(attempt)):
                 self._append({"event": "agy_reviewed_boundary", "attempt_id": attempt.attempt_id,
                               "reset_at": reset, "observed_at": observed})
+
+    def owned(self, account_tag: str) -> set[str]:
+        """Starts sent with this Google account."""
+        return {row.get("attempt_id") for row in self._read_rows(strict=True)
+                if row.get("event") == "trigger_state" and row.get("state") == "reserved"
+                and account_tag and row.get("account_tag") == account_tag}
+
+    def close_interrupted(self, now: float):
+        """Settle starts that a crash or a shutdown cut off. Only call while holding the lease."""
+        for attempt in self.trigger_attempts():
+            if attempt.state == "reserved":
+                # The launch is always saved first, so this one never went out.
+                self.transition_trigger(attempt.attempt_id, "failed_recoverable", outcome="not_sent", now=now)
+            elif attempt.state == "launch_attempted":
+                # It can have gone out at any time before this, so count from here.
+                self.transition_trigger(attempt.attempt_id, "failed_guarded", outcome="interrupted", now=now)
+
+    def released(self, attempt) -> bool:
+        return any(row.get("event") == "agy_hold_released" and row.get("attempt_id") == attempt.attempt_id
+                   and type(row.get("observed_at")) in (float, int) and row["observed_at"] >= _held_until(attempt)
+                   for row in self._read_rows(strict=True))
+
+    def release_holds(self, observed: float):
+        """Allow starts again after fresh readings that all came later than any window an unclear
+        start could have opened. The start itself stays recorded as unclear."""
+        owned = self.owned(self.account_tag)
+        for attempt in self._unsettled():
+            if attempt.attempt_id in owned and observed >= _held_until(attempt):
+                self._append({"event": "agy_hold_released", "attempt_id": attempt.attempt_id,
+                              "account_tag": self.account_tag, "observed_at": observed})
+
+    def _unsettled(self):
+        previous = self.latest_reset()
+        return [attempt for attempt in self.trigger_attempts()
+                if attempt.state not in {"verified", "failed_recoverable"} and not self.released(attempt)
+                and not (previous and self.reviewed(attempt, previous))]
+
+    def hold(self, account_tag: str) -> Hold | None:
+        waiting = self._unsettled()
+        if not waiting:
+            return None
+        if not {attempt.attempt_id for attempt in waiting} <= self.owned(account_tag):
+            return Hold("other_account", None)
+        ends = max(_held_until(attempt) for attempt in waiting)
+        return Hold("needs_review", ends if ends < math.inf else 0)
 
     def record_clock(self, kind, reset, observed, prior=None):
         self._append({"event": kind, "previous_reset": prior, "account_tag": self.account_tag,
@@ -149,7 +210,8 @@ class AgyHistory(SafeHistory):
                 if attempt:
                     found[index] = (row.get("attempt_id"), StartRecord(
                         attempt.created_at, row.get("origin", attempt.mode), attempt.state))
-            elif kind in ("agy_provider_continued", "agy_clock_recovered", "agy_observed_activity"):
+            elif kind in ("agy_provider_continued", "agy_clock_recovered", "agy_observed_activity",
+                          "agy_hold_released"):
                 if type(row.get("observed_at")) in (float, int):
                     found[index] = (None, StartRecord(row["observed_at"], kind, "", row.get("reset_at")))
             elif kind == "schedule_result" and type(row.get("scheduled_at")) in (float, int):
@@ -174,12 +236,6 @@ class AgyHistory(SafeHistory):
                 if abs((_reported_reset(row) or 0) - reset) <= SAME_RESET:
                     return float(row["observed_at"])
         return 0.0
-
-    def unresolved(self) -> bool:
-        """An unclear start still blocks new ones."""
-        previous = self.latest_reset()
-        return any(attempt.state not in {"verified", "failed_recoverable"}
-                   and not (previous and self.reviewed(attempt, previous)) for attempt in self.trigger_attempts())
 
     def visible_reset(self, now):
         # A later sliding deadline contradicts a cached active clock. Keep
@@ -317,13 +373,20 @@ class AgyOperationRunner:
             return None
         return max(resets)
 
-    def _blocking_attempt(self, mode, boundary, now):
+    def _blocking_attempt(self, mode, boundary, now, *, before_reading=False):
+        tag = self.history.account_tag
         for attempt in self.history.trigger_attempts():
             if attempt.state == "failed_recoverable":
                 continue
             if attempt.state != "verified":
+                if self.history.released(attempt):
+                    continue
                 previous = self.history.latest_reset()
                 if not previous or now < previous + RESET_BUFFER_SECONDS or not self.history.reviewed(attempt, previous):
+                    if tag and attempt.attempt_id not in self.history.owned(tag):
+                        return "other_account"
+                    if before_reading and now >= _held_until(attempt):
+                        continue  # This run's own readings can still release it.
                     return "needs_review"
             if mode == "rollover" and attempt.boundary_reset_at == boundary:
                 return "already_recorded"
@@ -350,8 +413,9 @@ class AgyOperationRunner:
     def _run(self, mode, boundary, due, first):
         self._check_cancelled()
         self.history.account_tag = self.cli.account_tag
+        self.history.close_interrupted(self._clock())
         if mode not in {"sync", "review"}:
-            blocked = self._blocking_attempt(mode, boundary, self._clock())
+            blocked = self._blocking_attempt(mode, boundary, self._clock(), before_reading=True)
             if blocked:
                 return Outcome(blocked)
         if mode == "rollover" and (not boundary or boundary != self.history.latest_reset()):
@@ -401,6 +465,7 @@ class AgyOperationRunner:
             reset = max(item.windows[0].resets_at for item in observations)
             if reset != previous:
                 self.history.record_clock("agy_observed_activity", reset, latest.observed_at)
+            self.history.release_holds(observations[0].observed_at)
             if mode == "review":
                 self.history.review_boundary(reset, latest.observed_at)
             return Outcome("already_anchored", reset)
@@ -413,6 +478,7 @@ class AgyOperationRunner:
         ahead = median(drift)
         if any(abs(value) > CLOCK_LIMIT for value in drift):
             return Outcome("clock_off")
+        self.history.release_holds(observations[0].observed_at)
         if mode in {"sync", "review"}:
             return Outcome("unanchored")
         now = self._clock()

@@ -216,6 +216,17 @@ def check_providers(window, store, target: Path, before: dict) -> None:
             last = window.overview.rows["agy"].last
             require(last.isVisible() and last.text() == window.agy_controls.last_text(observed)
                     and last.height() >= last.heightForWidth(last.width()), "The last Gemini start is missing or cut off")
+            # The longest explanations a held start can need.
+            for status in ("needs_review", "other_account"):
+                window.agy_controls.status, window.agy_controls.notice = status, window.agy_controls.message(status)
+                window.agy_controls.render()
+                settle()
+                shown = window.overview.rows["agy"].text
+                require(shown.text() == window.agy_controls.notice and shown.height() >= shown.heightForWidth(shown.width()),
+                        "The explanation for an unclear start is cut off")
+            window.agy_controls.status = window.agy_controls.notice = ""
+            window.agy_controls.render()
+            settle()
         capture(window, f"overview-{width}.png")
     for name in ("agy", "claude"):
         window.show_dashboard_view(name)

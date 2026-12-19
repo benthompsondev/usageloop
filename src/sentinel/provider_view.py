@@ -646,6 +646,7 @@ class ScheduleRow(QFrame):
         self.text.setWordWrap(not line)
         self.detail.setWordWrap(not line)
         # The page can measure itself wider than it is, which would squeeze wrapped words.
+        self.box.activate()  # Nested rows otherwise answer with the size of the words they had before.
         self.setMinimumHeight(max(0, self.heightForWidth(self.width())))
 
 

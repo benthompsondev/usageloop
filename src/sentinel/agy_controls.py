@@ -57,9 +57,9 @@ def _message(status, version="", detail=""):
     if status == "workspace_unsafe":
         return tr("Your temporary folder is inside a project ({0}), so Antigravity could load its tools. Gemini starts are off.").format(detail)
     if status in {"needs_review", "reserved", "launch_attempted", "request_possibly_sent", "failed_guarded"}:
-        return " ".join((
-            tr("Google may have received the last start, but the result is unclear. UsageLoop won’t send another until a new window shows up."),
-            tr("Next time you’re using Gemini, choose “Check for a running window” from the menu to clear this.")))
+        return tr("Google may have received the last start, but the result is unclear. UsageLoop won’t send another until that window would be over.")
+    if status == "other_account":
+        return tr("The last unclear start used a different Google account, so UsageLoop can’t tell whether its window is over. Sign in with that account to clear this.")
     if status in {"cooldown", "already_recorded", "reset_buffer"}:
         return tr("A window was already started in the last five hours.")
     return {
@@ -91,6 +91,7 @@ def skipped_text(status, version="") -> str:
         "asleep": tr("This PC was asleep, so nothing was sent."),
         "not_running": tr("UsageLoop wasn’t running, so nothing was sent."),
         "not_checked": tr("UsageLoop couldn’t check in time, so nothing was sent."),
+        "needs_review": tr("The last start was still unclear, so nothing was sent."),
     }.get(status) or _message(status, version)
 
 
@@ -109,8 +110,8 @@ class AgyControls(ScheduleControls):
     def plan(self):
         return self.controller.settings.agy_schedule
 
-    def needs_review(self) -> bool:
-        return self.history.unresolved()
+    def hold(self):
+        return self.history.hold(self.plan().account_tag)
 
     def last_record(self):
         self.confirmed_at = self.history.confirmed_at(self.reset) if self.reset else 0.0
