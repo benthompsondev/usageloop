@@ -88,6 +88,7 @@ from .ui_components import (
     StatusPill,
     TimeEntry,
     ToggleSwitch,
+    page_scroll,
     screen_ratio,
     icon_label,
     set_button_icon,
@@ -496,10 +497,7 @@ class MainWindow(QMainWindow):
     def _page(
         self, title: str, intro: str
     ) -> tuple[QScrollArea, QVBoxLayout, QLabel]:
-        scroll = QScrollArea()
-        scroll.setWidgetResizable(True)
-        scroll.setFrameShape(QFrame.Shape.NoFrame)
-        scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        scroll = page_scroll()
         content = QWidget()
         content.setMaximumWidth(1260)
         content.setMinimumWidth(560)

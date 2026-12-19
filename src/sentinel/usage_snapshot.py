@@ -24,7 +24,7 @@ from .monitoring import (
 from .quota import QuotaWindow
 from .ui_components import (
     Choice, HeaderTile, InfoChip, MeterBar, RowButton, SegmentedTabBar, StatusPill, ToggleSwitch, card_header, icon_label,
-    pin_wrapped_heights, set_button_icon, set_icon_label, vertical_rule,
+    page_scroll, pin_wrapped_heights, set_button_icon, set_icon_label, vertical_rule,
 )
 from .ui_icons import make_icon, paint_icon
 from .ui_theme import PROVIDERS, TOKENS
@@ -53,10 +53,7 @@ def _wrap(text: str = "", *, muted: bool = False) -> QLabel:
 
 
 def _scroll_page() -> tuple[QScrollArea, QVBoxLayout]:
-    scroll = QScrollArea()
-    scroll.setWidgetResizable(True)
-    scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
-    scroll.setFrameShape(QFrame.Shape.NoFrame)
+    scroll = page_scroll()
     surface = QWidget()
     surface.setObjectName("pageSurface")
     layout = QVBoxLayout(surface)

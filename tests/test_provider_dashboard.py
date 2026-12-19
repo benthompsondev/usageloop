@@ -404,6 +404,25 @@ class DashboardTests(unittest.TestCase):
         self.window.show()
         settle()
 
+    def test_a_page_is_as_wide_with_a_scroll_bar_as_without(self):
+        # Otherwise a page that is shorter when narrower keeps adding and removing the bar.
+        self.turn_on("agy", "claude")
+        scrolled = []
+        for index in range(self.window.pages.count()):
+            self.window.show_page(index)
+            page = self.window.pages.currentWidget()
+            widths, scrolls = [], []
+            for height in (560, 4000):
+                self.window.resize(1100, height)
+                settle()
+                widths.append(page.content.width())
+                scrolls.append(page.verticalScrollBar().maximum() > 0)
+                self.assertEqual(scrolls[-1], page.verticalScrollBar().isEnabled())
+            scrolled.append(scrolls)
+            with self.subTest(page=index):
+                self.assertEqual(widths[0], widths[1])
+        self.assertIn([True, False], scrolled)
+
     def test_a_schedule_row_keeps_its_words_when_the_window_shrinks_on_another_page(self):
         self.turn_on("agy", "claude")
         controls = self.window.agy_controls
