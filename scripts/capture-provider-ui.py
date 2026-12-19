@@ -31,6 +31,7 @@ capture = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(capture)
 
 from sentinel.agy import Bucket  # noqa: E402
+from sentinel.agy_runtime import StartRecord  # noqa: E402
 from sentinel.agy_schedule import AgySchedule  # noqa: E402
 from sentinel.app_controller import ApplicationController  # noqa: E402
 from sentinel.app_state import AppStateStore, ProviderViewState  # noqa: E402
@@ -116,6 +117,9 @@ class Preview:
             window.antigravity.present(agy_buckets(now), now - 60)
             window.agy_controls.reset = now + 4 * HOUR + 11 * 60
             window.agy_controls.status = "active"
+            if schedules:
+                begun = datetime.fromtimestamp(now).replace(hour=4, minute=0, second=0).timestamp()
+                window.agy_controls.last = StartRecord(begun, "scheduled", "verified", int(begun + 5 * HOUR))
         if claude:
             window.claude.present(claude_buckets(now), now - 60)
             window.claude.reading = SimpleNamespace(plan="pro", extra_usage=False)
