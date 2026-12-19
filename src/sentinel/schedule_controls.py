@@ -6,6 +6,7 @@ reset clock. No scheduler work runs on the UI thread.
 """
 from __future__ import annotations
 
+import math
 import os
 import threading
 import time
@@ -592,6 +593,8 @@ class ScheduleControls(QObject):
                 self.handled = None
             self._after(outcome)
         self._restore()
+        if not self.recheck_at and not self.retry_at and self.blocked_cli is None:
+            self._watch_hold()
         if not stop.is_set():
             self._look_again(outcome)
 
@@ -612,10 +615,13 @@ class ScheduleControls(QObject):
         waiting = (plan.opportunity(now, self.reset).mode == "sync"
                    and self.status in self.transient | {"unanchored", "sign_in_required"})
         failed = self.automatic and plan.mode != DAILY and self.status in self.transient
-        hold = self.waiting_on
-        held = hold is not None and hold.until is not None
-        if waiting or failed or held:
+        if waiting or failed:
             self.recheck_at = now + WATCH_SECONDS
-            if held and hold.until > now:
-                self.recheck_at = min(self.recheck_at, hold.until)
+            self.render()
+
+    def _watch_hold(self):
+        """Keep looking while an unclear start holds things up, and right when it must be over."""
+        if self.waiting_on and self.waiting_on.until is not None:
+            now, ends = time.time(), self.waiting_on.until
+            self.recheck_at = min(now + WATCH_SECONDS, ends if ends > now else math.inf)
             self.render()

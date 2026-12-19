@@ -534,6 +534,23 @@ class Scheduling(unittest.TestCase):
                 self.assertIn(("15 04:00", "Scheduled start", "Not confirmed"), [row[:3] for row in self.listed()])
                 self.assertIn("Starts back on", [row[1] for row in self.listed()])
 
+    def test_cancelling_after_the_request_went_out_still_gets_the_check_it_promises(self):
+        self.google.now = at(15, 3)
+        self.open_app(mode=DAILY)
+        send = self.google.run
+
+        def then_cancel(**options):
+            result = send(**options)
+            self.panel.cancel()
+            return result
+        with patch.object(self.google, "run", then_cancel):
+            self.until(at(15, 4, 5))
+        self.assertIn("the result is unclear", self.shown())
+        self.assertIn("Checks again: Today at 9:0", self.shown())
+        self.until(at(15, 9, 15))
+        self.assertIn("Next start: Tomorrow at 4:00 AM", self.shown())
+        self.assertEqual(["request_possibly_sent"], self.states())
+
     def test_the_next_chosen_time_clears_it_even_if_the_app_was_closed_all_day(self):
         self.unclear_morning(accepts=True)
         self.close_app()
