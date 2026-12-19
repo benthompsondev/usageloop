@@ -1,0 +1,509 @@
+"""Days of Gemini scheduling against a simulated Google with its own clock.
+
+The real controls, history file, guard and runner are used. Only the CLI, the
+clock and the waiting are simulated, so a missed day, a lost confirmation or a
+second request shows up the way a person would meet it.
+"""
+from datetime import datetime
+import os
+from pathlib import Path
+import random
+import subprocess
+import sys
+import tempfile
+import unittest
+from unittest.mock import Mock, patch
+
+from sentinel.agy import Bucket
+from sentinel.agy_runtime import AgyBlocked, AgyHistory, AgyOperationRunner
+from sentinel.agy_schedule import AgySchedule
+from sentinel.agy_trigger import AGY_MODEL
+from sentinel.app_controller import ApplicationController
+from sentinel.app_state import AppSettings, AppStateStore
+from sentinel.schedule import CONTINUOUS, DAILY, WEEKLY
+from sentinel.single_instance import SingleInstanceGuard
+from sentinel.trigger import TriggerRunResult
+
+
+HOUR = 3600
+TAG = "a" * 64
+
+
+def at(day, hour, minute=0, second=0):
+    """Local time in a December week: the 14th is a Monday."""
+    return datetime(2026, 12, day, hour, minute, second).timestamp()
+
+
+class Google:
+    """One account. ``now`` is this PC's clock; Google's runs ``fast`` seconds behind it."""
+
+    def __init__(self, now):
+        self.now, self.fast, self.delay = float(now), 0.0, 1.0
+        self.account_tag, self.model, self.version = TAG, AGY_MODEL, "1.5.32"
+        self.reset, self.full, self.week = None, False, 94.0
+        self.renews = False
+        self.faults = []      # raised by the next reads, oldest first
+        self.offline = lambda now: False
+        self.result = "headless_success"
+        self.starts, self.reads = [], 0
+
+    def true(self):
+        return self.now - self.fast
+
+    def open(self, hours=5.0):
+        """The person uses Gemini themselves."""
+        self.reset, self.full = int(self.true() + hours * HOUR), False
+
+    def _settle(self):
+        while self.reset is not None and self.reset <= self.true():
+            self.reset, self.full = (self.reset + 5 * HOUR, True) if self.renews else (None, False)
+
+    def sleep(self, seconds):
+        self.now += seconds
+
+    def preflight(self):
+        self.now += 9
+        if self.faults:
+            fault = self.faults.pop(0)
+            if fault is not None:
+                raise fault
+        if self.offline(self.now):
+            raise AgyBlocked("usage_unavailable")
+
+    def check_account(self):
+        pass
+
+    def read_usage(self):
+        self.reads += 1
+        self.now += self.delay
+        if self.offline(self.now):
+            raise AgyBlocked("usage_unavailable")
+        self._settle()
+        reset = int(self.true() + 5 * HOUR) if self.reset is None else self.reset
+        idle = self.reset is None or self.full
+        return (Bucket("5h", 100 if idle else 99.2, reset), Bucket("weekly", self.week, int(self.true() + 400000)))
+
+    def run(self, *, on_request_starting):
+        self.now += 1
+        on_request_starting()
+        submitted = self.now
+        self._settle()
+        assert self.reset is None, "sent while a window was running"
+        assert not self.starts or self.now - self.starts[-1] >= 5 * HOUR, "two requests in one window"
+        self.starts.append(self.now)
+        self.now += 3
+        if self.result == "headless_success":
+            self.reset, self.full = int(self.true() + 5 * HOUR - 2), False
+        return TriggerRunResult(self.result, True, submitted)
+
+
+@unittest.skipUnless(os.name == "nt", "Windows desktop scheduler")
+class Scheduling(unittest.TestCase):
+    def setUp(self):
+        from PySide6.QtWidgets import QApplication
+        self.app = QApplication.instance() or QApplication([])
+        temp = tempfile.TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        self.root = Path(temp.name)
+        self.enterContext(patch("sentinel.agy_runtime.SingleInstanceGuard",
+                                lambda name: SingleInstanceGuard(name + "-" + self.root.name, lock_root=self.root)))
+        self.google = Google(at(14, 12))
+        self.enterContext(patch("sentinel.schedule_controls.time", Mock(time=lambda: self.google.now)))
+        self.enterContext(patch("sentinel.agy_controls.AgyHeadlessRunner", side_effect=lambda *a, **k: self.google))
+        self.enterContext(patch("sentinel.agy_controls.AgyOperationRunner", side_effect=lambda cli, history, **k: (
+            AgyOperationRunner(cli, history, clock=lambda: cli.now, sleep=cli.sleep, cancelled=k["cancelled"]))))
+        self.history = AgyHistory(self.root / "agy-gemini.jsonl")
+        self.panel = None
+
+    def open_app(self, **plan):
+        """Launch the desktop app's Gemini controls. The saved schedule and history persist."""
+        from PySide6.QtWidgets import QWidget
+        from sentinel.agy_controls import AgyControls
+        if self.panel is not None:
+            self.close_app()
+        window = QWidget()
+        self.addCleanup(window.close)
+        window.controller = ApplicationController([], AppStateStore(self.root / "state.json"))
+        window.controller.start()
+        if plan:
+            window.controller.settings = AppSettings(
+                antigravity_enabled=True, agy_schedule=AgySchedule(True, account_tag=TAG, **plan))
+            window.controller.store.save(window.controller.settings, {})
+        window.antigravity = Mock()
+        self.panel = AgyControls(window)
+        self.row = self.panel.make_row()
+        return self.panel
+
+    def close_app(self):
+        self.panel.cancel()
+        self.panel = None
+
+    def tick(self):
+        from PySide6.QtCore import QThreadPool
+        self.panel.evaluate()
+        for _ in range(3):  # a saved or finished check can start the next one
+            self.assertTrue(QThreadPool.globalInstance().waitForDone(5000))
+            self.app.processEvents()
+
+    def until(self, when):
+        while self.google.now < when:
+            self.tick()
+            self.google.now += 15
+
+    def asleep_until(self, when):
+        self.google.now = float(when)
+
+    def clock(self, stamp):
+        return datetime.fromtimestamp(stamp).strftime("%d %H:%M")
+
+    def started(self):
+        return [self.clock(stamp) for stamp in self.google.starts]
+
+    def states(self):
+        return [attempt.state for attempt in self.history.trigger_attempts()]
+
+    def shown(self):
+        return " | ".join(label.text() for label in self.row.findChildren(type(self.row.text)) if label.text())
+
+    def listed(self):
+        from sentinel.history_page import provider_rows
+        self.history.account_tag = TAG
+        return [(self.clock(row.at), row.title, row.pill, row.detail)
+                for row in provider_rows("agy", self.history.recent_events(limit=40))]
+
+    # ---- the ordinary day ------------------------------------------------
+    def test_daily_start_every_morning_and_history_calls_it_scheduled(self):
+        self.open_app(mode=DAILY)
+        self.until(at(17, 12))
+        self.assertEqual(["15 04:00", "16 04:00", "17 04:00"], self.started())
+        self.assertEqual(["verified"] * 3, self.states())
+        self.assertEqual({"Scheduled start"}, {row[1] for row in self.listed()})
+
+    def test_row_says_what_the_last_start_did_after_its_window_ended(self):
+        self.open_app(mode=DAILY)
+        self.until(at(15, 23))
+        self.assertIn("Next start: Tomorrow at 4:00 AM", self.shown())
+        self.assertIn("Last start: Today at 4:00 AM", self.shown())
+        self.assertIn("Window confirmed until 9:00 AM", self.shown())
+        self.open_app()  # and after a restart
+        self.assertIn("Window confirmed until 9:00 AM", self.shown())
+
+    def test_a_confirmed_start_refreshes_the_dashboard_reading_once(self):
+        self.open_app(mode=DAILY)
+        self.until(at(15, 3, 59))
+        self.panel.window.antigravity.check.assert_not_called()
+        self.until(at(15, 4, 30))
+        self.panel.window.antigravity.check.assert_called_once()
+
+    def test_continuous_and_weekly_keep_going(self):
+        self.google.open(2)
+        self.open_app(mode=CONTINUOUS)
+        self.until(at(15, 12))
+        self.assertEqual(["14 14:01", "14 19:03", "15 00:05", "15 05:07", "15 10:09"], self.started())
+        self.assertEqual({"Start after a reset", "Window already running"}, {row[1] for row in self.listed()})
+
+    def test_weekly_rests_overnight_then_takes_the_first_start(self):
+        self.google.now = at(15, 3, 30)
+        self.open_app(mode=WEEKLY)
+        self.until(at(16, 5))
+        self.assertEqual(["15 04:00", "15 09:02", "15 14:04", "15 19:06", "16 04:00"], self.started())
+        self.assertEqual("Scheduled start", self.listed()[0][1])
+
+    def test_google_renewing_on_its_own_needs_no_request(self):
+        self.google.renews = True
+        self.google.open(2)
+        self.open_app(mode=CONTINUOUS)
+        self.until(at(15, 9))
+        self.assertEqual([], self.started())
+        self.assertIn("Google renewed the window", [row[1] for row in self.listed()])
+
+    # ---- a day that did not start says so ---------------------------------
+    def test_asleep_through_the_start_is_recorded_and_the_next_day_runs(self):
+        self.open_app(mode=DAILY)
+        self.until(at(15, 1))
+        self.asleep_until(at(15, 7))
+        self.tick()
+        self.assertEqual([], self.started())
+        self.assertEqual([("15 04:00", "Scheduled start", "Skipped", "This PC was asleep, so nothing was sent.")],
+                         self.listed())
+        self.assertIn("This PC was asleep", self.shown())
+        self.until(at(16, 5))
+        self.assertEqual(["16 04:00"], self.started())
+        self.assertEqual(2, len(self.listed()))
+
+    def test_app_closed_through_the_start_is_recorded_after_reopening(self):
+        self.open_app(mode=DAILY)
+        self.until(at(15, 1))
+        self.close_app()
+        self.asleep_until(at(15, 7))
+        self.open_app()
+        self.tick()
+        self.assertEqual([("15 04:00", "Scheduled start", "Skipped", "UsageLoop wasn’t running, so nothing was sent.")],
+                         self.listed())
+        self.open_app()
+        self.tick()
+        self.assertEqual(1, len(self.listed()))
+
+    def test_waking_or_reopening_inside_the_grace_period_still_starts(self):
+        for resume in (lambda: None, self.open_app):
+            with self.subTest(resume=resume):
+                day = 15 + len(self.google.starts)
+                if self.panel is None:
+                    self.open_app(mode=DAILY)
+                self.until(at(day, 1))
+                self.asleep_until(at(day, 4, 8))
+                resume()
+                self.tick()
+                self.assertEqual("%d 04:08" % day, self.started()[-1])
+
+    def test_a_window_already_running_at_the_chosen_time_is_explained(self):
+        self.open_app(mode=DAILY)
+        self.until(at(15, 0, 40))
+        self.google.open(5)
+        self.until(at(15, 12))
+        self.assertEqual([], self.started())
+        self.assertEqual([("15 04:00", "Scheduled start", "Skipped", "A window was already running, so nothing was sent.")],
+                         self.listed())
+
+    def test_a_full_fixed_clock_nobody_vouched_for_sends_nothing_and_keeps_its_readings(self):
+        self.google.reset, self.google.full, self.google.renews = int(at(14, 13)), True, True
+        self.open_app(mode=DAILY)
+        self.until(at(15, 5))
+        self.assertEqual([], self.started())
+        self.assertEqual([("15 04:00", "Skipped")], [(row[0], row[2]) for row in self.listed()])
+        self.assertIsNone(self.history.latest_reset())
+        self.assertIn('"ANCHORED"', self.history.path.read_text())
+
+    def test_low_weekly_allowance_is_recorded(self):
+        self.google.week = 0.4
+        self.open_app(mode=DAILY)
+        self.until(at(15, 5))
+        self.assertEqual([], self.started())
+        self.assertEqual([("15 04:00", "Scheduled start", "Skipped", "Weekly allowance too low. Starts are on hold.")],
+                         self.listed())
+
+    def test_turning_on_editing_or_pausing_never_invents_a_missed_start(self):
+        self.google.now = at(15, 10)
+        panel = self.open_app(mode=DAILY)
+        self.until(at(15, 11))
+        panel.toggle_pause()
+        self.until(at(16, 3))
+        panel.disable()
+        self.until(at(16, 12))
+        self.open_app()
+        self.tick()
+        self.assertEqual(([], []), (self.started(), self.listed()))
+
+    # ---- trouble before anything is sent ----------------------------------
+    def test_a_brief_problem_at_the_chosen_time_does_not_cost_the_day(self):
+        for fault in (subprocess.TimeoutExpired("agy", 25), AgyBlocked("preflight_failed"), OSError("busy file"),
+                      AgyBlocked("runtime_changed"), AgyBlocked("usage_unavailable")):
+            with self.subTest(fault=repr(fault)):
+                self.google.starts.clear()
+                self.google.reset = None
+                self.google.now = at(14, 12)
+                self.history.path.unlink(missing_ok=True)
+                self.open_app(mode=DAILY)
+                self.google.faults = [fault]
+                self.until(at(15, 5))
+                self.assertEqual(1, len(self.started()))
+                self.assertEqual(["verified"], self.states())
+
+    def test_another_copy_holding_the_lock_is_not_a_lost_day(self):
+        self.open_app(mode=DAILY)
+        self.until(at(15, 3, 59))
+        other = SingleInstanceGuard("UsageLoop-Antigravity-Gemini-" + self.root.name, lock_root=self.root)
+        self.assertTrue(other.acquire())
+        self.until(at(15, 4, 1))
+        other.close()
+        self.until(at(15, 5))
+        self.assertEqual(["15 04:02"], self.started())
+
+    def test_every_retry_failing_records_the_reason_once(self):
+        self.open_app(mode=DAILY)
+        self.google.offline = lambda now: at(15, 3) < now < at(15, 6)
+        self.until(at(15, 12))
+        self.assertEqual([], self.started())
+        self.assertEqual([("15 04:00", "Skipped")], [(row[0], row[2]) for row in self.listed()])
+        self.assertIn("Couldn’t read Antigravity limits", self.listed()[0][3])
+
+    def test_hours_offline_do_not_end_a_continuous_schedule(self):
+        self.google.open(2)
+        self.open_app(mode=CONTINUOUS)
+        self.google.offline = lambda now: at(14, 13, 50) < now < at(14, 17)
+        self.until(at(15, 1))
+        self.assertEqual(2, len(self.started()), self.started())
+        self.assertTrue(at(14, 17) < self.google.starts[0] < at(14, 18, 15), self.started())
+
+    def test_continuous_notices_a_window_opened_later(self):
+        self.open_app(mode=CONTINUOUS)
+        self.until(at(14, 13))
+        self.google.open(5)
+        opened = self.google.reset
+        self.until(at(14, 20))
+        self.assertEqual(1, len(self.started()))
+        self.assertTrue(opened + 60 <= self.google.starts[0] <= opened + 180, self.started())
+
+    # ---- clocks ------------------------------------------------------------
+    def test_a_pc_clock_that_drifted_still_confirms_the_start(self):
+        for fast in (-25, -12, 12, 25):
+            with self.subTest(fast=fast):
+                self.google = Google(at(14, 12))
+                self.google.fast = fast
+                self.history.path.unlink(missing_ok=True)
+                self.open_app(mode=DAILY)
+                self.until(at(16, 5))
+                self.assertEqual(["verified"] * 2, self.states())
+
+    def test_a_clock_too_far_off_sends_nothing_and_says_why(self):
+        for fast in (-600, -90, 45, 600):
+            with self.subTest(fast=fast):
+                self.google = Google(at(14, 12))
+                self.google.fast = fast
+                self.history.path.unlink(missing_ok=True)
+                self.open_app(mode=DAILY)
+                self.until(at(15, 5))
+                self.assertEqual([], self.started())
+                self.assertIn("clock", self.listed()[0][3])
+
+    def test_a_time_zone_change_is_picked_up_without_a_restart(self):
+        code = ("import os\nfrom datetime import datetime\nfrom sentinel.schedule import refresh_timezone\n"
+                "datetime.fromtimestamp(0)\nos.environ['TZ'] = 'XXX-9'\n"
+                "stale = datetime.fromtimestamp(0).hour\nrefresh_timezone()\n"
+                "print(stale, datetime.fromtimestamp(0).hour)")
+        shown = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, timeout=60,
+                               env={**os.environ, "TZ": "XXX+3"}).stdout.split()
+        self.assertEqual(["21", "9"], shown)
+
+    @unittest.skipUnless(os.environ.get("GITHUB_ACTIONS"), "Changes the whole PC's time zone")
+    def test_a_real_windows_time_zone_change_needs_the_refresh(self):
+        before = subprocess.run(["tzutil", "/g"], capture_output=True, text=True, check=True).stdout.strip()
+        self.addCleanup(subprocess.run, ["tzutil", "/s", before], check=True)
+        subprocess.run(["tzutil", "/s", "UTC"], check=True)
+        code = ("import subprocess\nfrom datetime import datetime\nfrom sentinel.schedule import refresh_timezone\n"
+                "datetime.fromtimestamp(0)\nsubprocess.run(['tzutil', '/s', 'Tokyo Standard Time'], check=True)\n"
+                "stale = datetime.fromtimestamp(86400).hour\nrefresh_timezone()\n"
+                "print(stale, datetime.fromtimestamp(86400).hour)")
+        shown = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, timeout=60).stdout.split()
+        self.assertEqual(["0", "9"], shown)
+
+    def test_daylight_saving_days_have_exactly_one_start(self):
+        from zoneinfo import ZoneInfo
+        zone = ZoneInfo("America/Toronto")
+        for day, hour in (((2027, 3, 14), 4), ((2027, 3, 14), 2), ((2026, 11, 1), 4), ((2026, 11, 1), 1)):
+            for known in (False, True):
+                with self.subTest(day=day, hour=hour, known=known):
+                    plan = AgySchedule(True, DAILY, (hour, 30), account_tag=TAG)
+                    begin = datetime(*day, tzinfo=zone).timestamp()
+                    reset = int(begin - 14 * HOUR) if known else None
+                    starts, handled, now = [], None, begin
+                    while now < begin + 23 * HOUR:
+                        chosen = plan.opportunity(now, reset, timezone=zone)
+                        key = (chosen.mode, chosen.boundary or chosen.target)
+                        if chosen.due(now) and key != handled:
+                            starts.append(datetime.fromtimestamp(now, zone))
+                            handled, reset = key, int(now + 5 * HOUR)
+                        now += 15
+                    self.assertEqual([day], [(s.year, s.month, s.day) for s in starts])
+                    self.assertEqual((3 if hour == 2 else hour, 30), (starts[0].hour, starts[0].minute))
+
+    # ---- the dashboard's own reading -----------------------------------------
+    def view(self, *, reads_at, remaining=100.0, reset=None):
+        from PySide6.QtWidgets import QApplication
+        from sentinel.agy_usage import AntigravityReader
+        reader = AntigravityReader(True)
+        self.assertIsNotNone(QApplication.instance())
+        reader.buckets = (Bucket("5h", remaining, reset), Bucket("weekly", 88.0, reads_at + 400000))
+        reader.checked = reads_at
+        self.panel.window.antigravity = reader
+        return self.panel.explain(reader.view(self.google.now), self.google.now)
+
+    def test_card_and_schedule_agree_about_the_running_window(self):
+        from sentinel.provider_view import countdown_text, date_text, window_state
+        self.open_app(mode=DAILY)
+        self.until(at(15, 4, 30))
+        now, reset = self.google.now, self.google.reset
+        older = self.view(reads_at=at(14, 20), reset=at(15, 1)).windows[0]
+        self.assertEqual(("running", None, reset), (window_state(older, now), older.remaining, older.reset_at))
+        same = self.view(reads_at=now - 60, remaining=99.2, reset=reset)
+        self.assertEqual(("running", ""), (window_state(same.windows[0], now), same.note))
+        renewed = self.view(reads_at=now - 60, reset=reset + 1).windows[0]
+        self.assertEqual(("running", 100.0), (window_state(renewed, now), renewed.remaining))
+        other = self.view(reads_at=now - 60, reset=now + 5 * HOUR - 60)
+        self.assertEqual("idle", window_state(other.windows[0], now))
+        self.assertIn("same Google account", other.note)
+        # Hours later nothing is running, which is right for one start a day.
+        self.google.now = at(15, 23)
+        idle = self.view(reads_at=at(15, 22, 59), reset=at(16, 3, 59))
+        self.assertEqual("No window running", countdown_text(idle.windows[0], self.google.now))
+        self.assertEqual("Next start: Tomorrow at 4:00 AM", date_text(idle.windows[0], self.google.now))
+        self.assertEqual("", idle.note)
+
+    # ---- everything at once ----------------------------------------------------
+    def test_random_weeks_never_double_send_and_explain_every_day(self):
+        for seed in range(int(os.environ.get("USAGELOOP_SOAK", "12"))):
+            with self.subTest(seed=seed):
+                self.soak(random.Random(seed))
+
+    def soak(self, dice):
+        """Sleep, restarts, outages, drift and the person's own use, in any order.
+
+        The simulated Google fails the test on any request sent while a window
+        is running or within five hours of the last one.
+        """
+        self.google = Google(at(14, 12))
+        self.google.fast = dice.uniform(-20, 20)
+        self.google.renews = dice.random() < 0.25
+        self.history.path.unlink(missing_ok=True)
+        mode = dice.choice((DAILY, DAILY, WEEKLY, CONTINUOUS))
+        outages = [(begin, begin + dice.choice((120, 900, 3 * HOUR)))
+                   for begin in (at(14, 12) + dice.uniform(0, 4 * 24 * HOUR) for _ in range(6))]
+        self.google.offline = lambda now: any(begin < now < end for begin, end in outages)
+        if dice.random() < 0.5:
+            self.google.open(dice.uniform(0.1, 5))
+        self.open_app(mode=mode)
+        while self.google.now < at(18, 12):
+            self.until(self.google.now + dice.uniform(0.2, 5) * HOUR)
+            event = dice.random()
+            if event < 0.25:
+                self.asleep_until(self.google.now + dice.uniform(0.1, 9) * HOUR)
+            elif event < 0.45:
+                self.close_app()
+                self.asleep_until(self.google.now + dice.uniform(0, 6) * HOUR)
+                self.open_app()
+            elif event < 0.65:
+                self.google._settle()
+                if self.google.reset is None or self.google.full:
+                    self.google.open(5)
+            elif event < 0.75:
+                self.google.faults = [dice.choice((OSError("x"), AgyBlocked("preflight_failed")))]
+        self.tick()
+        self.assertLessEqual(set(self.states()), {"verified", "failed_recoverable"})
+        self.assertEqual(len(self.google.starts), self.states().count("verified"))
+        if mode == DAILY:
+            days = [row[0][:2] for row in self.listed() if row[1] == "Scheduled start" and row[2] != "Not sent"]
+            renewed = [row[0] for row in self.listed() if row[1] in {"Google renewed the window", "Reset time confirmed again"}]
+            self.assertEqual(len(days), len(set(days)), self.listed())
+            if not renewed:
+                self.assertEqual({"15", "16", "17", "18"}, set(days), self.listed())
+
+    # ---- an unclear result --------------------------------------------------
+    def test_an_unclear_start_is_never_repeated_and_stays_visible_after_a_restart(self):
+        self.google.result = "headless_timeout"
+        self.open_app(mode=DAILY)
+        self.until(at(15, 5))
+        self.assertIn("the result is unclear", self.shown())
+        self.open_app()
+        self.assertIn("the result is unclear", self.shown())
+        self.google.result = "headless_success"
+        self.until(at(16, 12))
+        self.assertEqual(1, len(self.google.starts))
+        # A later window the person opened settles it, after an explicit check.
+        self.google.open(5)
+        self.panel.run("review")
+        self.until(at(17, 5))
+        self.assertEqual("17 04:00", self.started()[-1])
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -4,11 +4,13 @@ from __future__ import annotations
 from dataclasses import replace
 
 from .agy import agy_executables, version_text
-from .agy_runtime import AgyHistory, AgyOperationRunner, ERRORS, Outcome
+from .agy_runtime import SAME_RESET, AgyHistory, AgyOperationRunner, ERRORS, Outcome
 from .agy_trigger import MINIMUM_START_VERSION, AgyHeadlessRunner
 from .i18n import tr
+from .provider_view import ProviderView, checked_time, window_state
 from .providers import file_runtime_identity
 from .schedule_controls import ScheduleControls, ScheduleDialog
+from .ui_components import _schedule_time
 
 
 #: The installed CLI needs attention. Nothing was sent.
@@ -55,7 +57,9 @@ def _message(status, version="", detail=""):
     if status == "workspace_unsafe":
         return tr("Your temporary folder is inside a project ({0}), so Antigravity could load its tools. Gemini starts are off.").format(detail)
     if status in {"needs_review", "reserved", "launch_attempted", "request_possibly_sent", "failed_guarded"}:
-        return tr("Google may have received the last start, but the result is unclear. UsageLoop won’t send another until a new window shows up.")
+        return " ".join((
+            tr("Google may have received the last start, but the result is unclear. UsageLoop won’t send another until a new window shows up."),
+            tr("Next time you’re using Gemini, choose “Check for a running window” from the menu to clear this.")))
     if status in {"cooldown", "already_recorded", "reset_buffer"}:
         return tr("A window was already started in the last five hours.")
     return {
@@ -73,8 +77,21 @@ def _message(status, version="", detail=""):
         "signed_in": tr("Signed in. Set up a schedule, or start a window from the menu."),
         "failed_recoverable": tr("Stopped. Nothing was sent."),
         "busy": tr("Another UsageLoop check is running."),
+        "clock_off": tr("This PC’s clock doesn’t match Google’s, so a start couldn’t be confirmed. Turn on automatic time in Windows settings."),
         "cancelled": tr("Stopped. Nothing was sent."),
     }.get(status, tr("That didn’t finish. Nothing was sent."))
+
+
+def skipped_text(status, version="") -> str:
+    """Why a chosen time sent nothing, in the past tense where it matters."""
+    if status in {"protection_unconfirmed", "profile_unsafe", "workspace_unsafe"}:
+        status = ""  # Their details, such as a folder, are only shown while current.
+    return {
+        "already_anchored": tr("A window was already running, so nothing was sent."),
+        "asleep": tr("This PC was asleep, so nothing was sent."),
+        "not_running": tr("UsageLoop wasn’t running, so nothing was sent."),
+        "not_checked": tr("UsageLoop couldn’t check in time, so nothing was sent."),
+    }.get(status) or _message(status, version)
 
 
 class AgyControls(ScheduleControls):
@@ -86,10 +103,63 @@ class AgyControls(ScheduleControls):
 
     def __init__(self, window, **options):
         self.root = window.controller.store.path.parent
+        self.confirmed_at = 0.0
         super().__init__(window, AgyHistory(self.root / "agy-gemini.jsonl"), **options)
 
     def plan(self):
         return self.controller.settings.agy_schedule
+
+    def needs_review(self) -> bool:
+        return self.history.unresolved()
+
+    def last_record(self):
+        self.confirmed_at = self.history.confirmed_at(self.reset) if self.reset else 0.0
+        return next((record for record in reversed(self.history.records())
+                     if not record.kind.startswith("agy_")), None)
+
+    def last_text(self, now) -> str:
+        record = self.last
+        if record is None:
+            return ""
+        when = _schedule_time(record.at, now=now)
+        if record.kind == "skipped":
+            return tr("Skipped: {0}").format(when) + " · " + skipped_text(record.status, record.version)
+        if record.status == "verified" and record.reset_at:
+            result = tr("Window confirmed until {0}").format(checked_time(record.reset_at, record.at))
+        else:
+            result = tr("Not sent") if record.status == "failed_recoverable" else tr("Not confirmed")
+        return tr("Last start: {0}").format(when) + " · " + result
+
+    def _after(self, outcome):
+        # The card keeps its own reading. Once the clock is known, read it again
+        # so it can't go on saying that no window is running.
+        if outcome.status in {"verified", "already_anchored", "provider_continued", "clock_recovered"}:
+            self.window.antigravity.check(automatic=True)
+
+    def explain(self, view: ProviderView, now: float) -> ProviderView:
+        """Fit the dashboard's reading together with what the schedule knows."""
+        window = view.windows[0] if view.windows else None
+        if window is None or window.name != "five_hour":
+            return view
+        state = window_state(window, now)
+        if self.reset and self.reset > now and state != "running":
+            reader = self.window.antigravity
+            if (view.checked_at or 0) < self.confirmed_at:
+                # Read before this window began. Keep its clock, not the old amount.
+                window = replace(window, remaining=None, reset_at=self.reset)
+            elif any(b.group == "Gemini" and b.window == "5h" and b.reset_at
+                     and abs(b.reset_at - self.reset) <= SAME_RESET for b in reader.buckets):
+                # Google renewed an unused window. Full, but its clock is fixed.
+                window = replace(window, reset_at=self.reset)
+            elif state == "idle" and not view.note:
+                view = replace(view, note=tr(
+                    "UsageLoop confirmed a Gemini window until {0}, but this reading doesn’t show it. Check that the Antigravity CLI and your Gemini schedule use the same Google account.").format(
+                        checked_time(self.reset, now)))
+        elif state == "idle" and self.plan().enabled:
+            target = self.plan().opportunity(now, self.reset).target
+            if target and target > now:
+                window = replace(window, idle_hint=tr("Next start: {0}").format(_schedule_time(target, now=now)))
+        return replace(view, windows=(window, *view.windows[1:]))
 
     def save_plan(self, plan) -> bool:
         return self.controller.set_agy_schedule(plan)
@@ -129,5 +199,6 @@ class AgyControls(ScheduleControls):
             return Outcome("signed_in", account_tag=cli.account_tag, version=cli.version)
         outcome = AgyOperationRunner(cli, AgyHistory(self.history.path), sleep=stop.wait,
                                      cancelled=stop.is_set).run(
-            mode, boundary=opportunity.boundary if opportunity else None, due=due)
+            mode, boundary=opportunity.boundary if opportunity else None, due=due,
+            first=bool(opportunity and opportunity.first))
         return replace(outcome, account_tag=cli.account_tag)

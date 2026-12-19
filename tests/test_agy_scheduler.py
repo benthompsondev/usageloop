@@ -321,6 +321,7 @@ class SchedulingTests(unittest.TestCase):
         ctl = window.controller = ApplicationController([], store)
         ctl.start()
         ctl.settings = AppSettings(antigravity_enabled=True)
+        window.antigravity = Mock()
         panel = AgyControls(window)
         local = datetime.fromtimestamp(self.cli.now)
         plan = AgySchedule(True, WEEKLY, weekly=((local.hour, local.minute),)*7)
