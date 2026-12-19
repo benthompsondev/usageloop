@@ -96,7 +96,7 @@
     const count = row => row.windows.filter(w => w.reset > from && w.reset < until).length;
     let insight;
     if (active) {
-      insight = "Starting again won’t move this reset. Only the waits after it differ.";
+      insight = "Another request won’t move this reset. Both rows use the time you entered. Only the waits afterwards differ.";
     } else if (first === from) {
       insight = "Both clocks start together. Only the waits after each reset differ.";
     } else if (first > from) {
@@ -106,7 +106,7 @@
     } else if (reset >= until) {
       insight = "Neither first reset happens before you finish. Starting early uses allowance without a reset during work.";
     } else {
-      insight = "Your first reset could be " + duration(from - first) + " earlier than starting at work. This shifts timing without adding quota.";
+      insight = "Starting at " + clock(first) + " instead of " + clock(from) + " could move your first reset from " + clock(from + windowLength) + " to " + clock(reset) + ". It won’t add quota.";
     }
     const counts = rows.map(count);
     if (!active && first < from && counts[0] === counts[1] && counts[1]) {
@@ -152,7 +152,7 @@
       add(list, "li", name + " · " + (part ? "reported reset " : "estimated reset ") + precise(reset));
       const bounded = Math.min(reset, right);
       const span = add(bar, "span", "");
-      add(span, "b", part ? "Active" : clock(start).split(" (")[0]);
+      add(span, "b", part ? "Active" : "Start " + clock(start).split(" (")[0]);
       span.style.left = percent(start - left);
       span.style.width = percent(bounded - start);
       last = reset;
@@ -169,7 +169,7 @@
     add(axis, "span", clock(right));
     const resets = row.windows.filter(w => w.reset > from && w.reset < until);
     add(container, "div", resets.length
-      ? "During work · " + resets.map(w => precise(w.reset)).join("  /  ")
+      ? "Resets during work · " + resets.map(w => precise(w.reset)).join("  /  ")
       : "No reset during work", "reset-list");
   }
 
@@ -260,8 +260,45 @@
     byId("zone").value = localZone;
     const now = new Date();
     byId("date").valueAsNumber = Date.UTC(now.getFullYear(), now.getMonth(), now.getDate());
+    if (value("scenario") === "active") {
+      byId("mode").value = "active";
+      byId("anchor").value = "11:00";
+    }
+    if (value("scenario") === "short") byId("until").value = "10:00";
+    byId("copy-status").textContent = shareHint;
+    byId("copy-manually").hidden = true;
     render();
   }
+
+  // Only fixed example IDs travel in the fragment. Ignore query strings and user inputs.
+  const shareHint = byId("copy-status").textContent;
+  const canonical = document.querySelector('link[rel="canonical"]').href;
+  const scenario = byId("scenario");
+  function readExample() {
+    const id = location.hash.slice(1);
+    if (!Array.from(scenario.options).some(option => option.value === id)) return;
+    scenario.value = id;
+    example();
+  }
+  scenario.addEventListener("change", () => {
+    history.replaceState(null, "", "#" + scenario.value);
+    example();
+  });
+  window.addEventListener("hashchange", readExample);
+  byId("copy").addEventListener("click", async () => {
+    const link = canonical + "#" + scenario.value;
+    try {
+      await navigator.clipboard.writeText(link);
+      byId("copy-status").textContent = "Example link copied. Your edits weren’t included.";
+      byId("copy-manually").hidden = true;
+    } catch {
+      const field = byId("copy-manually");
+      field.value = link;
+      field.hidden = false;
+      field.select();
+      byId("copy-status").textContent = "Copy the selected example link. It excludes your edits.";
+    }
+  });
 
   byId("controls").addEventListener("submit", event => event.preventDefault());
   byId("controls").addEventListener("input", event => {
@@ -279,6 +316,8 @@
     }
   });
   window.addEventListener("resize", fitLabels);
+  byId("examples").hidden = false;
   byId("planner").hidden = false;
   example();
+  readExample();
 })();

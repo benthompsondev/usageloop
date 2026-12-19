@@ -49,7 +49,18 @@
   </header>
   <main id="main">
     <h1>Codex 5-hour reset calculator</h1>
-    <p class="intro">Compare two ways to time a workday. For your actual reset, check <a href="check-chatgpt-usage.html">Settings → Usage</a> in ChatGPT or Codex.</p>
+    <p class="intro">Would starting earlier give you a reset before you finish work? Try an example, then change the times. Check <a href="check-chatgpt-usage.html">Settings → Usage</a> for your actual reset.</p>
+    <div id="examples" hidden>
+      <label for="scenario">Try an example</label>
+      <select id="scenario">
+        <option value="workday">9 to 5 with a 6 AM start</option>
+        <option value="active">A window is already running</option>
+        <option value="short">One hour of work</option>
+      </select>
+      <button type="button" class="button secondary" id="copy">Copy example link</button>
+      <small role="status" id="copy-status">Links share the example only. Your edits stay here.</small>
+      <input id="copy-manually" readonly hidden aria-label="Example link to copy">
+    </div>
     <noscript><p>Enable JavaScript to compare times. For a quick estimate, add five elapsed hours to the first qualifying request. A 6 AM start could reset around 11 AM on an ordinary day.</p></noscript>
     <div id="planner" hidden>
       <form id="controls">
@@ -87,7 +98,7 @@
         <label id="fold-choice" hidden>Repeated clock times<select id="fold"><option value="0">First occurrence</option><option value="1">Second occurrence</option></select></label>
         <button class="plain" type="button" id="example">Restore example</button>
       </form>
-      <section id="comparison-panel" aria-label="Timing comparison">
+      <section id="comparison-panel" tabindex="-1" aria-label="Timing comparison">
         <p class="eyebrow" id="status">Illustrative schedule</p>
         <p role="alert" id="error" hidden></p>
         <div id="output">
@@ -104,8 +115,9 @@
           </details>
           <div class="share">
             <button class="button primary" type="button" id="save">Save timing card ↓</button>
-            <small>PNG with clock times and day offsets only. No date, time zone or account details.</small>
+            <a href="https://github.com/benthompsondev/usageloop">UsageLoop on GitHub ↗</a>
           </div>
+          <small>The PNG shows your times without dates or account details. If this helped you plan your day, you can star the repo on GitHub.</small>
           <p id="export-error" role="alert"></p>
         </div>
       </section>
