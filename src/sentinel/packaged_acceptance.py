@@ -11,9 +11,9 @@ import time
 import traceback
 from unittest.mock import patch
 
-from PySide6.QtCore import QPoint, QSettings, QTimer
+from PySide6.QtCore import QPoint, QSettings, Qt, QTimer
 from PySide6.QtGui import QFontDatabase, QTextLayout
-from PySide6.QtWidgets import QApplication, QMessageBox, QSystemTrayIcon
+from PySide6.QtWidgets import QApplication, QLabel, QMessageBox, QPushButton, QSystemTrayIcon, QWidget
 
 from . import i18n
 from .app_controller import ApplicationController
@@ -31,6 +31,26 @@ def require(condition: bool, detail: str) -> None:
     # PyInstaller optimizes away assert statements.
     if not condition:
         raise RuntimeError(detail)
+
+
+def cut_words(root: QWidget) -> list[str]:
+    """Visible text that doesn't fit the space its label or button was given."""
+    cut = []
+    for button in root.findChildren(QPushButton):
+        if button.isVisible() and button.text() and button.width() < button.sizeHint().width():
+            cut.append(button.text())
+    for label in root.findChildren(QLabel):
+        if not label.isVisible() or not label.text():
+            continue
+        if label.wordWrap():
+            short = label.height() + 1 < label.heightForWidth(label.width())
+        else:
+            plain = label.textFormat() != Qt.TextFormat.RichText and label.objectName() != "statusPill"
+            wanted = label.fontMetrics().horizontalAdvance(label.text()) if plain else label.sizeHint().width()
+            short = label.width() + 1 < wanted or label.height() + 2 < label.fontMetrics().height()
+        if short:
+            cut.append(label.text())
+    return cut
 
 
 class SyntheticProvider:
@@ -233,6 +253,22 @@ def check_providers(window, store, target: Path, before: dict) -> None:
         settle()
         require(window.pages.widget(0).horizontalScrollBar().maximum() == 0, "Details scroll sideways")
         capture(window, f"details-{name}.png")
+    # A badge, an earlier day and the longest names all ask for room at once.
+    for age, name in ((5 * 3600, "older"), (50 * 3600, "days-old")):
+        for reader in (window.antigravity, window.claude):
+            reader.checked = observed - age
+        for width in (720, 1024, 1196, 1366):
+            for view in ("overview", "agy", "claude"):
+                window.show_dashboard_view(view)
+                window.resize(width, 900)
+                window.refresh_clock()
+                settle()
+                page = window.dashboard_views[view]
+                # Without system fonts every letter is a box, so widths mean nothing.
+                cut = cut_words(page) if QFontDatabase.families() else []
+                require(not cut, f"Cut off at {width} in {view}: {cut}")
+                if view == "overview" and width in (1024, 1196):
+                    capture(window, f"overview-{name}-{width}.png")
     window.show_dashboard_view("overview")
     controller.settings = original
     for controls in (window.agy_controls, window.claude_controls):

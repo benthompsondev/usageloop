@@ -1424,6 +1424,13 @@ class MiniUsageWindow(QDialog):
         actions.addWidget(self.always_on_top)
         actions.addStretch()
         layout.addLayout(actions)
+        self.actions = actions
+        self._fit_actions()
+
+    def _fit_actions(self) -> None:
+        """Never narrower than the button and switch need in this language."""
+        self.ensurePolished()
+        self.setMinimumWidth(max(300, self.actions.sizeHint().width() + 24))
 
     @staticmethod
     def _fact_row(icon: str, label: QLabel) -> QWidget:
@@ -1446,6 +1453,7 @@ class MiniUsageWindow(QDialog):
         self.refresh_button.setText(tr("Refresh all") if views else tr("Refresh usage"))
         if views:
             self.refresh_button.setEnabled(not busy)
+        self._fit_actions()
         self._fit_height()
         if before != [panel.isHidden() for panel in self.provider_panels.values()]:
             self.resize(self.width(), self.minimumHeight())
