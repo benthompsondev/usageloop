@@ -617,6 +617,7 @@ class ProjectSwitchTests(RunnerCase):
         self.assertEqual(1, len(asked))
 
     def test_only_a_clear_yes_from_github_allows_starts(self):
+        from http.client import BadStatusLine
         from io import BytesIO
         from urllib.error import HTTPError, URLError
         from sentinel import claude_runtime
@@ -638,9 +639,16 @@ class ProjectSwitchTests(RunnerCase):
         def unreachable(request, timeout):
             raise URLError("offline")
 
-        def down(request, timeout):
-            raise HTTPError(request.full_url, 503, "Unavailable", {}, None)
-        for failing in (unreachable, down):
+        def garbled(request, timeout):
+            raise BadStatusLine("")
+
+        def refused(code):
+            def answer(request, timeout):
+                raise HTTPError(request.full_url, code, "No", {}, None)
+            return answer
+        # Only GitHub saying the file isn't there is an answer. A proxy, a rate limit
+        # or an outage says nothing about the project's choice.
+        for failing in (unreachable, garbled, *map(refused, (403, 407, 408, 429, 500, 503))):
             with patch.object(claude_runtime, "urlopen", failing), self.assertRaises(OSError):
                 claude_runtime.starts_switch()
         self.assertTrue(claude_runtime.SWITCH_URL.startswith(

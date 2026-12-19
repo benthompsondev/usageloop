@@ -216,9 +216,9 @@ Starts are switched off in two places:
   Settings button or start history, and the scheduler won’t run even if a saved schedule exists.
 - **`switches.json`** at the root of this repo, for every copy at once. Right before a start would
   go out, and only then, UsageLoop reads it from GitHub. Anything but `"claude_starts": true` sends
-  nothing: `false`, a missing file or a broken one. If GitHub can't be reached it sends nothing and
-  tries again in 15 minutes. A change on `main` reaches every copy within minutes, with no release.
-  It says `false` today.
+  nothing: `false`, a missing file or a broken one. If GitHub doesn't answer (it's down, offline,
+  behind a proxy or rate limiting) it sends nothing, says so, and tries again in 15 minutes. A
+  change on `main` reaches every copy within minutes, with no release. It says `false` today.
 
 Turning starts on also asks once more: what Anthropic hasn't said, that the switch exists, and to
 keep usage credits off. Saying no leaves the schedule off.

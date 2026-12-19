@@ -12,6 +12,7 @@ overrules a window that was just confirmed. See tests/data/claude-window-observe
 from __future__ import annotations
 
 from dataclasses import replace
+from http.client import HTTPException
 from typing import Callable
 from urllib.error import HTTPError
 from urllib.request import Request, urlopen
@@ -53,16 +54,19 @@ SWITCH_URL = (f"https://raw.githubusercontent.com/{PRODUCT.github_owner}/{PRODUC
 def starts_switch(timeout: float = 10) -> bool:
     """Whether the project still allows Claude starts. Only a clear yes counts.
 
-    A missing or broken file means no. Raises OSError when GitHub can't be reached or is down.
+    A missing or broken file means no. Raises OSError when GitHub didn't answer: it's down,
+    it can't be reached, or a proxy or rate limit got in the way.
     """
     request = Request(SWITCH_URL, headers={"User-Agent": f"{PRODUCT.github_repo}/{PRODUCT.version}"})
     try:
         with urlopen(request, timeout=timeout) as response:
             data = json.loads(response.read(4096))
     except HTTPError as error:
-        if error.code >= 500:
+        if error.code not in (404, 410):
             raise
         return False
+    except HTTPException as error:
+        raise OSError("GitHub's reply could not be read") from error
     except ValueError:
         return False
     return isinstance(data, dict) and data.get("claude_starts") is True
