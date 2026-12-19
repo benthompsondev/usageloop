@@ -243,6 +243,10 @@ class ScheduleControls(QObject):
     def last_text(self, now) -> str:
         return ""
 
+    def running_until(self) -> float | None:
+        """When the window known to be running ends, so the menu doesn't offer another."""
+        return self.reset
+
     def idle_text(self) -> str:
         """What the row says before any schedule exists."""
         return tr("No automatic starts. UsageLoop only reads your usage.")
@@ -423,7 +427,7 @@ class ScheduleControls(QObject):
     def render(self):
         now = time.time()
         idle = self.active is None
-        running = bool(self.reset and self.reset > now)
+        running = (self.running_until() or 0) > now
         self.sync.setEnabled(self.supported and idle)
         self.start.setEnabled(self.supported and idle and not running)
         self.start.setText(tr("A window is already running") if running else tr("Start a window now…"))

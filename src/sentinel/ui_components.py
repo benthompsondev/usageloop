@@ -14,7 +14,7 @@ from PySide6.QtGui import (
 )
 from PySide6.QtWidgets import (
     QAbstractSpinBox, QCheckBox, QComboBox, QFrame, QGridLayout, QHBoxLayout, QLabel,
-    QProgressBar, QPushButton, QSizePolicy, QStyle, QStyleOptionSpinBox, QTabBar, QTimeEdit,
+    QProgressBar, QPushButton, QScrollArea, QSizePolicy, QStyle, QStyleOptionSpinBox, QTabBar, QTimeEdit,
     QVBoxLayout, QWidget,
 )
 
@@ -386,6 +386,23 @@ def card_header(title: str | QLabel, icon: str, *, object_name: str = "cardTitle
     row.addWidget(icon_label(icon, TOKENS.accent, icon_size), 0, Qt.AlignmentFlag.AlignVCenter)
     row.addWidget(label, 1, Qt.AlignmentFlag.AlignVCenter)
     return row, label
+
+
+def page_scroll() -> QScrollArea:
+    """A page that scrolls up and down, and is the same width whether or not it has to.
+
+    If the scroll bar took its space only when needed, a page that gets shorter
+    as it gets narrower could switch between the two widths forever.
+    """
+    scroll = QScrollArea()
+    scroll.setWidgetResizable(True)
+    scroll.setFrameShape(QFrame.Shape.NoFrame)
+    scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+    scroll.setVerticalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOn)
+    bar = scroll.verticalScrollBar()
+    bar.setEnabled(False)  # drawn empty until there is something to scroll
+    bar.rangeChanged.connect(lambda low, high: bar.setEnabled(high > low))
+    return scroll
 
 
 def pin_wrapped_heights(root: QWidget) -> None:
