@@ -38,6 +38,8 @@ class PackagedAcceptanceTests(unittest.TestCase):
                     "mini-usage.png", "settings-1366x768.png", "settings-720x560.png", "token-activity.png",
                     *(["agy-schedule.png"] if os.name == "nt" else []),
                     "providers-mini.png", "overview-720.png", "overview-1366.png", "details-agy.png", "details-claude.png",
+                    "overview-older-1024.png", "overview-older-1196.png",
+                    "overview-days-old-1024.png", "overview-days-old-1196.png",
                     "update-available.png", "usage-snapshot.png", "weekly-schedule.png",
                     "usage-history.png", "allowance-guide.png", "welcome.png",
                 }, screenshots, entry["language"])

@@ -138,9 +138,10 @@ class Overview(QWidget):
         self.grid.set_cards([self.cards[key] for key in self.cards if key in views])
         for key, view in views.items():
             # Extra limits, such as one model's own week, belong in the details.
-            self.cards[key].present(replace(view, windows=view.windows[:2]), now=now)
             base = {"codex": tr("Shared allowance"), "agy": "Gemini", "claude": tr("Direct subscription")}[key]
             self.cards[key].subtitle.setText(" · ".join(part for part in (base, plans.get(key, "")) if part))
+            self.cards[key].present(replace(view, windows=view.windows[:2]), now=now)
+        self.grid.match()
         for key, row in self.rows.items():
             row.setVisible(key in views)
         self.partner.setVisible(partner is not None and bool(partner.windows))
@@ -203,6 +204,7 @@ class ProviderDetails(QWidget):
     def present(self, views: list[ProviderView], codex: ProviderView, *, now: float) -> None:
         for card, view in zip(self.cards, views):
             card.present(view, now=now)
+        self.grid.match()
         self.codex.present(*headline(codex, now))
 
 

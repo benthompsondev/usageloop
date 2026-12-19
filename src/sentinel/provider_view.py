@@ -13,8 +13,8 @@ from html import escape
 from math import floor
 import re
 
-from PySide6.QtCore import QSize, Qt, Signal
-from PySide6.QtGui import QKeyEvent
+from PySide6.QtCore import QRect, QSize, Qt, Signal
+from PySide6.QtGui import QFont, QFontMetrics, QKeyEvent
 from PySide6.QtWidgets import (
     QBoxLayout, QFrame, QGridLayout, QHBoxLayout, QLabel, QMenu, QPushButton, QSizePolicy,
     QVBoxLayout, QWidget,
@@ -191,6 +191,36 @@ def named_label(name: str, text: str = "", *, wrap: bool = False) -> QLabel:
     return label
 
 
+def text_width(label: QLabel) -> int:
+    """How wide the words are on one line, whether or not the label wraps them."""
+    label.ensurePolished()
+    return label.fontMetrics().horizontalAdvance(label.text()) + 2
+
+
+def keep_height(widget: QWidget) -> None:
+    """Hold the height wrapped words need at this width, so a short page can't squeeze them."""
+    layout = widget.layout()
+    # Innermost first. A nested row otherwise answers with the size of the words it had before.
+    for child in reversed(widget.findChildren(QWidget)):
+        if child.layout() is not None:
+            child.layout().invalidate()
+            child.layout().activate()
+    layout.invalidate()
+    layout.activate()
+    if layout.hasHeightForWidth():
+        hold_height(widget, layout.totalHeightForWidth(widget.width()))
+
+
+def hold_height(widget: QWidget, height: int) -> None:
+    """Set a minimum height and lay the contents out in it.
+
+    While a page is being shown, Qt grows a widget to its new minimum without
+    telling its layout, which would leave the contents squeezed into the old height.
+    """
+    widget.setMinimumHeight(max(0, height))
+    widget.layout().setGeometry(widget.contentsRect())
+
+
 class WindowBlock(QWidget):
     """One window's readings, as the card's headline or its smaller second row."""
 
@@ -209,7 +239,11 @@ class WindowBlock(QWidget):
         if primary:
             self.title = named_label("usageLabel")
             self.countdown = named_label("usageCountdown", wrap=True)
-            layout.addWidget(self.title)
+            #: Takes the card's status when there is no room for it beside the name.
+            self.heading = QHBoxLayout()
+            self.heading.setSpacing(9)
+            self.heading.addWidget(self.title, 1)
+            layout.addLayout(self.heading)
             layout.addWidget(self.value)
             layout.addWidget(self.countdown)
             layout.addSpacing(12)
@@ -302,11 +336,14 @@ class UsageCard(QFrame):
         self.wide = False
         self.view = ProviderView()
         self._now = 0.0
+        #: Every card in the same row, so their readings line up.
+        self.row: list[UsageCard] = [self]
         root = QVBoxLayout(self)
         root.setContentsMargins(26, 18, 26, 12)
         root.setSpacing(0)
         header = QHBoxLayout()
         header.setSpacing(16)
+        self.header = header
         header.addWidget(icon_label(icon, palette.accent, 46), 0, Qt.AlignmentFlag.AlignVCenter)
         names = QVBoxLayout()
         names.setSpacing(0)
@@ -316,7 +353,9 @@ class UsageCard(QFrame):
         names.addWidget(self.subtitle)
         header.addLayout(names, 1)
         self.pill = StatusPill()
+        self.pill.hide()
         header.addWidget(self.pill, 0, Qt.AlignmentFlag.AlignTop)
+        self._spot = header
         # Every card's heading sits at the same height, with or without a status.
         for part in (self.title, self.subtitle):
             part.setSizePolicy(part.sizePolicy().horizontalPolicy(), QSizePolicy.Policy.Fixed)
@@ -346,6 +385,11 @@ class UsageCard(QFrame):
         empty = QVBoxLayout(self.empty)
         empty.setContentsMargins(0, 8, 0, 10)
         empty.setSpacing(10)
+        self.empty_top = QWidget()
+        self.empty_heading = QHBoxLayout(self.empty_top)
+        self.empty_heading.setContentsMargins(0, 0, 0, 0)
+        self.empty_heading.addStretch(1)
+        empty.addWidget(self.empty_top)
         empty.addStretch(1)
         self.empty_title = named_label("usageEmptyTitle", wrap=True)
         self.empty_detail = named_label("usageEmptyDetail", wrap=True)
@@ -363,10 +407,10 @@ class UsageCard(QFrame):
 
         root.addSpacing(8)
         self.note = named_label("usageEmptyDetail", wrap=True)
+        self.note.setContentsMargins(0, 0, 0, 8)
         root.addWidget(self.note)
         root.addStretch(1)
-        footer = QHBoxLayout()
-        footer.setSpacing(10)
+        self.footer = footer = QBoxLayout(QBoxLayout.Direction.LeftToRight)
         self.details = QPushButton(tr("View details"))
         self.details.setObjectName("providerLink")
         self.details.setProperty("provider", provider)
@@ -406,6 +450,54 @@ class UsageCard(QFrame):
         for item in (self.primary, *self.secondary):
             item.set_size(block)
         repolish(self.title, "compact", width < 330)
+        self._fit_heading(width, block)
+
+    def _title_metrics(self, width: int) -> QFontMetrics:
+        self.title.ensurePolished()
+        font = QFont(self.title.font())
+        font.setPixelSize(20 if width < 330 else 24)
+        return QFontMetrics(font)
+
+    def _fit_heading(self, width: int, block: int) -> None:
+        """The status sits beside the name while both fit in full, and above the readings when they don’t.
+
+        One crowded name moves every status in the row, so the cards keep matching.
+        """
+        room = width - 62  # the icon and the space after it
+        names = [(card.title.text(), card._title_metrics(width)) for card in self.row]
+        details = [(card.subtitle.text(), card.subtitle.fontMetrics()) for card in self.row]
+        low = any(card.has_status and max(metrics.horizontalAdvance(text) for text, metrics in pair) + 18
+                  + card.pill.sizeHint().width() > room for card, *pair in zip(self.row, names, details))
+        spot = self.header if not low else self.empty_heading if self.readings.isHidden() else self.primary.heading
+        if spot is not self._spot:
+            self._spot.removeWidget(self.pill)
+            spot.addWidget(self.pill, 0, Qt.AlignmentFlag.AlignTop if spot is self.header else Qt.AlignmentFlag.AlignVCenter)
+            self._spot = spot
+        # The same heights with or without a status or a second line, again so the cards match.
+        status = max(card.pill.sizeHint().height() for card in self.row) if low else 0
+        self.primary.title.setMinimumHeight(status)
+        self.empty_top.setFixedHeight(status)
+        self.empty_top.setVisible(low)
+        spare = block - text_width(self.primary.title) - self.pill.sizeHint().width()
+        self.primary.heading.setSpacing(max(2, min(9, spare)))
+        self.primary.title.setWordWrap(spot is self.primary.heading and spare < 2)
+        for label, row in ((self.title, names), (self.subtitle, details)):
+            wraps = any(metrics.horizontalAdvance(text) + 2 > room for text, metrics in row)
+            label.setWordWrap(wraps)
+            label.setMinimumHeight(max(
+                metrics.boundingRect(QRect(0, 0, room, 1000), Qt.TextFlag.TextWordWrap, text).height() if wraps
+                else metrics.height() for text, metrics in row))
+            label.setAlignment(Qt.AlignmentFlag.AlignLeft | (
+                Qt.AlignmentFlag.AlignTop if wraps else Qt.AlignmentFlag.AlignVCenter))
+
+    @property
+    def has_status(self) -> bool:
+        return bool(self._status(self.view)[0])
+
+    def _status(self, view: ProviderView) -> tuple[str, str]:
+        if not view.pill and view.stale and any(window_state(w, self._now) != "missing" for w in view.windows):
+            return "Older reading", "warning"
+        return view.pill, view.tone
 
     def resizeEvent(self, event) -> None:  # noqa: N802
         super().resizeEvent(event)
@@ -417,16 +509,14 @@ class UsageCard(QFrame):
         windows = [w for w in view.windows if window_state(w, now) != "missing"]
         self.readings.setVisible(bool(windows))
         self.empty.setVisible(not windows)
-        pill, tone = view.pill, view.tone
-        if not pill and view.stale and windows:
-            pill, tone = "Older reading", "warning"
+        pill, tone = self._status(view)
         self.pill.setVisible(bool(pill))
         if pill and (self.pill.text() != tr(pill) or self.pill.property("tone") != tone):
             self.pill.set_status(pill, tone)
+        self.others.setVisible(len(windows) > 1)
+        self.rule.setVisible(len(windows) > 1)
+        self._fit()
         if windows:
-            self.others.setVisible(len(windows) > 1)
-            self.rule.setVisible(len(windows) > 1)
-            self._fit()
             self.primary.present(windows[0], now=now, stale=view.stale, show_date=True)
             for index, block in enumerate(self.secondary, 1):
                 block.present(windows[index] if index < len(windows) else None, now=now,
@@ -441,6 +531,17 @@ class UsageCard(QFrame):
         self.note.setVisible(bool(view.note and windows))
         self.checked.setText(tr("Checked {0}").format(checked_time(view.checked_at, now)) if view.checked_at else "")
         self.checked.setToolTip(activity_time(view.checked_at) if view.checked_at else "")
+        # An older reading names its day, which can need a line of its own above the link.
+        link = 0 if self.details.isHidden() else self.details.sizeHint().width() + 10
+        margins = self.layout().contentsMargins()
+        room = self.width() - margins.left() - margins.right()
+        stacked = link + text_width(self.checked) > room
+        self.checked.setWordWrap(text_width(self.checked) > room)
+        self.footer.setDirection(QBoxLayout.Direction.BottomToTop if stacked else QBoxLayout.Direction.LeftToRight)
+        self.footer.setSpacing(2 if stacked else 10)
+        # Absolute, because the button itself is laid out right to left for its arrow.
+        self.footer.setAlignment(self.details, Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignAbsolute)
+        keep_height(self)
 
 
 class UsageStrip(QFrame):
@@ -468,8 +569,10 @@ class UsageStrip(QFrame):
         row.addLayout(self.names, 1)
         self.value = named_label("stripValue")
         self.second = named_label("stripDetail")
-        row.addWidget(self.value, 0, Qt.AlignmentFlag.AlignVCenter)
-        row.addWidget(self.second, 0, Qt.AlignmentFlag.AlignVCenter)
+        self.amounts = QBoxLayout(QBoxLayout.Direction.LeftToRight)
+        self.amounts.addWidget(self.value)
+        self.amounts.addWidget(self.second)
+        row.addLayout(self.amounts)
         row.addWidget(icon_label("chevron_right", TOKENS.text_soft, 18), 0, Qt.AlignmentFlag.AlignVCenter)
 
     def present(self, value: str, second: str = "", *, detail: str | None = None) -> None:
@@ -483,11 +586,24 @@ class UsageStrip(QFrame):
         self._fit()
 
     def _fit(self) -> None:
-        taken = self.value.sizeHint().width() + (self.second.sizeHint().width() + 14 if self.second.text() else 0)
-        needed = self.title.sizeHint().width() + self.detail.sizeHint().width() + 12
-        stacked = needed + taken + 130 > self.width()
+        """One line when it fits, then the names over each other, then the amounts, then wrapped words."""
+        value, second = text_width(self.value), text_width(self.second) if self.second.text() else 0
+        title, detail = text_width(self.title), text_width(self.detail)
+        room = self.width() - 130 - value - (second + 14 if second else 0)
+        stacked = title + detail + 12 > room
+        tall = stacked and bool(second) and max(title, detail) > room
+        if tall:
+            room = self.width() - 130 - max(value, second)
         self.names.setDirection(QBoxLayout.Direction.TopToBottom if stacked else QBoxLayout.Direction.LeftToRight)
         self.names.setSpacing(1 if stacked else 12)
+        self.amounts.setDirection(QBoxLayout.Direction.TopToBottom if tall else QBoxLayout.Direction.LeftToRight)
+        self.amounts.setSpacing(1 if tall else 14)
+        for label in (self.value, self.second):
+            label.setAlignment((Qt.AlignmentFlag.AlignRight if tall else Qt.AlignmentFlag.AlignLeft)
+                               | Qt.AlignmentFlag.AlignVCenter)
+        self.title.setWordWrap(stacked and title > room)
+        self.detail.setWordWrap(stacked and detail > room)
+        keep_height(self)
 
     def resizeEvent(self, event) -> None:  # noqa: N802
         super().resizeEvent(event)
@@ -540,11 +656,19 @@ class CardGrid(QWidget):
             self.grid.setColumnStretch(column, 1 if column < columns else 0)
         for index, card in enumerate(self.cards):
             row, column = divmod(index, columns)
+            if isinstance(card, UsageCard):
+                card.row = [other for other in self.cards[row * columns:(row + 1) * columns] if isinstance(other, UsageCard)]
             alone = columns > 1 and index == count - 1 and column == 0
             self.grid.addWidget(card, row, column, 1, columns if alone else 1)
             card.show()
             if isinstance(card, UsageCard):
                 card.set_wide(alone or columns == 1)
+
+    def match(self) -> None:
+        """Settle the cards against each other once they all have their newest readings."""
+        for card in self.cards:
+            if isinstance(card, UsageCard):
+                card.present(card.view, now=card._now)
 
     def resizeEvent(self, event) -> None:  # noqa: N802
         super().resizeEvent(event)
@@ -653,7 +777,7 @@ class ScheduleRow(QFrame):
         self.detail.setWordWrap(not line)
         # The page can measure itself wider than it is, which would squeeze wrapped words.
         self.box.activate()  # Nested rows otherwise answer with the size of the words they had before.
-        self.setMinimumHeight(max(0, self.heightForWidth(self.width())))
+        hold_height(self, self.heightForWidth(self.width()))
 
 
 class SchedulePanel(QFrame):
@@ -667,7 +791,8 @@ class SchedulePanel(QFrame):
         named = QHBoxLayout()
         named.setSpacing(12)
         named.addWidget(icon_label("calendar", TOKENS.text_soft, 24), 0, Qt.AlignmentFlag.AlignVCenter)
-        named.addWidget(named_label("schedulePanelTitle", title or tr("Schedules")))
+        self.title = named_label("schedulePanelTitle", title or tr("Schedules"))
+        named.addWidget(self.title)
         named.addStretch(1)
         self.header.addLayout(named)
         self.explainer = named_label("usageDate", tr(
@@ -682,7 +807,8 @@ class SchedulePanel(QFrame):
 
     def resizeEvent(self, event) -> None:  # noqa: N802
         super().resizeEvent(event)
-        needed = self.explainer.fontMetrics().horizontalAdvance(self.explainer.text()) + 220
+        # The margins, the icon and the gaps around the title.
+        needed = text_width(self.explainer) + max(220, text_width(self.title) + 100)
         beside = needed <= self.width()
         self.header.setDirection(QBoxLayout.Direction.LeftToRight if beside else QBoxLayout.Direction.TopToBottom)
         self.header.setSpacing(24 if beside else 6)
