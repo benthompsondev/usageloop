@@ -197,6 +197,11 @@ def text_width(label: QLabel) -> int:
     return label.fontMetrics().horizontalAdvance(label.text()) + 2
 
 
+def wrapped_height(metrics: QFontMetrics, text: str, width: int) -> int:
+    """How tall the words are when they wrap, with the same small allowance as text_width."""
+    return metrics.boundingRect(QRect(0, 0, width - 2, 1000), Qt.TextFlag.TextWordWrap, text).height()
+
+
 def keep_height(widget: QWidget) -> None:
     """Hold the height wrapped words need at this width, so a short page can't squeeze them."""
     layout = widget.layout()
@@ -207,8 +212,8 @@ def keep_height(widget: QWidget) -> None:
             child.layout().activate()
     layout.invalidate()
     layout.activate()
-    if layout.hasHeightForWidth():
-        hold_height(widget, layout.totalHeightForWidth(widget.width()))
+    # Back to the plain minimum once nothing wraps, or it stays as tall as it was when narrow.
+    hold_height(widget, layout.totalHeightForWidth(widget.width()) if layout.hasHeightForWidth() else 0)
 
 
 def hold_height(widget: QWidget, height: int) -> None:
@@ -439,7 +444,12 @@ class UsageCard(QFrame):
 
     def _fit(self) -> None:
         margins = self.layout().contentsMargins()
-        width = self.width() - margins.left() - margins.right()
+        outer, count = self.width(), len(self.row)
+        if count > 1:
+            # Columns can differ by a pixel. Going by the narrowest keeps the cards alike.
+            grid = self.parentWidget()
+            outer = (grid.width() - (count - 1) * grid.layout().spacing()) // count
+        width = outer - margins.left() - margins.right()
         split = self.wide and width >= 520 and not self.others.isHidden()
         self.body.setDirection(QBoxLayout.Direction.LeftToRight if split else QBoxLayout.Direction.TopToBottom)
         self.body.setSpacing(28 if split else 14)
@@ -474,19 +484,23 @@ class UsageCard(QFrame):
             spot.addWidget(self.pill, 0, Qt.AlignmentFlag.AlignTop if spot is self.header else Qt.AlignmentFlag.AlignVCenter)
             self._spot = spot
         # The same heights with or without a status or a second line, again so the cards match.
-        status = max(card.pill.sizeHint().height() for card in self.row) if low else 0
-        self.primary.title.setMinimumHeight(status)
+        pills = [card.pill.sizeHint() for card in self.row if card.has_status] if low else []
+        status = max((pill.height() for pill in pills), default=0)
         self.empty_top.setFixedHeight(status)
         self.empty_top.setVisible(low)
-        spare = block - text_width(self.primary.title) - self.pill.sizeHint().width()
-        self.primary.heading.setSpacing(max(2, min(9, spare)))
-        self.primary.title.setWordWrap(spot is self.primary.heading and spare < 2)
+        label = self.primary.title
+        beside = block - max((pill.width() for pill in pills), default=0) - 6
+        wraps = text_width(label) > beside
+        if wraps:
+            status = max(status, wrapped_height(label.fontMetrics(), label.text(), beside))
+        label.setWordWrap(wraps and spot is self.primary.heading)
+        label.setMinimumHeight(status)
+        self.primary.heading.setSpacing(6)
         for label, row in ((self.title, names), (self.subtitle, details)):
             wraps = any(metrics.horizontalAdvance(text) + 2 > room for text, metrics in row)
             label.setWordWrap(wraps)
-            label.setMinimumHeight(max(
-                metrics.boundingRect(QRect(0, 0, room, 1000), Qt.TextFlag.TextWordWrap, text).height() if wraps
-                else metrics.height() for text, metrics in row))
+            label.setMinimumHeight(max(wrapped_height(metrics, text, room) if wraps else metrics.height()
+                                       for text, metrics in row))
             label.setAlignment(Qt.AlignmentFlag.AlignLeft | (
                 Qt.AlignmentFlag.AlignTop if wraps else Qt.AlignmentFlag.AlignVCenter))
 

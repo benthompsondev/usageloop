@@ -13,9 +13,11 @@ from unittest.mock import MagicMock, patch
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
 from PySide6.QtCore import QPoint, QProcess, QRect
+from PySide6.QtGui import QFontDatabase
 from PySide6.QtTest import QTest
-from PySide6.QtWidgets import QApplication
+from PySide6.QtWidgets import QApplication, QWidget
 
+from sentinel import i18n
 from sentinel.agy import Bucket
 from sentinel.agy_runtime import StartRecord
 from sentinel.agy_schedule import AgySchedule
@@ -33,6 +35,7 @@ from sentinel.usage_reader import REFRESH_SECONDS, Problem, ReadingCache, UsageR
 import test_desktop as desktop_fixtures
 
 NOW = 1_800_000_000.0
+LANGUAGE_CODES = ("en", "zh_CN", "es", "pt_BR", "fr", "ja")
 
 
 def settle(times=5):
@@ -334,6 +337,41 @@ class CardTests(unittest.TestCase):
                         self.assertGreaterEqual(label.width(), label.fontMetrics().horizontalAdvance(label.text()))
                 for label in (strip.value, strip.second):
                     self.assertGreaterEqual(label.width(), label.fontMetrics().horizontalAdvance(label.text()))
+
+    def test_a_strip_is_no_taller_after_it_was_narrow(self):
+        from sentinel.provider_view import UsageStrip
+        page = QWidget()
+        page.setStyleSheet(desktop_stylesheet())
+        self.addCleanup(page.close)
+        strip = UsageStrip("partner", "Antigravity partner models", "Claude & GPT via Google · Older reading", "partner")
+        strip.setParent(page)
+        page.show()
+        heights = []
+        # A page passes through very small widths while it is put together.
+        for width in (2400, 100, 2400):
+            strip.resize(width, 60)
+            strip.present("100% remaining", "Weekly 97% left")
+            settle()
+            heights.append(strip.minimumHeight())
+        self.assertGreater(heights[1], heights[0] + 60)
+        self.assertEqual(heights[0], heights[2])
+
+    def test_cards_in_a_row_stay_level_at_every_width_in_every_language(self):
+        if not QFontDatabase.families():
+            self.skipTest("Needs real letter widths")
+        fresh = ProviderView((WindowView("five_hour", 72, NOW + 6_120), WindowView("weekly", 83, NOW + 300_000)), checked_at=NOW)
+        old = replace(fresh, stale=True)
+        for language in LANGUAGE_CODES:
+            with patch.object(i18n, "_language", language):
+                grid, cards = self.row_of_cards()
+                # Three columns can't share every width evenly, so step through each remainder.
+                for width in range(931, 1100, 2 if language == "fr" else 17):
+                    self.show(grid, width, (fresh, old, old))
+                    with self.subTest(language=language, width=width):
+                        for part in ("title", "value", "countdown"):
+                            tops = {getattr(card.primary, part).mapTo(grid, QPoint(0, 0)).y() for card in cards}
+                            self.assertEqual(1, len(tops), part)
+                        self.assertEqual(1, len({card.title.font().pixelSize() for card in cards}))
 
 
 class DashboardTests(unittest.TestCase):
