@@ -220,12 +220,25 @@ starts. Only a full, moving five-hour allowance with enough weekly quota
 can trigger a short Gemini request. A weekly-only account can still show
 usage. It can’t start a five-hour window. Low weekly quota suspends starts.
 
+The Gemini card tells a running window from an idle one by how the reset time behaves:
+
+- **A countdown** means the window is running, even at 100%. If Google renewed it,
+  the card says **Google renewed the window. No request needed.**
+- **No window running** means the reset time keeps moving, always about five
+  hours away. The countdown starts with first use.
+- **Reset time not confirmed yet** means one reading wasn’t enough to tell. This can
+  happen right after a reset or the first time you check. The next check usually settles it.
+
+A renewal isn’t a promise of another one. Google’s clock can also go back to idle
+when Gemini isn’t being used.
+
 **Once each day** gives you one five-hour window. A 4 AM start ends around 9 AM, so
 **No window running** that evening is normal. The Gemini row shows your last start, how
 long its window was confirmed for, and the next start. If a chosen time passed
 without a request, it says why: a window was already running, the PC was
-asleep, UsageLoop was closed, or a check failed. If a window is already running at
-your chosen time, that day’s start is skipped. UsageLoop doesn’t send one later.
+asleep, UsageLoop was closed, Google had already renewed the window, or a check
+failed. If a window is already running at your chosen time, that day’s start is
+skipped. UsageLoop doesn’t send one later.
 
 A start can still happen up to ten minutes after the time you chose. If a check
 fails before anything is sent, UsageLoop tries again inside those ten minutes.

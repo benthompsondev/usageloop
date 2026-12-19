@@ -42,6 +42,8 @@ class WindowView:
     label: str = ""
     #: What an unused window is waiting for, in the provider's own terms.
     idle_hint: str = ""
+    #: Full, with a reset time that could be a running window's or just a moving one.
+    unclear: bool = False
 
 
 @dataclass(frozen=True)
@@ -116,11 +118,14 @@ def percent_markup(value: float, template: str, *, number_px: int, word_px: int,
 
 
 def window_state(window: WindowView | None, now: float) -> str:
-    """missing, passed, running, idle (nothing used yet) or unknown (no reset time given)."""
+    """missing, passed, running, idle (nothing used yet), unclear (full, but it takes
+    another reading to tell) or unknown (no reset time given)."""
     if window is None or (window.remaining is None and window.reset_at is None):
         return "missing"
     if window.reset_at is not None:
         return "passed" if window.reset_at <= now else "running"
+    if window.unclear:
+        return "unclear"
     return "idle" if window.remaining is not None and window.remaining >= 100 else "unknown"
 
 
@@ -136,6 +141,7 @@ def countdown_text(window: WindowView, now: float) -> str:
     if state == "idle" and window.name != "five_hour":
         return tr("Not used yet")
     return {"passed": tr("This window has reset"), "idle": tr("No window running"),
+            "unclear": tr("Reset time not confirmed yet"),
             "unknown": tr("Reset time unavailable")}.get(state, "")
 
 
@@ -145,7 +151,7 @@ def date_text(window: WindowView, now: float) -> str:
         return _schedule_time(window.reset_at, now=now)
     if state == "passed":
         return tr("Refresh to see your new allowance")
-    return window.idle_hint if state == "idle" else ""
+    return window.idle_hint if state in {"idle", "unclear"} else ""
 
 
 def summary_line(name: str, view: ProviderView, now: float) -> str:

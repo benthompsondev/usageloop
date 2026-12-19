@@ -7,7 +7,8 @@ import time
 
 from PySide6.QtCore import QProcess, QProcessEnvironment, QTemporaryDir, QTimer
 
-from .agy import MINIMUM_VERSION, find_agy_executable, parse_usage_payload, parse_version, version_text
+from .agy import Bucket, MINIMUM_VERSION, find_agy_executable, parse_usage_payload, parse_version, version_text
+from .agy_clock import HELD_SECONDS, SAME_RESET, Clock, judge, same_reset
 from .i18n import tr
 from .provider_view import ProviderView, WindowView
 from .usage_reader import Problem, UsageReader
@@ -21,6 +22,11 @@ class AntigravityReader(UsageReader):
 
     def __init__(self, enabled: bool, background: bool = False, **options):
         self.process = None
+        #: Per group: when its reset time was first read and what it said, whether that
+        #: time has been moving with the clock, and the last one known to be fixed.
+        self.since: dict[str, tuple[float, float | None]] = {}
+        self.moved: dict[str, bool] = {}
+        self.fixed: dict[str, float] = {}
         self.timeout = QTimer()
         self.timeout.setSingleShot(True)
         super().__init__(enabled, background, **options)
@@ -109,17 +115,60 @@ class AntigravityReader(UsageReader):
             return
         self.present(buckets, now)
 
+    def set_enabled(self, enabled, background=False):
+        for kept in (self.since, self.moved, self.fixed):
+            kept.clear()
+        super().set_enabled(enabled, background)
+
+    def _five(self, group: str) -> Bucket | None:
+        return next((b for b in self.buckets if b.group == group and b.window == "5h"), None)
+
+    def _keep(self, buckets, now):
+        """Set each new reset time against the reading before it."""
+        groups = {b.group for b in buckets}
+        before = {group: (self._five(group), self.clock(group)) for group in groups}
+        earlier = self.checked
+        super()._keep(buckets, now)
+        for group in groups:
+            (old, clock), new = before[group], self._five(group)
+            if clock.state == "running" and not clock.renewed:
+                self.fixed[group] = clock.reset_at  # Renewals are counted on from here.
+            if not old or not new or old.reset_at is None or new.reset_at is None:
+                self.since[group], self.moved[group] = (now, new.reset_at if new else None), False
+                continue
+            # Against the first of them. Checks a few seconds apart would
+            # otherwise make a moving time look like it holds still.
+            if not same_reset(self.since.setdefault(group, (earlier, old.reset_at))[1], new.reset_at):
+                waited = now - earlier
+                self.since[group] = now, new.reset_at
+                self.moved[group] = (old.remaining == 100 and waited >= HELD_SECONDS
+                                     and abs(new.reset_at - old.reset_at - waited) <= SAME_RESET)
+        for kept in (self.since, self.moved, self.fixed):
+            for group in set(kept) - groups:
+                del kept[group]
+
+    def clock(self, group: str = "Gemini", known: float | None = None) -> Clock:
+        """What the readings so far say about this group's five-hour window.
+
+        ``known`` is a reset time something else confirmed, such as the schedule.
+        """
+        return judge(self._five(group), self.checked, since=self.since.get(group, (self.checked, None))[0],
+                     moved=self.moved.get(group, False), known=(known, self.fixed.get(group)))
+
     def view(self, now: float, group: str = "Gemini") -> ProviderView:
+        clock = self.clock(group)
         windows = []
         for bucket in self.buckets:
             if bucket.group != group:
                 continue
-            # A full, unused limit reports a deadline that moves with every
-            # check. Showing it would look like a clock that is running.
-            reset = None if bucket.remaining == 100 else bucket.reset_at
+            # A full, unused limit can report a deadline that moves with every
+            # check. Showing that one would look like a clock that is running.
+            short = bucket.window == "5h"
+            unclear = short and clock.state == "unclear"
+            reset = None if bucket.remaining == 100 and not (short and clock.state == "running") else bucket.reset_at
             windows.append(WindowView(
-                "five_hour" if bucket.window == "5h" else "weekly", bucket.remaining, reset,
-                idle_hint=tr("The countdown starts with first use")))
+                "five_hour" if short else "weekly", bucket.remaining, reset, unclear=unclear,
+                idle_hint=tr("The next check will settle it") if unclear else tr("The countdown starts with first use")))
         return self._view(
             tuple(windows), now, checking=tr("Checking Antigravity…"),
             ready=(tr("Ready to check"),

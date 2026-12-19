@@ -145,7 +145,8 @@ class Scheduling(unittest.TestCase):
         from PySide6.QtCore import QThreadPool
         self.panel.evaluate()
         for _ in range(3):  # a saved or finished check can start the next one
-            self.assertTrue(QThreadPool.globalInstance().waitForDone(5000))
+            # Only a stuck check should fail this. Each start is flushed to disk, which a busy machine can hold up for seconds.
+            self.assertTrue(QThreadPool.globalInstance().waitForDone(60_000))
             self.app.processEvents()
 
     def until(self, when):
@@ -219,6 +220,33 @@ class Scheduling(unittest.TestCase):
         self.until(at(15, 9))
         self.assertEqual([], self.started())
         self.assertIn("Google renewed the window", [row[1] for row in self.listed()])
+
+    def test_a_renewed_window_at_the_chosen_time_is_explained(self):
+        self.open_app(mode=DAILY)
+        self.until(at(15, 4, 30))
+        self.google.renews = True
+        for day in (16, 17):
+            self.until(at(day, 5))
+            self.assertEqual(["15 04:00"], self.started())
+            self.assertIn("Skipped: Today at 4:00 AM · Google had already renewed the window, so nothing was sent.",
+                          self.shown())
+            self.assertEqual(("%d 04:00" % day, "Scheduled start", "Skipped"), self.listed()[0][:3])
+        self.assertEqual(3, len(self.listed()))
+        self.google.renews = False
+        self.until(at(18, 5))
+        self.assertEqual(["15 04:00", "18 04:00"], self.started())
+
+    def test_an_unused_window_from_elsewhere_is_called_running_not_a_fault(self):
+        # Fixed by four readings, but on no clock this schedule ever confirmed.
+        self.google.reset, self.google.full = int(at(15, 6, 7, 11)), True
+        self.open_app(mode=DAILY)
+        self.until(at(15, 5))
+        self.assertEqual([], self.started())
+        self.assertIn("Skipped: Today at 4:00 AM · A window was already running, so nothing was sent.", self.shown())
+        self.assertNotIn("Needs attention", self.shown())
+        self.assertIsNone(self.history.latest_reset())
+        self.until(at(16, 5))
+        self.assertEqual(["16 04:00"], self.started())
 
     # ---- a day that did not start says so ---------------------------------
     def test_asleep_through_the_start_is_recorded_and_the_next_day_runs(self):
@@ -425,6 +453,7 @@ class Scheduling(unittest.TestCase):
         self.assertIsNotNone(QApplication.instance())
         reader.buckets = (Bucket("5h", remaining, reset), Bucket("weekly", 88.0, reads_at + 400000))
         reader.checked = reads_at
+        reader.check = Mock()  # Only the simulated Google answers here.
         self.panel.window.antigravity = reader
         return self.panel.explain(reader.view(self.google.now), self.google.now)
 
@@ -448,6 +477,56 @@ class Scheduling(unittest.TestCase):
         self.assertEqual("No window running", countdown_text(idle.windows[0], self.google.now))
         self.assertEqual("Next start: Tomorrow at 4:00 AM", date_text(idle.windows[0], self.google.now))
         self.assertEqual("", idle.note)
+
+    def test_card_follows_a_renewal_the_daily_schedule_did_not_look_for(self):
+        from sentinel.provider_view import countdown_text, date_text, window_state
+        self.open_app(mode=DAILY)
+        self.until(at(15, 4, 30))
+        ended, reads = self.google.reset, self.google.reads
+        renewed = ended + 5 * HOUR
+        self.google.now = ended + 1200
+        card = self.view(reads_at=self.google.now - 60, reset=renewed)
+        window = card.windows[0]
+        self.assertEqual(("running", 100.0, renewed),
+                         (window_state(window, self.google.now), window.remaining, window.reset_at))
+        self.assertIn("Resets in 4h", countdown_text(window, self.google.now))
+        self.assertEqual("Google renewed the window. No request needed.", card.note)
+        self.assertIn("Window confirmed until 9:00 AM", self.shown())
+        self.panel.render()
+        self.assertEqual(("A window is already running", False),
+                         (self.panel.start.text(), self.panel.start.isEnabled()))
+        # Some use later on leaves its end and its origin alone.
+        used = self.view(reads_at=self.google.now - 60, remaining=99.7, reset=renewed)
+        self.assertEqual("Google renewed the window. No request needed.", used.note)
+        # The same full allowance on a moving clock is still no window.
+        moving = self.view(reads_at=self.google.now - 60, reset=self.google.now - 60 + 5 * HOUR)
+        self.assertEqual(("No window running", "Next start: Tomorrow at 4:00 AM", ""), (
+            countdown_text(moving.windows[0], self.google.now), date_text(moving.windows[0], self.google.now), moving.note))
+        self.panel.render()
+        self.assertTrue(self.panel.start.isEnabled())
+        # One fixed-looking time that fits nothing known is left open.
+        odd = self.view(reads_at=self.google.now - 60, reset=self.google.now + 3 * HOUR)
+        self.assertEqual("unclear", window_state(odd.windows[0], self.google.now))
+        self.assertTrue(self.panel.start.isEnabled())
+        self.assertEqual((reads, 1), (self.google.reads, len(self.google.starts)))
+
+    def test_card_says_so_when_it_shows_another_clock_than_the_schedule(self):
+        self.open_app(mode=DAILY)
+        self.until(at(15, 4, 30))
+        now = self.google.now
+        for remaining in (100.0, 71.0):
+            with self.subTest(remaining=remaining):
+                other = self.view(reads_at=now - 60, remaining=remaining, reset=now + 2 * HOUR)
+                self.assertIn("same Google account", other.note)
+
+    def test_card_credits_google_once_the_schedule_has_confirmed_a_renewal(self):
+        self.google.renews = True
+        self.google.open(2)
+        self.open_app(mode=CONTINUOUS)
+        self.until(at(14, 15))
+        self.assertEqual([], self.started())
+        card = self.view(reads_at=self.google.now - 60, reset=self.google.reset)
+        self.assertEqual("Google renewed the window. No request needed.", card.note)
 
     # ---- everything at once ----------------------------------------------------
     def test_random_weeks_never_double_send_and_explain_every_day(self):
@@ -595,7 +674,7 @@ class Scheduling(unittest.TestCase):
         def renewed():
             self.google.reset, self.google.full, self.google.renews = int(self.google.true() + 4 * HOUR), True, True
         for trouble, words in ((far_off, "clock doesn’t match"), (low, "Weekly allowance too low"),
-                               (offline, "Couldn’t read Antigravity limits"), (renewed, "isn’t settled yet")):
+                               (offline, "Couldn’t read Antigravity limits"), (renewed, "the result is unclear")):
             with self.subTest(trouble=trouble.__name__):
                 self.google = Google(at(14, 12))
                 self.history.path.unlink(missing_ok=True)
