@@ -327,6 +327,13 @@ class Scheduling(unittest.TestCase):
         self.assertEqual([("15 04:00", "Skipped")], [(row[0], row[2]) for row in self.listed()])
         self.assertIn("Couldn’t read Antigravity limits", self.listed()[0][3])
 
+    def test_a_lost_morning_does_not_use_up_the_next_mornings_retries(self):
+        self.open_app(mode=DAILY)
+        self.google.offline = lambda now: at(15, 3) < now < at(15, 6) or at(16, 3, 59) < now < at(16, 4, 1)
+        self.until(at(16, 5))
+        self.assertEqual(1, len(self.started()), self.listed())
+        self.assertTrue(at(16, 4) < self.google.starts[0] < at(16, 4, 10), self.started())
+
     def test_hours_offline_do_not_end_a_continuous_schedule(self):
         self.google.open(2)
         self.open_app(mode=CONTINUOUS)

@@ -567,7 +567,8 @@ class ScheduleControls(QObject):
             if self.automatic and transient and self.retry_count < 2:
                 self.retry_at = time.time() + (90, 300)[self.retry_count]
                 self.retry_count += 1
-            elif not transient:
+            elif self.automatic or not transient:
+                # Settled, or out of tries. The next chosen time gets its own.
                 self.retry_at = None
                 self.retry_count = 0
             if outcome.recheck_at or outcome.status in {"already_anchored", "provider_continued",
