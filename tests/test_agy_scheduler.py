@@ -287,7 +287,7 @@ class SchedulingTests(unittest.TestCase):
         self.cli.now = prior + 60
         candidate = prior + 18045
         self.cli.read_usage = lambda: (Bucket("5h", 100, candidate), Bucket("weekly", 95, 1800600000))
-        self.assertEqual("not_eligible", self.runner().run("review").status)
+        self.assertEqual("unused_window", self.runner().run("review").status)
         self.assertEqual(prior, self.history.latest_reset())
         candidate = prior + 18000
         self.assertEqual("provider_continued", self.runner().run("review").status)
@@ -297,7 +297,7 @@ class SchedulingTests(unittest.TestCase):
 
     def test_full_static_cache_cannot_confirm_or_release(self):
         self.cli.read_usage = lambda: (Bucket("5h", 100, 1800017990), Bucket("weekly", 100, 1800600000))
-        self.assertEqual("not_eligible", self.runner().run("review").status)
+        self.assertEqual("unused_window", self.runner().run("review").status)
         self.assertIsNone(self.history.latest_reset())
         self.assertFalse(self.runner().run("bootstrap").sent)
 
@@ -466,6 +466,7 @@ class SchedulingTests(unittest.TestCase):
         window.controller.start()
         plan = AgySchedule(True, CONTINUOUS, account_tag=self.cli.account_tag)
         window.controller.settings = AppSettings(antigravity_enabled=True, agy_schedule=plan)
+        window.antigravity = Mock()
         panel = AgyControls(window)
         with patch("sentinel.schedule_controls.time", Mock(time=lambda: self.cli.now)), patch.object(panel, "run") as run:
             panel.evaluate()
