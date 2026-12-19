@@ -1,0 +1,141 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Codex 5-hour reset calculator for ChatGPT and Codex | UsageLoop</title>
+  <meta name="description" content="Estimate your next five-hour Codex reset, work back from a target time or use the reset shown in ChatGPT. Compare two schedules across work hours and daylight saving changes.">
+  <link rel="canonical" href="https://benthompsondev.github.io/usageloop/codex-reset-calculator.html">
+  <meta name="theme-color" content="#0a111c">
+  <meta property="og:type" content="website">
+  <meta property="og:title" content="When could your next Codex window reset?">
+  <meta property="og:description" content="Compare a first request at your desk with an earlier start. Try your own hours, including overnight shifts.">
+  <meta property="og:url" content="https://benthompsondev.github.io/usageloop/codex-reset-calculator.html">
+  <meta property="og:image" content="https://benthompsondev.github.io/usageloop/social-preview.png?v=windows-1">
+  <meta property="og:image:alt" content="UsageLoop can schedule the first Codex window and follow eligible resets.">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="Codex 5-hour reset calculator">
+  <meta name="twitter:description" content="Choose a start or target reset and compare two schedules. No account required.">
+  <meta name="twitter:image" content="https://benthompsondev.github.io/usageloop/social-preview.png?v=windows-1">
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@type": "WebApplication",
+    "name": "Codex 5-hour reset calculator",
+    "url": "https://benthompsondev.github.io/usageloop/codex-reset-calculator.html",
+    "applicationCategory": "UtilitiesApplication",
+    "operatingSystem": "Web browser",
+    "isAccessibleForFree": true,
+    "inLanguage": "en"
+  }
+  </script>
+  <link rel="icon" href="favicon.ico" sizes="any">
+  <link rel="stylesheet" href="styles.css?v=windows-1">
+  <link rel="stylesheet" href="calculator.css">
+  <script src="calculator.js" defer></script>
+</head>
+<body>
+  <a class="skip-link" href="#main">Skip to main content</a>
+  <header class="site-header">
+    <a class="brand" href="./" aria-label="UsageLoop home">
+      <img src="favicon.ico" width="38" height="38" alt="">
+      <span><strong>Usage<span>Loop</span></strong></span>
+    </a>
+    <nav aria-label="Page navigation">
+      <a href="#method">How it works</a>
+      <a href="check-chatgpt-usage.html">Check usage</a>
+      <a class="nav-primary" href="codex-five-hour-window.html#schedule">Set up scheduling</a>
+    </nav>
+  </header>
+  <main id="main">
+    <h1>Codex 5-hour reset calculator</h1>
+    <p class="intro">Would starting earlier give you a reset before you finish work? Try an example, then change the times. Check <a href="check-chatgpt-usage.html">Settings → Usage</a> for your actual reset.</p>
+    <div id="examples" hidden>
+      <label for="scenario">Try an example</label>
+      <select id="scenario">
+        <option value="workday">9 to 5 with a 6 AM start</option>
+        <option value="active">A window is already running</option>
+        <option value="short">One hour of work</option>
+      </select>
+      <button type="button" class="button secondary" id="copy">Copy example link</button>
+      <small role="status" id="copy-status">Links share the example only. Your edits stay here.</small>
+      <input id="copy-manually" readonly hidden aria-label="Example link to copy">
+    </div>
+    <noscript><p>Enable JavaScript to compare times. For a quick estimate, add five elapsed hours to the first qualifying request. A 6 AM start could reset around 11 AM on an ordinary day.</p></noscript>
+    <div id="planner" hidden>
+      <form id="controls">
+        <fieldset>
+          <legend>What do you know?</legend>
+          <select id="mode" aria-label="Calculation type">
+            <option value="start">First request time</option>
+            <option value="target">Preferred reset time</option>
+            <option value="active">Active window reset</option>
+          </select>
+          <div class="pair">
+            <label><span id="when">First request</span><input id="anchor" type="time" value="06:00" required></label>
+            <label>Relative to work<select id="day"><option value="-1">Day before</option><option value="0" selected>Same day</option><option value="1">Day after</option></select></label>
+          </div>
+          <small id="active-hint" hidden>Enter the reset shown for a window running at the start of work.</small>
+          <a id="compact" href="#comparison-panel"></a>
+        </fieldset>
+        <fieldset>
+          <legend>Working hours</legend>
+          <label>Day you start work<input id="date" type="date" required min="2000-01-01" max="2099-12-31"></label>
+          <div class="pair">
+            <label>From<input id="from" type="time" required value="09:00"></label>
+            <label>Until<input id="until" type="time" required value="17:00"></label>
+          </div>
+          <label>Wait for your next task after each reset
+            <select id="delay">
+              <option value="0">No wait</option><option value="15">15 minutes</option>
+              <option value="30">30 minutes</option><option value="60" selected>1 hour</option>
+              <option value="120">2 hours</option><option value="180">3 hours</option>
+            </select>
+          </label>
+          <small>This wait applies only to the on-demand row. An earlier end time means the next day.</small>
+        </fieldset>
+        <label>Time zone<select id="zone"></select></label>
+        <label id="fold-choice" hidden>Repeated clock times<select id="fold"><option value="0">First occurrence</option><option value="1">Second occurrence</option></select></label>
+        <button class="plain" type="button" id="example">Restore example</button>
+      </form>
+      <section id="comparison-panel" tabindex="-1" aria-label="Timing comparison">
+        <p class="eyebrow" id="status">Illustrative schedule</p>
+        <p role="alert" id="error" hidden></p>
+        <div id="output">
+          <div aria-live="polite" aria-atomic="true">
+            <h2 id="answer"></h2>
+            <p id="insight"></p>
+          </div>
+          <div id="lanes"></div>
+          <p class="key"><span>Five-hour window</span><span>Idle</span><span>Outside work</span></p>
+          <p id="offsets"></p>
+          <details>
+            <summary>All starts, resets and waits</summary>
+            <div id="events"></div>
+          </details>
+          <div class="share">
+            <button class="button primary" type="button" id="save">Save timing card ↓</button>
+            <a href="https://github.com/benthompsondev/usageloop">UsageLoop on GitHub ↗</a>
+          </div>
+          <small>The PNG shows your times without dates or account details. If this helped you plan your day, you can star the repo on GitHub.</small>
+          <p id="export-error" role="alert"></p>
+        </div>
+      </section>
+    </div>
+    <article id="method">
+      <h2>When does the five-hour window reset?</h2>
+      <p>On accounts we’ve tested, the countdown can wait for the first qualifying request. This calculator adds five elapsed hours to that request or subtracts five from a target reset. It never reads your account or sends a request. The time your provider shows takes priority.</p>
+      <h3>When does starting earlier help?</h3>
+      <p>A 6 AM start could move your first reset from 2 PM to 11 AM if you normally start at 9. That only helps if the new timing fits your work. If you finish by 10, neither reset lands during your shift. Starting a window uses some allowance.</p>
+      <p>If a window is running, another request won’t move its reset. Enter the reset you see to compare what happens afterwards. Both rows keep that reset. The chart only shows the remaining time during your shift for an active window.</p>
+      <h3>How do the two rows work?</h3>
+      <p>On demand, your first task starts a window at the beginning of work. After each reset the clock waits for the next task. The rolling example assumes each check succeeds one minute after reset and continues until work ends. A real check can take longer, fail or be skipped. Weekly schedules can also pause overnight.</p>
+      <p>All times use the selected zone. A window lasts 300 minutes even when clocks change. Pick which occurrence to use for repeated times. A skipped local time needs a different input.</p>
+      <h3>What if ChatGPT only shows a weekly limit?</h3>
+      <p>Use the weekly reset shown on your account. This tool models five-hour windows only. On <a href="chatgpt-codex-shared-usage.html">plans with shared ChatGPT and Codex usage</a>, a five-hour reset won’t refill an exhausted weekly allowance. If you use a banked reset, check your new timing first. See <a href="https://help.openai.com/en/articles/20001498-how-resets-work-in-codex">OpenAI’s reset guide</a>.</p>
+      <h3>Want to schedule the first request?</h3>
+      <p><a href="codex-five-hour-window.html#schedule">Set up UsageLoop on Windows or Linux</a> to start eligible windows on an awake computer. Scheduling is optional and requires a signed-in client and a verified reset. <a href="./#download">Downloads and checksums</a> · <a href="https://github.com/benthompsondev/usageloop">GitHub</a></p>
+    </article>
+  </main>
+</body>
+</html>

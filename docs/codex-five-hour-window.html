@@ -57,6 +57,7 @@
       <p class="small">Updated <time datetime="2026-12-16">December 16, 2026</time>. Based on observations recorded while developing UsageLoop. These observations are not an OpenAI guarantee; account limits and behavior can change.</p>
       <p class="boundary"><strong>Starting earlier does not add quota or bypass a limit.</strong> The start is a normal Codex request and uses subscription allowance. If your account shows no five-hour window, this scheduling approach does not apply.</p>
 
+      <p><a href="codex-reset-calculator.html">Try the five-hour reset calculator</a> to compare your working hours with an earlier start or work back from a target reset.</p>
       <h2>A moving estimate versus a running clock</h2>
       <p>Before a window starts, repeated read-only observations can show a reset roughly five hours ahead that keeps moving forward. UsageLoop calls that <strong>unanchored</strong>. A single future reset timestamp is not enough to establish that a countdown is running.</p>
       <p>After a window starts, repeated observations can show the same future reset time. UsageLoop calls that <strong>anchored</strong>. Its countdown can then run toward that time. Delays, stale observations and clock differences can complicate confirmation.</p>
