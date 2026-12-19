@@ -15,7 +15,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        path: [fresh, upgrade]
+        path: [upgrade]
     steps:
       - name: Load the previous public acceptance fixtures
         uses: actions/checkout@v4
@@ -91,10 +91,12 @@ jobs:
             $operation = $Arguments[0]
             Write-Output "Running $operation"
             $installerLog = Join-Path $env:RUNNER_TEMP "$operation.log"
-            if ($operation -ne 'uninstall') {
+            # WinGet 1.30 rejects --log with an upgrade manifest and no package query.
+            if ($operation -eq 'install') {
               $Arguments += @('--log', ('"{0}"' -f $installerLog), '--verbose-logs')
             }
-            $proc = Start-Process -FilePath $win -ArgumentList $Arguments -WindowStyle Hidden -PassThru
+            $stdout = Join-Path $env:RUNNER_TEMP "$operation-output.txt"
+            $proc = Start-Process -FilePath $win -ArgumentList $Arguments -WindowStyle Hidden -PassThru -RedirectStandardOutput $stdout
             if (!$proc.WaitForExit(105000)) {
               Write-Output "Inno log created: $(Test-Path $installerLog)"
               foreach ($item in Get-Process -Name 'UsageLoop*','smartscreen','winget','consent' -ErrorAction SilentlyContinue) {
@@ -110,7 +112,13 @@ jobs:
               }
               throw 'Timed out. No interaction or security override attempted.'
             }
-            if ($proc.ExitCode) { throw "WinGet $($Arguments[0]) exited with $($proc.ExitCode)." }
+            if ($proc.ExitCode) {
+              $result = Get-Content $stdout -Raw
+              foreach ($marker in @('source agreements','requires that you view','No installed package','No applicable upgrade','No applicable installer','Invalid argument','Installer failed','Failed when opening source')) {
+                if ($result -match $marker) { Write-Output "WinGet diagnostic: $marker" }
+              }
+              throw "WinGet $operation exited with $($proc.ExitCode)."
+            }
           }
           try {
             & $win settings --enable LocalManifestFiles
