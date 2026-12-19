@@ -1643,7 +1643,7 @@ class MainWindow(QMainWindow):
             installed=codex is not None and codex.installed, failed=self.monitor_read_failed,
             reading=self.active_operations.get("codex") == "snapshot")}
         if self.antigravity.enabled:
-            views["agy"] = self.antigravity.view(now)
+            views["agy"] = self.agy_controls.explain(self.antigravity.view(now), now)
         if self.claude.enabled:
             views["claude"] = self.claude.view(now)
         return views

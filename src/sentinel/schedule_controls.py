@@ -6,6 +6,7 @@ reset clock. No scheduler work runs on the UI thread.
 """
 from __future__ import annotations
 
+import math
 import os
 import threading
 import time
@@ -18,12 +19,17 @@ from PySide6.QtWidgets import (
 )
 
 from .agy_runtime import Outcome
-from .agy_schedule import AgySchedule, Opportunity
+from .agy_schedule import FIRST_START_GRACE, AgySchedule, Opportunity
 from .agy_trigger import AgyBlocked as Blocked
 from .i18n import tr, ui_locale
 from .provider_view import ScheduleRow, ScheduleView
 from .schedule import CONTINUOUS, DAILY, WEEKLY
+from .schedule import refresh_timezone
 from .ui_components import Choice, TimeEntry, ToggleSwitch, _schedule_time
+
+
+#: How often a schedule that has nothing due looks again. Reading sends nothing.
+WATCH_SECONDS = 3600
 
 
 def note(text):
@@ -146,11 +152,15 @@ class ScheduleControls(QObject):
     #: A different build could clear these, so they are checked again after one appears.
     build_problems: set = set()
     sign_in_problems = {"sign_in_required", "account_changed"}
-    #: Failed reads before any reservation. Anything past a possible send is never retried.
-    transient = {"usage_unavailable", "runtime_changed"}
+    #: Stopped before anything could be sent. Anything past a possible send is never retried.
+    transient = {"usage_unavailable", "runtime_changed", "preflight_failed", "stale_preflight", "not_eligible", "busy"}
+    #: The provider said when its allowance comes back. Nothing earlier can work.
+    exhausted = {"weekly_exhausted", "five_exhausted"}
     #: States that need no words once the next start is known.
     quiet = {"verified", "already_anchored", "unanchored", "signed_in", "cooldown", "already_recorded",
              "reset_buffer", "busy", "provider_continued", "clock_recovered"}
+    #: An unclear start still holds back new ones, so these never hide it.
+    held = {"", "cancelled", "needs_review", "other_account"} | quiet - {"busy"}
     sync_mode = "sync"
 
     offered = True  # False keeps a provider read only: no rows, no schedule, no sends.
@@ -169,9 +179,16 @@ class ScheduleControls(QObject):
         self.reset = None
         self.needs_cli = False
         self.automatic = False
+        self.opportunity = None
         self.retry_at = self.recheck_at = None
         self.retry_count = 0
         self.checked_cli = self.blocked_cli = None
+        self.last = None
+        self.waiting_on = None
+        #: The next chosen time, when it was last looked at, and why it has not worked yet.
+        self.expected = self.looked_at = None
+        self.expected_tag = ""
+        self.failure = ""
         self.rows: list[ScheduleRow] = []
         self.sync = self._action(tr("Check for a running window"), self._sync_or_cancel,
                                  tr("Reads your limits. Sends nothing and uses no allowance."))
@@ -184,6 +201,7 @@ class ScheduleControls(QObject):
         self.sign_in_waiting.connect(self._waiting_for_sign_in)
         QApplication.instance().aboutToQuit.connect(self.cancel)
         self.changed()
+        self._resume()
 
     def _action(self, text, slot, tip):
         action = QAction(text, self)
@@ -213,6 +231,17 @@ class ScheduleControls(QObject):
 
     def checking_text(self) -> str:
         raise NotImplementedError
+
+    def hold(self):
+        """An earlier unclear start that still holds back the schedule, as a Hold."""
+        return None
+
+    def last_record(self):
+        """The last start or skipped time, read from the history."""
+        return None
+
+    def last_text(self, now) -> str:
+        return ""
 
     def idle_text(self) -> str:
         """What the row says before any schedule exists."""
@@ -284,6 +313,11 @@ class ScheduleControls(QObject):
     def changed(self):
         """Read the saved schedule again and forget anything tied to the old one."""
         self.cancel()
+        if self.expected:
+            # A time chosen before this change is no longer owed an explanation.
+            self._remember(lambda: self.history.expect(None, self.expected_tag))
+        self.expected = self.opportunity = None
+        self.failure = ""
         self.handled = self.reset = self.blocked_cli = None
         self.needs_cli = False
         self.history.account_tag = self.plan().account_tag
@@ -291,18 +325,61 @@ class ScheduleControls(QObject):
         self.retry_count = 0
         self.automatic = False
         self.status = self.notice = ""
+        self.waiting_on = None
         if self.supported and self.tracking():
             self._restore()
         else:
             self.render()
+        if self.waiting_on and self.waiting_on.until is not None:
+            now = time.time()
+            self.recheck_at = max(now, min(self.waiting_on.until, now + WATCH_SECONDS))
 
     def _restore(self):
+        self.waiting_on = None
         try:
             self.reset = self.history.visible_reset(time.time()) if self.history.account_tag else None
+            self.last = self.last_record() if self.plan().enabled else None
+            self.waiting_on = self.hold() if self.plan().enabled else None
+            if self.waiting_on and self.status in self.held:
+                self.status, self.notice = self.waiting_on.status, self.message(self.waiting_on.status)
         except self.errors:
-            self.reset = None
+            self.reset = self.last = None
             self.status, self.notice = "history_unreadable", tr("Couldn’t read the saved start history. Nothing will be sent.")
         self.render()
+
+    # ---- chosen times ----------------------------------------------------
+    def _remember(self, write):
+        """Explanations are worth keeping, but never worth stopping a schedule for."""
+        try:
+            write()
+        except self.errors:
+            pass
+
+    def _resume(self):
+        if self.supported and self.tracking() and self.plan().enabled:
+            self.expected_tag = self.plan().account_tag
+            self._remember(lambda: setattr(self, "expected", self.history.expected(self.expected_tag)))
+
+    def _follow(self, opportunity, now):
+        """Note the next chosen time, and say what happened to one that went by."""
+        looked, self.looked_at = self.looked_at, now
+        # A window known to run past the chosen time moves the next start on.
+        covered = bool(self.expected and self.reset and self.reset > self.expected)
+        if self.expected and now > self.expected + FIRST_START_GRACE:
+            self._settle(self.failure or ("already_anchored" if covered else "not_running" if looked is None
+                                          else "asleep" if looked < self.expected else "not_checked"))
+        elif covered:
+            return
+        if opportunity.first and opportunity.target > now and opportunity.target != self.expected:
+            self.expected, self.expected_tag, self.failure = opportunity.target, self.plan().account_tag, ""
+            self._remember(lambda: self.history.expect(self.expected, self.expected_tag))
+
+    def _settle(self, status, version=""):
+        expected, self.expected, self.failure = self.expected, None, ""
+        if expected:
+            self._remember(lambda: self.history.record_result(
+                expected, status, time.time(), self.expected_tag, reset=self.reset, version=version))
+            self._restore()
 
     def view(self, now) -> ScheduleView:
         if not self.supported:
@@ -322,12 +399,17 @@ class ScheduleControls(QObject):
         paused = bool(plan.paused_until and now < plan.paused_until)
         if paused:
             return ScheduleView("paused", plan_text(plan),
-                                tr("Resumes: {0}").format(_schedule_time(plan.paused_until, now=now)),
+                                tr("Resumes: {0}").format(_schedule_time(plan.paused_until, now=now)), self.last_text(now),
                                 action_label=tr("Resume"), action_icon="play")
         target = self.recheck_at or self.retry_at or opportunity.target
         if attention:
+            if self.waiting_on and self.status == self.waiting_on.status:
+                if self.waiting_on.until is None:
+                    target = None  # No later check can settle this one.
+                elif self.waiting_on.until > now:
+                    target = self.waiting_on.until  # Looks before then can't lift the hold.
             later = tr("Checks again: {0}").format(_schedule_time(target, now=now)) if target and target > now else ""
-            return ScheduleView("attention", self.notice, later or plan_text(plan),
+            return ScheduleView("attention", self.notice, later or plan_text(plan), self.last_text(now),
                                 action_label=tr("Sign in") if sign_in else tr("Pause"),
                                 action_icon="external" if sign_in else "pause")
         if opportunity.target and opportunity.target > now:
@@ -336,7 +418,7 @@ class ScheduleControls(QObject):
             detail = tr("Waiting for a window. Open one yourself, or start one from the menu.")
         else:
             detail = ""
-        return ScheduleView("on", plan_text(plan), detail, action_label=tr("Pause"), action_icon="pause")
+        return ScheduleView("on", plan_text(plan), detail, self.last_text(now), action_label=tr("Pause"), action_icon="pause")
 
     def render(self):
         now = time.time()
@@ -382,20 +464,22 @@ class ScheduleControls(QObject):
     def evaluate(self):
         if not self.supported or not self.tracking() or self.active is not None:
             return
+        refresh_timezone()
         self.render()
         now = time.time()
         plan = self.plan()
         if not plan.enabled:
             return
         opportunity = plan.opportunity(now, self.reset)
+        self._follow(opportunity, now)
         if opportunity.mode == "pause":
             return
         if self.blocked_cli is not None and self.blocked_cli != self.installed():
             # An update or reinstall replaced the build that was turned down.
             # Nothing was sent, so check the new one now.
             self.blocked_cli = self.handled = None
-        if self.recheck_at and not (opportunity.mode == "bootstrap" and opportunity.due(now)
-                                    and self.status == "unanchored"):
+        # A routine look again never holds up a time the person picked.
+        if self.recheck_at and not (opportunity.first and opportunity.due(now) and self.status not in self.exhausted):
             if now < self.recheck_at:
                 return
             self.recheck_at = None
@@ -427,6 +511,7 @@ class ScheduleControls(QObject):
         if not self.supported or self.active is not None or not self.tracking():
             return
         self.automatic = opportunity is not None
+        self.opportunity = opportunity
         self.checked_cli = self.installed()
         stop = self.active = threading.Event()
         self.notice = self.checking_text()
@@ -476,6 +561,10 @@ class ScheduleControls(QObject):
             return
         if stop.is_set():
             sent = getattr(outcome, "sent", False)
+            if sent:
+                self.expected = None
+            elif self.expected and time.time() >= self.expected:
+                self.failure = "cancelled"
             self.status = "needs_review" if sent else "cancelled"
             self.notice = self.message("needs_review") if sent else tr("Stopped. Nothing was sent.")
         else:
@@ -489,11 +578,12 @@ class ScheduleControls(QObject):
                 self.history.account_tag = outcome.account_tag
             # Only retry a failed read before any reservation. A possible
             # send, authentication error or schema change is never retried.
-            transient = outcome.status in self.transient
-            if self.automatic and transient and not outcome.sent and self.retry_count < 2:
+            transient = outcome.status in self.transient and not outcome.sent
+            if self.automatic and transient and self.retry_count < 2:
                 self.retry_at = time.time() + (90, 300)[self.retry_count]
                 self.retry_count += 1
-            elif not transient:
+            elif self.automatic or not transient:
+                # Settled, or out of tries. The next chosen time gets its own.
                 self.retry_at = None
                 self.retry_count = 0
             if outcome.recheck_at or outcome.status in {"already_anchored", "provider_continued",
@@ -503,3 +593,35 @@ class ScheduleControls(QObject):
                 self.handled = None
             self._after(outcome)
         self._restore()
+        if not self.recheck_at and not self.retry_at and self.blocked_cli is None:
+            self._watch_hold()
+        if not stop.is_set():
+            self._look_again(outcome)
+
+    def _look_again(self, outcome):
+        """Explain a chosen time that sent nothing, and keep an unfinished schedule looking."""
+        now, plan = time.time(), self.plan()
+        if self.automatic and self.opportunity and self.opportunity.first and self.expected == self.opportunity.target:
+            if outcome.sent:
+                self.expected, self.failure = None, ""
+            elif self.retry_at and self.retry_at <= self.expected + FIRST_START_GRACE:
+                self.failure = outcome.status
+            else:
+                self._settle(outcome.status, outcome.version)
+        if not plan.enabled or self.recheck_at or self.retry_at or self.blocked_cli is not None:
+            return
+        # Without this, a few failed reads or a window opened later would leave
+        # a schedule that follows resets waiting until the app restarts.
+        waiting = (plan.opportunity(now, self.reset).mode == "sync"
+                   and self.status in self.transient | {"unanchored", "sign_in_required"})
+        failed = self.automatic and plan.mode != DAILY and self.status in self.transient
+        if waiting or failed:
+            self.recheck_at = now + WATCH_SECONDS
+            self.render()
+
+    def _watch_hold(self):
+        """Keep looking while an unclear start holds things up, and right when it must be over."""
+        if self.waiting_on and self.waiting_on.until is not None:
+            now, ends = time.time(), self.waiting_on.until
+            self.recheck_at = min(now + WATCH_SECONDS, ends if ends > now else math.inf)
+            self.render()

@@ -2,8 +2,10 @@
 
 from __future__ import annotations
 
+import ctypes
 from dataclasses import dataclass
 from datetime import date, datetime, timedelta, tzinfo
+import os
 from typing import Sequence
 
 
@@ -21,6 +23,12 @@ class ScheduleSummary:
     next_action_at: float | None
     due: bool
     phase: str = "waiting"
+
+
+def refresh_timezone() -> None:
+    """Windows reads the time zone once per process. Read it again after travel."""
+    if os.name == "nt":
+        ctypes.cdll.ucrtbase._tzset()
 
 
 def _local_candidate(

@@ -65,6 +65,8 @@ class ScheduleView:
     state: str = "off"  # on, paused, off, busy or attention
     text: str = ""
     detail: str = ""
+    #: How the last start went, or why the last chosen time sent nothing.
+    last: str = ""
     edit_label: str = ""
     #: The one action that fits this state: Pause, Resume, Cancel or Sign in.
     action_label: str = ""
@@ -573,7 +575,12 @@ class ScheduleRow(QFrame):
         self.copy.addWidget(self.text)
         self.copy.addWidget(self.divider, 0, Qt.AlignmentFlag.AlignVCenter)
         self.copy.addWidget(self.detail, 1)
-        info.addLayout(self.copy, 1)
+        self.last = named_label("scheduleRowDetail", wrap=True)
+        words = QVBoxLayout()
+        words.setSpacing(1)
+        words.addLayout(self.copy)
+        words.addWidget(self.last)
+        info.addLayout(words, 1)
         self.box.addLayout(info, 1)
         buttons = QHBoxLayout()
         buttons.setSpacing(8)
@@ -605,6 +612,8 @@ class ScheduleRow(QFrame):
         self.text.setText(view.text)
         self.detail.setText(view.detail)
         self.detail.setVisible(bool(view.detail))
+        self.last.setText(view.last)
+        self.last.setVisible(bool(view.last))
         self.edit.setText(view.edit_label or tr("Edit schedule"))
         self.edit.setEnabled(view.state != "busy")
         self.action.setText(view.action_label)
@@ -636,6 +645,9 @@ class ScheduleRow(QFrame):
         self.divider.setVisible(line and bool(self.detail.text()))
         self.text.setWordWrap(not line)
         self.detail.setWordWrap(not line)
+        # The page can measure itself wider than it is, which would squeeze wrapped words.
+        self.box.activate()  # Nested rows otherwise answer with the size of the words they had before.
+        self.setMinimumHeight(max(0, self.heightForWidth(self.width())))
 
 
 class SchedulePanel(QFrame):
