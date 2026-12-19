@@ -18,7 +18,7 @@ sends one small real Codex request from your existing allowance. Leave the app
 running on an awake computer. It checks the clock and weekly limit before
 sending. It can’t add quota, bypass a limit or move an active reset.
 
-![UsageLoop weekly routine with a 6 AM weekday start, 9 AM weekend start, 11 AM reset and overnight pause](docs/screenshots/1.7.1/weekly.png)
+![UsageLoop weekly routine with a 6 AM weekday start, 9 AM weekend start, 11 AM reset and overnight pause](docs/screenshots/1.7.2/weekly.png)
 
 ## How scheduled starts work
 
@@ -36,12 +36,13 @@ and turn on **Keep my 5-hour windows ready**. On the Dashboard, open the
 Codex **…** menu and choose **Check for a running window**. Automation needs
 a verified reset to follow. If you’re starting from scratch, use Codex and
 check again, or approve **Start a window now…**. That sends a request right
-away. Check **Start history** to see what Codex confirmed.
+away. After your first scheduled start, check **Start history**.
+[What do the results mean?](https://benthompsondev.github.io/usageloop/codex-five-hour-window.html#start-history)
 
 **Only seeing a weekly limit?** You can track it, but there’s no five-hour
 window to schedule. [Check which limits apply to your plan](https://help.openai.com/en/articles/20001625-understanding-chatgpt-and-codex-shared-usage-limits).
 
-![UsageLoop Dashboard with ChatGPT and Codex, Antigravity and Claude side by side, each with its remaining allowance, reset countdown and weekly limit](docs/screenshots/1.7.1/dashboard.png)
+![UsageLoop Dashboard with ChatGPT and Codex, Antigravity and Claude side by side, each with its remaining allowance, reset countdown and weekly limit](docs/screenshots/1.7.2/dashboard.png)
 
 *UsageLoop on Windows with sample data. Antigravity and Claude are optional.*
 
@@ -145,7 +146,9 @@ If allowance won’t load, try **Settings → Codex connection → Check connect
 If you try the app, I’d like to know whether it connected and whether the numbers
 matched what you see in ChatGPT under **Settings → Usage**.
 
-Want to help? [CONTRIBUTING.md](CONTRIBUTING.md) covers running it from source, tests
+If UsageLoop helped you plan your day, you can star this repo on GitHub.
+
+[CONTRIBUTING.md](CONTRIBUTING.md) covers running it from source, tests
 and translations.
 
 [Report a problem][bug] · [Share how setup went][feedback] ·
@@ -156,8 +159,8 @@ and translations.
 
 [windows]: https://github.com/benthompsondev/usageloop/releases/latest/download/UsageLoop-Setup.exe
 [windows-sha]: https://github.com/benthompsondev/usageloop/releases/latest/download/UsageLoop-Setup.exe.sha256
-[linux]: https://github.com/benthompsondev/usageloop/releases/download/v1.7.1/UsageLoop-1.7.1-linux-x86_64.tar.gz
-[linux-sha]: https://github.com/benthompsondev/usageloop/releases/download/v1.7.1/UsageLoop-1.7.1-linux-x86_64.tar.gz.sha256
+[linux]: https://github.com/benthompsondev/usageloop/releases/download/v1.7.2/UsageLoop-1.7.2-linux-x86_64.tar.gz
+[linux-sha]: https://github.com/benthompsondev/usageloop/releases/download/v1.7.2/UsageLoop-1.7.2-linux-x86_64.tar.gz.sha256
 [release]: https://github.com/benthompsondev/usageloop/releases/latest
 [site]: https://benthompsondev.github.io/usageloop/
 [bug]: https://github.com/benthompsondev/usageloop/issues/new?template=bug_report.yml

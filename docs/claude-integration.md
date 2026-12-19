@@ -1,6 +1,6 @@
 # Claude integration: working record
 
-Last updated December 17, 2026. Version 1.7.1 ships Claude tracking only. Scheduled Claude
+Last updated December 19, 2026. Version 1.7.2 ships Claude tracking only. Scheduled Claude
 starts are in the code but switched off, and nothing in a released app offers them.
 
 ## Where it stands

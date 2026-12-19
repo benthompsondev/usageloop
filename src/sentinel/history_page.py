@@ -10,7 +10,8 @@ from PySide6.QtWidgets import QButtonGroup, QFrame, QHBoxLayout, QPushButton, QS
 
 from .activity import START_OUTCOMES, activity_time
 from .i18n import tr
-from .provider_view import named_label
+from .agy_controls import skipped_text
+from .provider_view import checked_time, named_label
 from .ui_components import StatusPill, icon_label
 from .ui_theme import PROVIDERS
 
@@ -54,6 +55,8 @@ def provider_rows(provider: str, events) -> list[StartRow]:
         "agy_clock_recovered": (tr("Reset time confirmed again"), tr("No request was sent.")),
         "agy_observed_activity": (tr("Window already running"), tr("{0} was used outside UsageLoop.").format(name)),
         "observed": (tr("Window already running"), tr("{0} was used outside UsageLoop.").format(name)),
+        "agy_hold_released": (tr("Starts back on"),
+                              tr("Any window from the unclear start was over, and a new check showed it was safe to continue.")),
     }
     outcomes = {
         "verified": ("Confirmed", "success", tr("{0} showed a running five-hour window after this start.").format(name)),
@@ -62,11 +65,16 @@ def provider_rows(provider: str, events) -> list[StartRow]:
     unclear = ("Not confirmed", "warning",
                tr("The request may have been received, so UsageLoop won’t repeat it."))
     rows = []
-    for at, kind, state in events:
+    for at, kind, state, *known in events:
+        reset, version = (*known, None, "")[:2]
         if kind in seen:
             rows.append(StartRow(at, provider, *seen[kind], "Seen", "info"))
+        elif kind == "skipped":
+            rows.append(StartRow(at, provider, titles["scheduled"], skipped_text(state, version), "Skipped", "neutral"))
         else:
             pill, tone, detail = outcomes.get(state, unclear)
+            if state == "verified" and reset:
+                detail += " · " + tr("Window confirmed until {0}").format(checked_time(reset, at))
             rows.append(StartRow(at, provider, titles.get(kind, tr("Manual start")), detail, pill, tone))
     return rows
 

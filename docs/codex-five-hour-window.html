@@ -87,7 +87,16 @@
         <li>In the Dashboard’s Codex <strong>…</strong> menu, choose <strong>Check for a running window</strong>. Scheduled starts need a verified reset to follow. If you have no window yet, use Codex and check again, or confirm <strong>Start a window now…</strong> to send a real request immediately.</li>
         <li>Check <strong>Start history</strong> for confirmed starts. If another request already started a window, UsageLoop leaves it alone.</li>
       </ol>
-      <a href="screenshots/1.7.1/weekly.png"><img src="screenshots/1.7.1/weekly.png" width="958" height="601" loading="lazy" alt="UsageLoop weekly routine set for 6 AM on weekdays and 9 AM on weekends"></a>
+      <a href="screenshots/1.7.2/weekly.png"><img src="screenshots/1.7.2/weekly.png" width="958" height="601" loading="lazy" alt="UsageLoop weekly routine set for 6 AM on weekdays and 9 AM on weekends"></a>
+
+      <h2 id="start-history">Did UsageLoop start my window?</h2>
+      <p>Say you scheduled a 6 AM start. At 9 AM you see an 11 AM reset. That tells you the clock is running. Another session could have started it, so open <strong>Start history</strong> and look for the 6 AM attempt.</p>
+      <ul>
+        <li><strong>Confirmed</strong> means Codex reported a running clock after the start. Check the reset time against the one you expected.</li>
+        <li><strong>Not sent</strong> means no request went out. The schedule can check again when it’s safe.</li>
+        <li><strong>Not confirmed</strong> means the app couldn’t verify the start. A request may have gone through. UsageLoop won’t retry that attempt. Don’t send another request just to test it.</li>
+      </ul>
+      <p>No entry? Check whether the computer was awake, UsageLoop was open and another window was already running at the scheduled time. <a href="https://github.com/benthompsondev/usageloop/issues/new?template=setup_feedback.yml">Tell me how setup went</a>. It’s public, so leave out account details and conversations.</p>
 
       <h2>The weekly limit is separate</h2>
       <p>A five-hour reset doesn’t refill your weekly allowance. Some plans only have a weekly limit. You can track it in UsageLoop, but there’s no five-hour window to schedule. On plans with shared usage, work in ChatGPT can also use your allowance. The activity chart only shows Codex tokens. See <a href="https://help.openai.com/en/articles/20001625-understanding-chatgpt-and-codex-shared-usage-limits">OpenAI’s guide to shared limits</a>.</p>

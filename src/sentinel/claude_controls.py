@@ -22,7 +22,7 @@ class ClaudeControls(ScheduleControls):
     # and docs/claude-integration.md has an open question about Anthropic's terms.
     offered = False
     # One read is proof enough here, so a routine picks up again after a hold.
-    starts_after_sync = {"bootstrap", "rollover"}
+    starts_after_sync = {"rollover"}
     build_problems = runtime_problems | {"usage_unrecognized", "sign_in_unconfirmed"}
     sign_in_problems = {"sign_in_required", "account_changed", "api_account"}
     # Nothing was sent, and the cause usually clears by itself.

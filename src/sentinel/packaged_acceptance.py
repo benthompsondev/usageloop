@@ -126,6 +126,7 @@ class SyntheticUpdater:
 def check_providers(window, store, target: Path, before: dict) -> None:
     """Both optional subscriptions, from switched off to a full three-card overview."""
     from .agy import Bucket
+    from .agy_runtime import StartRecord
     from .agy_schedule import AgySchedule
     from .provider_view import percent_text
     app = QApplication.instance()
@@ -196,6 +197,7 @@ def check_providers(window, store, target: Path, before: dict) -> None:
             editor.deleteLater()
         controller.settings = replace(original, agy_schedule=AgySchedule(True, "weekly"))
         window.agy_controls.reset, window.agy_controls.notice = int(observed + 9100), ""
+        window.agy_controls.last = StartRecord(observed - 8900, "scheduled", "verified", int(observed + 9100))
         window.agy_controls.render()
     for width, columns in ((720, 2), (1366, 3)):
         window.resize(width, 900)
@@ -210,6 +212,21 @@ def check_providers(window, store, target: Path, before: dict) -> None:
                 == percent_text(99.9, "{0:g}% remaining"), "A partly used allowance was rounded to full")
         require(window.overview.partner.isVisible() and all(row.isVisible() for row in window.overview.rows.values()),
                 "A strip or schedule is missing")
+        if window.agy_controls.supported:
+            last = window.overview.rows["agy"].last
+            require(last.isVisible() and last.text() == window.agy_controls.last_text(observed)
+                    and last.height() >= last.heightForWidth(last.width()), "The last Gemini start is missing or cut off")
+            # The longest explanations a held start can need.
+            for status in ("needs_review", "other_account"):
+                window.agy_controls.status, window.agy_controls.notice = status, window.agy_controls.message(status)
+                window.agy_controls.render()
+                settle()
+                shown = window.overview.rows["agy"].text
+                require(shown.text() == window.agy_controls.notice and shown.height() >= shown.heightForWidth(shown.width()),
+                        "The explanation for an unclear start is cut off")
+            window.agy_controls.status = window.agy_controls.notice = ""
+            window.agy_controls.render()
+            settle()
         capture(window, f"overview-{width}.png")
     for name in ("agy", "claude"):
         window.show_dashboard_view(name)

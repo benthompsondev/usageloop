@@ -6,7 +6,7 @@
 [Downloads for Windows and Linux](https://github.com/benthompsondev/usageloop/releases/latest) ·
 [Interactive example in English](https://benthompsondev.github.io/usageloop/#timeline)
 
-These instructions cover UsageLoop 1.7.1. The four translations below have
+These instructions cover UsageLoop 1.7.2. The four translations below have
 not had native-language review. The [1.4.0 release notes](1.4.0-release-notes.md)
 cover the move from Settings to About for update checks.
 

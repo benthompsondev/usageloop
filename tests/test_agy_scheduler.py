@@ -106,6 +106,7 @@ class SchedulingTests(unittest.TestCase):
         self.history.path.write_text("broken\n")
         self.assertFalse(self.runner().run("bootstrap").sent)
         self.history.path.write_text("")
+        self.history.account_tag = self.cli.account_tag
         attempt = self.history.reserve_trigger(mode="bootstrap", idempotency_key="agy:gemini:bootstrap",
                     boundary_reset_at=None, model=AGY_MODEL, reasoning_effort="medium", now=self.cli.now)
         self.history.transition_trigger(attempt.attempt_id, "launch_attempted", now=self.cli.now)
@@ -321,6 +322,7 @@ class SchedulingTests(unittest.TestCase):
         ctl = window.controller = ApplicationController([], store)
         ctl.start()
         ctl.settings = AppSettings(antigravity_enabled=True)
+        window.antigravity = Mock()
         panel = AgyControls(window)
         local = datetime.fromtimestamp(self.cli.now)
         plan = AgySchedule(True, WEEKLY, weekly=((local.hour, local.minute),)*7)

@@ -24,7 +24,7 @@ first start times, then turn on **Keep my 5-hour windows ready**.
 reset to follow. Leave the computer awake with
 UsageLoop running. Each successful start uses a small real Codex request.
 
-![Weekly routine settings with weekday and weekend start times](screenshots/1.7.1/weekly.png)
+![Weekly routine settings with weekday and weekend start times](screenshots/1.7.2/weekly.png)
 
 - **Weekdays** and **Weekends** each hold one first-start time. Set the time,
   press **Apply Mon–Fri** or **Apply Sat–Sun**, and the button confirms with
@@ -220,15 +220,33 @@ starts. Only a full, moving five-hour allowance with enough weekly quota
 can trigger a short Gemini request. A weekly-only account can still show
 usage. It can’t start a five-hour window. Low weekly quota suspends starts.
 
+**Once each day** gives you one five-hour window. A 4 AM start ends around 9 AM, so
+**No window running** that evening is normal. The Gemini row shows your last start, how
+long its window was confirmed for, and the next start. If a chosen time passed
+without a request, it says why: a window was already running, the PC was
+asleep, UsageLoop was closed, or a check failed. If a window is already running at
+your chosen time, that day’s start is skipped. UsageLoop doesn’t send one later.
+
+A start can still happen up to ten minutes after the time you chose. If a check
+fails before anything is sent, UsageLoop tries again inside those ten minutes.
+**Continuous** looks again about once an hour while it waits for a window or
+after it has been offline. Those checks only read your limits.
+
 **Pause** stops automatic starts until the next daily or
 weekly start. Google’s own clock can keep running. Turn off automatic starts
 to stop continuous scheduling. Turning off **Google Antigravity** in Settings also turns
 off its schedule and background checks. A request already sent can’t be recalled.
 
 **Start history** distinguishes UsageLoop starts from Google renewals.
-A change in usage alone can’t tell us who sent a request. If a start is
-unclear, UsageLoop won’t send another request to find out. Use **Check for a
-running window** to look for a confirmed new clock.
+A change in usage alone can’t tell us who sent a request.
+
+Sometimes a request goes out but the result never comes back clearly, for example
+when the connection drops. UsageLoop doesn’t send another one to find out. It
+waits until any window from that request would be over, about five hours, then
+checks your limits again. If Google’s clock shows it’s safe, your schedule carries on. If the
+check doesn’t work, or you’ve switched Google accounts, starts stay on hold and the
+Gemini row says why. The unclear start stays in your history as **Not confirmed**.
+If you’re already using Gemini, **Check for a running window** can clear it sooner.
 
 Starts use the official CLI and included quota, with [credit fallback](https://antigravity.google/docs/cli/credits/)
 off for the run. The scheduler checks the CLI and Google sign-in, rejects
@@ -248,6 +266,7 @@ reinstalled. These are the fixes you’re most likely to need:
 
 | Message | What to do |
 | --- | --- |
+| This PC’s clock doesn’t match Google’s | Turn on **Set time automatically** in Windows settings. UsageLoop compares the two clocks to confirm a start. |
 | CLI not found | Install it with Google’s [install guide](https://antigravity.google/docs/install/). The desktop app alone may not include it. |
 | CLI is too old | Run `agy update` in a terminal. |
 | Google’s signature couldn’t be confirmed | Reinstall the CLI from Google. |
@@ -352,15 +371,15 @@ alone would report Codex as missing on a machine that clearly has it.
 
 Download the archive and matching checksum:
 
-- [UsageLoop-1.7.1-linux-x86_64.tar.gz](https://github.com/benthompsondev/usageloop/releases/download/v1.7.1/UsageLoop-1.7.1-linux-x86_64.tar.gz)
-- [UsageLoop-1.7.1-linux-x86_64.tar.gz.sha256](https://github.com/benthompsondev/usageloop/releases/download/v1.7.1/UsageLoop-1.7.1-linux-x86_64.tar.gz.sha256)
+- [UsageLoop-1.7.2-linux-x86_64.tar.gz](https://github.com/benthompsondev/usageloop/releases/download/v1.7.2/UsageLoop-1.7.2-linux-x86_64.tar.gz)
+- [UsageLoop-1.7.2-linux-x86_64.tar.gz.sha256](https://github.com/benthompsondev/usageloop/releases/download/v1.7.2/UsageLoop-1.7.2-linux-x86_64.tar.gz.sha256)
 
 From the folder containing both downloads:
 
 ```bash
-sha256sum -c UsageLoop-1.7.1-linux-x86_64.tar.gz.sha256
-tar -xzf UsageLoop-1.7.1-linux-x86_64.tar.gz
-cd UsageLoop-1.7.1-linux-x86_64
+sha256sum -c UsageLoop-1.7.2-linux-x86_64.tar.gz.sha256
+tar -xzf UsageLoop-1.7.2-linux-x86_64.tar.gz
+cd UsageLoop-1.7.2-linux-x86_64
 ./UsageLoop/UsageLoop
 ```
 
@@ -445,7 +464,7 @@ five hours of continuous model work. The weekly limit still applies. OpenAI
 controls these limits, and account behavior can change; check the limits your
 Codex app actually shows.
 
-![UsageLoop dashboard with usage and schedules](screenshots/1.7.1/dashboard.png)
+![UsageLoop dashboard with usage and schedules](screenshots/1.7.2/dashboard.png)
 
 The dashboard shows:
 

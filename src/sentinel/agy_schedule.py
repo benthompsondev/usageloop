@@ -22,6 +22,8 @@ class Opportunity:
     mode: str
     target: float | None
     boundary: int | None = None
+    #: A time the person picked, not a follow-on to the last reset.
+    first: bool = False
 
     def due(self, now: float) -> bool:
         return self.target is not None and self.target <= now <= self.target + FIRST_START_GRACE
@@ -73,7 +75,7 @@ class AgySchedule:
         if not self.enabled:
             return Opportunity("off", None)
         if self.paused_until and now < self.paused_until:
-            return Opportunity("pause", self.paused_until)
+            return Opportunity("pause", self.paused_until, first=True)
         if reset is not None:
             summary = schedule_summary(
                 self.mode, boundary_reset_at=reset, now=now, hour=self.daily[0],
@@ -81,9 +83,9 @@ class AgySchedule:
             )
             target = summary.next_action_at
             if summary.phase == "overnight_pause":
-                return Opportunity("pause", target, reset)
+                return Opportunity("pause", target, reset, first=True)
             if target is not None and now <= target + FIRST_START_GRACE and target - reset < 86400:
-                return Opportunity("rollover", target, reset)
+                return Opportunity("rollover", target, reset, first=summary.phase == "scheduled_first_start")
             if (self.mode == CONTINUOUS or summary.phase == "continuous_rollover"):
                 # A recent miss may continue once. Older clocks need fresh
                 # read-only evidence. Never queue one request per missed slot.
@@ -99,4 +101,4 @@ class AgySchedule:
         target = next_weekly_start_after(now - FIRST_START_GRACE - 1, times, timezone=timezone)
         if now > target + FIRST_START_GRACE or (reset is not None and target < reset):
             target = next_weekly_start_after(max(now, reset or now), times, timezone=timezone)
-        return Opportunity("bootstrap", target)
+        return Opportunity("bootstrap", target, first=True)
