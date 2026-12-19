@@ -15,6 +15,7 @@ import time
 from typing import Callable
 
 from .agy import Bucket
+from .agy_clock import SAME_RESET
 from .agy_schedule import RECOVERY_LIMIT
 from .agy_trigger import AgyBlocked, AgyHeadlessRunner
 from .classifier import classify
@@ -28,8 +29,6 @@ GROUP = "agy-gemini"
 # A start is confirmed by comparing Google's reset with this PC's clock. Small
 # drift is measured and allowed for. Past this, nothing is sent.
 CLOCK_LIMIT = 30
-# Reported resets can differ by a second or two between reads.
-SAME_RESET = 5
 # How long an unclear start holds back new ones: the longest window it could have
 # opened, plus room for a slow request, clock drift and Google's own rounding.
 HOLD_SECONDS = FIVE_HOUR_WINDOW_SECONDS + 300
@@ -217,11 +216,12 @@ class AgyHistory(SafeHistory):
             elif kind == "schedule_result" and type(row.get("scheduled_at")) in (float, int):
                 status = str(row.get("status"))
                 before = found.get(index - 1)
-                if status == "already_anchored" and before is not None and before[1].kind == "agy_observed_activity":
+                if before is not None and before[1].kind == {
+                        "already_anchored": "agy_observed_activity", "provider_continued": "agy_provider_continued",
+                        "clock_recovered": "agy_clock_recovered"}.get(status):
                     del found[index - 1]  # the same check, explained better by this row
-                if status not in {"provider_continued", "clock_recovered"}:
-                    found[index] = (None, StartRecord(row["scheduled_at"], "skipped", status, row.get("reset_at"),
-                                                      str(row.get("agy_version") or "")))
+                found[index] = (None, StartRecord(row["scheduled_at"], "skipped", status, row.get("reset_at"),
+                                                  str(row.get("agy_version") or "")))
         return [replace(record, reset_at=confirmed.get(attempt)) if attempt else record
                 for attempt, record in found.values()]
 
@@ -444,18 +444,21 @@ class AgyOperationRunner:
             # fixed clock only on this sign-in's established five-hour grid.
             prior = previous
             reset = latest.windows[0].resets_at
-            if (not prior or classification.confidence != "high"
+            if (classification.confidence != "high"
                     or any(item.windows[0].resets_at != reset or item.windows[0].used_percent
                            for item in observations)):
                 self._record(observations, classification)
                 return Outcome("not_eligible")
             if reset == prior:
                 return Outcome("already_anchored", reset)
-            gap = reset - prior
+            gap = reset - prior if prior else 0
             if (not 0 < gap <= RECOVERY_LIMIT or gap % FIVE_HOUR_WINDOW_SECONDS
                     or observations[0].observed_at < prior):
                 self._record(observations, classification)
-                return Outcome("not_eligible")
+                # Four identical times are a running window all the same. With nothing
+                # to tie it to, it stays out of the schedule's own clock.
+                contradicts = bool(prior) and observations[0].observed_at < prior
+                return Outcome("not_eligible" if contradicts else "unused_window")
             self._record(observations, classification)
             status = "provider_continued" if gap == FIVE_HOUR_WINDOW_SECONDS else "clock_recovered"
             self.history.record_clock("agy_" + status, reset, latest.observed_at, prior)

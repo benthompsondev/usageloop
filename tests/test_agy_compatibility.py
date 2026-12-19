@@ -193,6 +193,16 @@ class CompatibilityTests(unittest.TestCase):
             problem = self.blocked(read)
             self.assertEqual(("usage_unrecognized", "1.5.32"), (str(problem), problem.version))
 
+    def test_a_plan_section_beside_the_limits_changes_nothing(self):
+        # 1.6.1 added a plan to the usage screen.
+        self.build.version = b"1.6.1\n"
+        buckets = [{"window": "5h", "remaining_fraction": 1}, {"window": "weekly", "remaining_fraction": 0.9}]
+        data = {"groups": [{"name": "Gemini Models", "buckets": buckets}], "plan": {"name": "Sample plan"}}
+        self.build.usage = {"status": "SUCCESS", "num_turns": 0, "plan": "Sample", "command": {"data": data}}
+        cli = self.cli()
+        self.assertEqual([("5h", 100), ("weekly", 90)], [(b.window, round(b.remaining)) for b in cli.read_usage()])
+        self.assertEqual("1.6.1", cli.version)
+
     def test_profile_names_what_has_to_be_removed(self):
         config = self.root / "AntigravityProfile/.gemini/config"
         config.mkdir(parents=True)
@@ -262,6 +272,7 @@ class CompatibilityTests(unittest.TestCase):
         window.controller.start()
         window.controller.settings = AppSettings(
             antigravity_enabled=True, agy_schedule=AgySchedule(True, CONTINUOUS, account_tag="a" * 64))
+        window.antigravity = Mock()
         panel = AgyControls(window)
         from sentinel.agy_controls import _installed_cli
 
