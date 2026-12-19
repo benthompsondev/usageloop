@@ -145,7 +145,8 @@ class Scheduling(unittest.TestCase):
         from PySide6.QtCore import QThreadPool
         self.panel.evaluate()
         for _ in range(3):  # a saved or finished check can start the next one
-            self.assertTrue(QThreadPool.globalInstance().waitForDone(5000))
+            # Only a stuck check should fail this. Each start is flushed to disk, which a busy machine can hold up for seconds.
+            self.assertTrue(QThreadPool.globalInstance().waitForDone(60_000))
             self.app.processEvents()
 
     def until(self, when):
