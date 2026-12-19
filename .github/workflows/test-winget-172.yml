@@ -1,0 +1,131 @@
+name: Verify the 1.7.2 Windows installer with WinGet
+on:
+  push:
+    branches: [test/winget-172-x64]
+    paths: [.github/workflows/test-winget-172.yml]
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    if: github.repository == 'benthompsondev/usageloop'
+    runs-on: windows-2025
+    timeout-minutes: 14
+    steps:
+      - name: Load the previous public acceptance fixtures
+        uses: actions/checkout@v4
+        with:
+          ref: f085ca2bc083b93d2a89b5e8e7cb9f4aeab07b41
+          persist-credentials: false
+          sparse-checkout: manifests
+      - name: Prepare the ephemeral x64 runner
+        shell: powershell
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $ProgressPreference = 'SilentlyContinue'
+          if ('${{ runner.environment }}' -ne 'github-hosted' -or $env:RUNNER_ARCH -ne 'X64') { throw 'Requires a hosted x64 runner.' }
+          $pkg = Get-AppxPackage Microsoft.DesktopAppInstaller
+          if (!$pkg -or ([version]$pkg.Version -lt [version]'1.27.0.0')) {
+            $release = 'https://github.com/microsoft/winget-cli/releases/download/v1.30.320'
+            $bundle = Join-Path $env:RUNNER_TEMP 'AppInstaller.msixbundle'
+            $zip = Join-Path $env:RUNNER_TEMP 'dependencies.zip'
+            Invoke-WebRequest -UseBasicParsing "$release/Microsoft.DesktopAppInstaller_8wekyb3d8bbwe.msixbundle" -OutFile $bundle
+            Invoke-WebRequest -UseBasicParsing "$release/DesktopAppInstaller_Dependencies.zip" -OutFile $zip
+            if ((Get-FileHash $bundle).Hash -ne 'B2E5161A4E767B18965712A709DDB1B9C01E277A315DEB0E125637FA2E627A3C' -or
+                (Get-FileHash $zip).Hash -ne '30201A7A84D2204EC2F22729794F86F726CDE5C6F33437D1E54A2BC113B500A0') { throw 'Microsoft asset hash mismatch.' }
+            $deps = Join-Path $env:RUNNER_TEMP 'dependencies'
+            Expand-Archive -LiteralPath $zip -DestinationPath $deps
+            $files = @(Get-ChildItem $deps -Recurse -File | Where-Object { $_.Directory.Name -in 'x64','neutral' -and $_.Extension -in '.appx','.msix' })
+            if (!$files) { throw 'Missing x64 dependencies.' }
+            Add-AppxPackage -Path $bundle -DependencyPath $files.FullName
+            $pkg = Get-AppxPackage Microsoft.DesktopAppInstaller
+          }
+          $win = Join-Path $pkg.InstallLocation 'winget.exe'
+          & $win --version
+          if ($LASTEXITCODE) { throw 'WinGet unavailable.' }
+          "WINGET_TEST_EXE=$win" | Out-File $env:GITHUB_ENV -Encoding utf8 -Append
+      - name: Build temporary test inputs from existing fixtures
+        shell: pwsh
+        run: |
+          $fixture = 'manifests/b/BenThompson/UsageLoop/1.5.2'
+          $dest = Join-Path $env:RUNNER_TEMP 'local-test'
+          New-Item -ItemType Directory -Path $dest | Out-Null
+          foreach ($file in Get-ChildItem $fixture -Filter '*.yaml') {
+            $text = (Get-Content $file.FullName -Raw).Replace('1.5.2','1.7.2').Replace('1.28.0','1.12.0').Replace('BenThompson.UsageLoop','UsageLoop.UsageLoop')
+            if ($file.Name -like '*.installer.yaml') {
+              $text = $text -replace 'InstallerSha256: [0-9A-Fa-f]{64}', 'InstallerSha256: 5A97CDAC612A1FC0750A04D5CAD4F25F8965374E409DC16866608A983F5E5732'
+              $text = $text.Replace('/NORESTART','/NORESTART /CLOSEAPPLICATIONS')
+              $text = $text.Replace('Scope: user', "Scope: user`nInstallModes: [interactive, silent, silentWithProgress]`nReleaseDate: 2026-12-19")
+              $text = $text.Replace('    AppsAndFeaturesEntries:', "    ProductCode: '{907EA79E-18FD-4A38-BBD0-35FF22D0BD82}_is1'`n    AppsAndFeaturesEntries:")
+              $text = $text.Replace('        InstallerType: inno','        DisplayVersion: 1.7.2')
+            }
+            Set-Content (Join-Path $dest $file.Name.Replace('BenThompson','UsageLoop')) -Value $text -Encoding utf8
+          }
+          & $env:WINGET_TEST_EXE validate --manifest $dest --disable-interactivity
+          if ($LASTEXITCODE) { throw 'Manifest validation failed.' }
+      - name: Verify per-user install, uninstall and upgrade
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $win = $env:WINGET_TEST_EXE
+          $manifest = Join-Path $env:RUNNER_TEMP 'local-test'
+          $arp = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\{907EA79E-18FD-4A38-BBD0-35FF22D0BD82}_is1'
+          $exe = Join-Path $env:LOCALAPPDATA 'Programs\UsageLoop\UsageLoop.exe'
+          $state = Join-Path $env:LOCALAPPDATA 'UsageLoop'
+          if ((Test-Path $arp) -or (Test-Path $exe) -or (Test-Path $state)) { throw 'Requires an empty profile.' }
+          function Confirm-Install([string]$Version) {
+            $record = Get-ItemProperty -LiteralPath $arp
+            if ($record.DisplayName -ne 'UsageLoop' -or $record.Publisher -ne 'UsageLoop' -or
+                $record.DisplayVersion -ne $Version -or (Get-Item $exe).VersionInfo.ProductVersion.Trim() -ne $Version) { throw 'Registration mismatch.' }
+            if (Get-Process UsageLoop -ErrorAction SilentlyContinue) { throw 'Unexpected application launch.' }
+            Write-Output "Verified per-user version $Version with no auto-launch."
+          }
+          function Invoke-PackageTest([string[]]$Arguments) {
+            $proc = Start-Process -FilePath $win -ArgumentList $Arguments -WindowStyle Hidden -PassThru
+            if (!$proc.WaitForExit(150000)) {
+              Get-Process -Name 'UsageLoop*','smartscreen','winget' -ErrorAction SilentlyContinue | Select-Object ProcessName,SessionId
+              throw 'Timed out. No interaction or security override attempted.'
+            }
+            if ($proc.ExitCode) { throw "WinGet $($Arguments[0]) exited with $($proc.ExitCode)." }
+          }
+          try {
+            & $win settings --enable LocalManifestFiles
+            if ($LASTEXITCODE) { throw 'Test manifests unavailable.' }
+            $common = @('--manifest', ('"{0}"' -f $manifest), '--scope','user','--architecture','x64','--disable-interactivity')
+            Invoke-PackageTest (@('install','--silent') + $common)
+            Confirm-Install '1.7.2'
+            $fallback = $false
+            try {
+              Invoke-PackageTest @('uninstall','--name','UsageLoop','--exact','--silent','--disable-interactivity','--source','winget')
+            } catch {
+              if ($_.Exception.Message -notlike 'WinGet uninstall exited*') { throw }
+              Write-Warning $_.Exception.Message
+              $fallback = $true
+              $uninstaller = Join-Path (Get-ItemProperty $arp).InstallLocation 'unins000.exe'
+              $removed = Start-Process -FilePath $uninstaller -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART' -WindowStyle Hidden -Wait -PassThru
+              if ($removed.ExitCode) { throw 'Direct uninstall failed.' }
+            }
+            if ((Test-Path $arp) -or (Test-Path $exe)) { throw 'Incomplete uninstall.' }
+            Write-Output "Fresh install and removal verified. Direct uninstaller used: $fallback"
+            $old = Join-Path $env:RUNNER_TEMP 'previous.exe'
+            Invoke-WebRequest 'https://github.com/benthompsondev/usageloop/releases/download/v1.7.1/UsageLoop-Setup.exe' -OutFile $old
+            if ((Get-FileHash $old).Hash -ne '1613551805769A4A9BABE006C0EE847DC2EC5AC29F3833562191451511F7598D') { throw 'Wrong 1.7.1 file.' }
+            $proc = Start-Process -FilePath $old -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART' -WindowStyle Hidden -Wait -PassThru
+            if ($proc.ExitCode) { throw 'Prior install failed.' }
+            Confirm-Install '1.7.1'
+            New-Item -ItemType Directory -Path $state -Force | Out-Null
+            $settings = Join-Path $state 'app-state.json'
+            $historyFile = Join-Path $state 'sentinel.jsonl'
+            '{"settings":{"automation_enabled":false}}' | Set-Content $settings
+            '{"event":"error","category":"upgrade_fixture"}' | Set-Content $historyFile
+            $before = (Get-FileHash $settings,$historyFile).Hash -join ' '
+            Invoke-PackageTest (@('upgrade') + $common)
+            Confirm-Install '1.7.2'
+            if ($before -ne ((Get-FileHash $settings,$historyFile).Hash -join ' ')) { throw 'User state changed.' }
+            Write-Output 'In-place WinGet upgrade and fixture preservation passed.'
+            if ($fallback) { throw 'Upgrade passed but WinGet removal needed the direct uninstaller.' }
+          } finally {
+            & $win settings --disable LocalManifestFiles
+            if ($LASTEXITCODE) { throw 'Could not restore manifest setting on disposable runner.' }
+          }
