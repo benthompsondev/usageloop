@@ -24,7 +24,7 @@ from .monitoring import (
 from .quota import QuotaWindow
 from .ui_components import (
     Choice, HeaderTile, InfoChip, MeterBar, RowButton, SegmentedTabBar, StatusPill, ToggleSwitch, card_header, icon_label,
-    pin_wrapped_heights, set_button_icon, set_icon_label, vertical_rule,
+    page_scroll, pin_wrapped_heights, set_button_icon, set_icon_label, vertical_rule,
 )
 from .ui_icons import make_icon, paint_icon
 from .ui_theme import PROVIDERS, TOKENS
@@ -53,10 +53,7 @@ def _wrap(text: str = "", *, muted: bool = False) -> QLabel:
 
 
 def _scroll_page() -> tuple[QScrollArea, QVBoxLayout]:
-    scroll = QScrollArea()
-    scroll.setWidgetResizable(True)
-    scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
-    scroll.setFrameShape(QFrame.Shape.NoFrame)
+    scroll = page_scroll()
     surface = QWidget()
     surface.setObjectName("pageSurface")
     layout = QVBoxLayout(surface)
@@ -1424,6 +1421,13 @@ class MiniUsageWindow(QDialog):
         actions.addWidget(self.always_on_top)
         actions.addStretch()
         layout.addLayout(actions)
+        self.actions = actions
+        self._fit_actions()
+
+    def _fit_actions(self) -> None:
+        """Never narrower than the button and switch need in this language."""
+        self.ensurePolished()
+        self.setMinimumWidth(max(300, self.actions.sizeHint().width() + 24))
 
     @staticmethod
     def _fact_row(icon: str, label: QLabel) -> QWidget:
@@ -1446,6 +1450,7 @@ class MiniUsageWindow(QDialog):
         self.refresh_button.setText(tr("Refresh all") if views else tr("Refresh usage"))
         if views:
             self.refresh_button.setEnabled(not busy)
+        self._fit_actions()
         self._fit_height()
         if before != [panel.isHidden() for panel in self.provider_panels.values()]:
             self.resize(self.width(), self.minimumHeight())
