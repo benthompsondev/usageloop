@@ -4,13 +4,13 @@ from datetime import datetime
 
 from PySide6.QtCore import Qt
 from PySide6.QtWidgets import (
-    QDialog, QFrame, QHBoxLayout, QLabel, QPushButton, QScrollArea, QVBoxLayout, QWidget,
+    QDialog, QFrame, QHBoxLayout, QLabel, QPushButton, QVBoxLayout, QWidget,
 )
 
 from .i18n import format_datetime, tr
 
 from .history import HistoryStateError, SafeHistory
-from .ui_components import HeaderTile, StatusPill, set_button_icon
+from .ui_components import HeaderTile, StatusPill, page_scroll, set_button_icon
 
 
 # Saved intermediate states are not proof that a worker is still running.
@@ -76,9 +76,7 @@ class RecentStartsDialog(QDialog):
         heading.addLayout(titles, 1)
         root.addLayout(heading)
         root.addSpacing(8)
-        self.scroll = QScrollArea()
-        self.scroll.setWidgetResizable(True)
-        self.scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        self.scroll = page_scroll()
         root.addWidget(self.scroll, 1)
         note = QLabel(
             tr("Only UsageLoop start attempts appear here. Syncs, pauses, and time with the app closed "

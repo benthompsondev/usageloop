@@ -356,6 +356,23 @@ class CardTests(unittest.TestCase):
         self.assertGreater(heights[1], heights[0] + 60)
         self.assertEqual(heights[0], heights[2])
 
+    def test_the_reading_shrinks_until_it_fits_the_card(self):
+        for number in (72, 99.9, 100):
+            view = ProviderView((WindowView("five_hour", number, NOW + 6_120),), checked_at=NOW)
+            for width in range(460, 299, -20):  # no window makes a card narrower
+                card = UsageCard("agy", "Antigravity", "Gemini", "layers")
+                card.setStyleSheet(desktop_stylesheet())
+                self.addCleanup(card.close)
+                card.resize(width, 420)
+                card.present(view, now=NOW)
+                value, room = card.primary.value, width - 54
+                with self.subTest(number=number, width=width):
+                    # Without system fonts every letter is a wide box, so only the smallest size can be asked for.
+                    if QFontDatabase.families():
+                        self.assertLessEqual(value.sizeHint().width(), room)
+                    else:
+                        self.assertLessEqual(card.primary.number_px, 46)
+
     def test_cards_in_a_row_stay_level_at_every_width_in_every_language(self):
         if not QFontDatabase.families():
             self.skipTest("Needs real letter widths")
@@ -403,6 +420,25 @@ class DashboardTests(unittest.TestCase):
         self.window.resize(1400, 900)
         self.window.show()
         settle()
+
+    def test_a_page_is_as_wide_with_a_scroll_bar_as_without(self):
+        # Otherwise a page that is shorter when narrower keeps adding and removing the bar.
+        self.turn_on("agy", "claude")
+        scrolled = []
+        for index in range(self.window.pages.count()):
+            self.window.show_page(index)
+            page = self.window.pages.currentWidget()
+            widths, scrolls = [], []
+            for height in (560, 4000):
+                self.window.resize(1100, height)
+                settle()
+                widths.append(page.content.width())
+                scrolls.append(page.verticalScrollBar().maximum() > 0)
+                self.assertEqual(scrolls[-1], page.verticalScrollBar().isEnabled())
+            scrolled.append(scrolls)
+            with self.subTest(page=index):
+                self.assertEqual(widths[0], widths[1])
+        self.assertIn([True, False], scrolled)
 
     def test_a_schedule_row_keeps_its_words_when_the_window_shrinks_on_another_page(self):
         self.turn_on("agy", "claude")
