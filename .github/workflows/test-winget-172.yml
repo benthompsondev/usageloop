@@ -12,6 +12,10 @@ jobs:
     if: github.repository == 'benthompsondev/usageloop'
     runs-on: windows-2025
     timeout-minutes: 14
+    strategy:
+      fail-fast: false
+      matrix:
+        path: [fresh, upgrade]
     steps:
       - name: Load the previous public acceptance fixtures
         uses: actions/checkout@v4
@@ -66,6 +70,8 @@ jobs:
           if ($LASTEXITCODE) { throw 'Manifest validation failed.' }
       - name: Verify per-user install, uninstall and upgrade
         shell: pwsh
+        env:
+          TEST_PATH: ${{ matrix.path }}
         run: |
           $ErrorActionPreference = 'Stop'
           $win = $env:WINGET_TEST_EXE
@@ -82,9 +88,26 @@ jobs:
             Write-Output "Verified per-user version $Version with no auto-launch."
           }
           function Invoke-PackageTest([string[]]$Arguments) {
+            $operation = $Arguments[0]
+            Write-Output "Running $operation"
+            $installerLog = Join-Path $env:RUNNER_TEMP "$operation.log"
+            if ($operation -ne 'uninstall') {
+              $Arguments += @('--log', ('"{0}"' -f $installerLog), '--verbose-logs')
+            }
             $proc = Start-Process -FilePath $win -ArgumentList $Arguments -WindowStyle Hidden -PassThru
-            if (!$proc.WaitForExit(150000)) {
-              Get-Process -Name 'UsageLoop*','smartscreen','winget' -ErrorAction SilentlyContinue | Select-Object ProcessName,SessionId
+            if (!$proc.WaitForExit(105000)) {
+              Write-Output "Inno log created: $(Test-Path $installerLog)"
+              foreach ($item in Get-Process -Name 'UsageLoop*','smartscreen','winget','consent' -ErrorAction SilentlyContinue) {
+                Write-Output "Present: $($item.ProcessName)"
+              }
+              $logdir = Join-Path $env:LOCALAPPDATA 'Packages\Microsoft.DesktopAppInstaller_8wekyb3d8bbwe\LocalState\DiagOutputDir'
+              $log = Get-ChildItem $logdir -Filter 'WinGet-*.log' -ErrorAction SilentlyContinue | Sort-Object LastWriteTime -Descending | Select-Object -First 1
+              if ($log) {
+                $data = Get-Content $log.FullName -Raw
+                foreach ($marker in @('Installer hash verified','Installer args:','Starting:','Installer completed','Installer failed','requires elevation','[FAIL]','[ERROR]')) {
+                  Write-Output "$marker observed: $($data.Contains($marker))"
+                }
+              }
               throw 'Timed out. No interaction or security override attempted.'
             }
             if ($proc.ExitCode) { throw "WinGet $($Arguments[0]) exited with $($proc.ExitCode)." }
@@ -93,21 +116,14 @@ jobs:
             & $win settings --enable LocalManifestFiles
             if ($LASTEXITCODE) { throw 'Test manifests unavailable.' }
             $common = @('--manifest', ('"{0}"' -f $manifest), '--scope','user','--architecture','x64','--disable-interactivity')
-            Invoke-PackageTest (@('install','--silent') + $common)
-            Confirm-Install '1.7.2'
-            $fallback = $false
-            try {
+            if ($env:TEST_PATH -eq 'fresh') {
+              Invoke-PackageTest (@('install','--silent') + $common)
+              Confirm-Install '1.7.2'
               Invoke-PackageTest @('uninstall','--name','UsageLoop','--exact','--silent','--disable-interactivity','--source','winget')
-            } catch {
-              if ($_.Exception.Message -notlike 'WinGet uninstall exited*') { throw }
-              Write-Warning $_.Exception.Message
-              $fallback = $true
-              $uninstaller = Join-Path (Get-ItemProperty $arp).InstallLocation 'unins000.exe'
-              $removed = Start-Process -FilePath $uninstaller -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART' -WindowStyle Hidden -Wait -PassThru
-              if ($removed.ExitCode) { throw 'Direct uninstall failed.' }
+              if ((Test-Path $arp) -or (Test-Path $exe)) { throw 'Incomplete uninstall.' }
+              Write-Output 'Fresh install and removal passed.'
+              return
             }
-            if ((Test-Path $arp) -or (Test-Path $exe)) { throw 'Incomplete uninstall.' }
-            Write-Output "Fresh install and removal verified. Direct uninstaller used: $fallback"
             $old = Join-Path $env:RUNNER_TEMP 'previous.exe'
             Invoke-WebRequest 'https://github.com/benthompsondev/usageloop/releases/download/v1.7.1/UsageLoop-Setup.exe' -OutFile $old
             if ((Get-FileHash $old).Hash -ne '1613551805769A4A9BABE006C0EE847DC2EC5AC29F3833562191451511F7598D') { throw 'Wrong 1.7.1 file.' }
@@ -124,7 +140,6 @@ jobs:
             Confirm-Install '1.7.2'
             if ($before -ne ((Get-FileHash $settings,$historyFile).Hash -join ' ')) { throw 'User state changed.' }
             Write-Output 'In-place WinGet upgrade and fixture preservation passed.'
-            if ($fallback) { throw 'Upgrade passed but WinGet removal needed the direct uninstaller.' }
           } finally {
             & $win settings --disable LocalManifestFiles
             if ($LASTEXITCODE) { throw 'Could not restore manifest setting on disposable runner.' }
