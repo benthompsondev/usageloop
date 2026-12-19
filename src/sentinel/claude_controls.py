@@ -4,6 +4,7 @@ from __future__ import annotations
 from dataclasses import replace
 
 from PySide6.QtCore import Signal, Slot
+from PySide6.QtWidgets import QMessageBox
 
 from .agy_schedule import AgySchedule
 from .claude_cli import ClaudeCli
@@ -20,9 +21,15 @@ class ClaudeControls(ScheduleControls):
     # Built and tested, but not released. Nobody has watched one work unattended,
     # and docs/claude-integration.md has an open question about Anthropic's terms.
     offered = False
+    # One read is proof enough here, so a routine picks up again after a hold.
+    starts_after_sync = {"rollover"}
     build_problems = runtime_problems | {"usage_unrecognized", "sign_in_unconfirmed"}
     sign_in_problems = {"sign_in_required", "account_changed", "api_account"}
-    transient = {"usage_unavailable", "timed_out"}
+    # Nothing was sent, and the cause usually clears by itself.
+    transient = {"usage_unavailable", "timed_out", "busy", "stale_preflight", "preflight_failed",
+                 "switch_unreachable"}
+    # A good read from the same account proves these are over.
+    cleared_by_reading = sign_in_problems | transient | {"clock_mismatch", "sign_in_open"}
     read_back = Signal(object)
 
     def __init__(self, window, reader, **options):
@@ -55,19 +62,36 @@ class ClaudeControls(ScheduleControls):
     def dialog(self, plan) -> ScheduleDialog:
         return ScheduleDialog(
             plan, self.window, title=tr("Claude schedule"), toggle=tr("Start Claude windows for me"),
-            explanation=tr("At the time you pick, UsageLoop checks for a running window. If there isn’t one, it sends one short Haiku message through your own Claude Code. That uses a little of your plan’s allowance, never more than once every five hours."))
+            explanation=tr("At the time you pick, UsageLoop checks for a running window. If there isn’t one, it sends one short Haiku message through your own Claude Code. That uses a little of your plan’s allowance, never more than once every five hours.")
+            + " " + tr("Keep UsageLoop open and this computer awake."))
+
+    def agreed(self) -> bool:
+        """Turning starts on is a choice about the person's own account, so say what's unknown first."""
+        text = "\n\n".join((
+            tr("Anthropic hasn’t said whether apps may start windows this way. Turn this on only if you’re comfortable with that for your account."),
+            tr("Before each start, UsageLoop checks a switch in its GitHub project, so starts can be stopped for everyone if Claude changes how they count."),
+            tr("Starts should only use your plan’s allowance. UsageLoop holds them whenever Claude reports usage credits on, but it can’t always tell, so keep credits off while starts are on."),
+            tr("Turn on Claude starts?")))
+        return QMessageBox.question(self.window, tr("Claude schedule"), text,
+                                    QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
+                                    QMessageBox.StandardButton.No) == QMessageBox.StandardButton.Yes
 
     def message(self, status, version="", detail="") -> str:
         if status in {"runtime_missing", "runtime_outdated", "runtime_unreadable", "sign_in_required",
                       "api_account", "sign_in_unconfirmed", "usage_unrecognized", "usage_unavailable"}:
-            return problem_for(status, version).detail
+            return problem_for(status, version, detail).detail
         return {
             "account_changed": tr("Claude Code is signed in to a different account. Save the schedule again to use this one."),
             "runtime_untrusted": tr("Windows couldn’t confirm that Anthropic signed this Claude Code. Reinstall it, then try again."),
             "needs_review": tr("Claude may have received the last start, but no new window showed up. UsageLoop won’t send another for five hours."),
             "extra_usage": tr("Claude billed the last message as paid extra usage. The schedule is off so it can’t happen again."),
             "weekly_only": tr("Your plan has no five-hour limit, so there is no window to start."),
-            "weekly_exhausted": tr("Your weekly allowance is used up. Starts wait for the weekly reset."),
+            "weekly_exhausted": tr("Your weekly allowance is almost used up. Starts wait for the weekly reset."),
+            "credits_on": tr("Starts are on hold because paid usage credits may be on for your Claude account. Turn them off in Claude’s usage settings, then check again."),
+            "credits_seen": tr("Claude says usage credits are on for this account. Starts are paused so no message can be billed to them. Turn them off in Claude’s usage settings, then resume."),
+            "model_changed": tr("A different Claude model answered the last start. The schedule is off so it can’t use more than expected."),
+            "start_refused": tr("Claude turned down the last start. No window was opened. UsageLoop will try again later."),
+            "clock_mismatch": tr("Your computer’s clock doesn’t match Claude’s reset time. Check the date and time, then check again."),
             "not_eligible": tr("Claude didn’t give a reset time. UsageLoop will check again."),
             "unanchored": tr("No Claude window is running. Your next message starts one."),
             "already_anchored": tr("A Claude window is already running."),
@@ -77,6 +101,8 @@ class ClaudeControls(ScheduleControls):
             "busy": tr("Another UsageLoop check is running."),
             "cooldown": tr("A window was already started in the last five hours."),
             "already_recorded": tr("This reset was already handled."),
+            "starts_stopped": tr("Claude starts are stopped for everyone while UsageLoop checks a change on Claude’s side. Nothing was sent. Tracking still works."),
+            "switch_unreachable": tr("UsageLoop couldn’t check that Claude starts are still allowed, so nothing was sent. It will try again."),
         }.get(status, tr("That didn’t finish. Nothing was sent."))
 
     def sign_in(self):
@@ -107,26 +133,37 @@ class ClaudeControls(ScheduleControls):
                 self.read_back.emit(cli.last_reading)
 
     def _after(self, outcome):
-        if outcome.status == "extra_usage":
+        if outcome.status in {"extra_usage", "model_changed", "credits_seen"}:
             notice = self.notice
             self.controller.set_claude_schedule(self.plan().paused())
-            self.status, self.notice = "extra_usage", notice
+            self.status, self.notice = outcome.status, notice
 
     @Slot(object)
     def observe(self, reading) -> None:
         """Keep the schedule's clock current from ordinary dashboard checks."""
         plan = self.plan()
-        if self.active is not None or not plan.enabled or reading.account_tag != plan.account_tag:
+        if self.active is not None or not plan.enabled:
+            return
+        if reading.account_tag != plan.account_tag:
+            if self.status == "sign_in_required":
+                self.status, self.notice = "account_changed", self.message("account_changed")
+                self.render()
             return
         self.history.account_tag = plan.account_tag
         try:
             reset = self.history.observe(reading)
         except self.errors:
             return
+        if self.status in self.cleared_by_reading:
+            # Offline or signed out, nothing was sent. Carry on where the schedule left off.
+            self.status = self.notice = ""
+            self.handled = self.retry_at = self.recheck_at = None
+            self.retry_count = 0
+            self.reset = self.reset or self.history.latest_reset()
         if reset != self.reset:
             self.reset = reset or self.reset
             if reset:
                 self.recheck_at = None
-                if self.status == "unanchored":
+                if self.status in {"unanchored", "needs_review"}:
                     self.status = self.notice = ""
-            self.render()
+        self.render()

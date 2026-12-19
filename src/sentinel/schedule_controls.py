@@ -162,6 +162,8 @@ class ScheduleControls(QObject):
     #: An unclear start still holds back new ones, so these never hide it.
     held = {"", "cancelled", "needs_review", "other_account"} | quiet - {"busy"}
     sync_mode = "sync"
+    #: Besides chosen times, what may start straight after a read finds no window.
+    starts_after_sync = frozenset()
 
     offered = True  # False keeps a provider read only: no rows, no schedule, no sends.
 
@@ -249,6 +251,10 @@ class ScheduleControls(QObject):
 
     def dialog(self, plan) -> ScheduleDialog:
         raise NotImplementedError
+
+    def agreed(self) -> bool:
+        """A last yes before a schedule goes from off to on. Most providers need none."""
+        return True
 
     def confirm_text(self) -> str:
         raise NotImplementedError
@@ -443,7 +449,8 @@ class ScheduleControls(QObject):
             if not plan.enabled:
                 self._save(plan)
             elif self.active is None:
-                self.run("authorize", pending=plan)
+                if self.plan().enabled or self.agreed():
+                    self.run("authorize", pending=plan)
             else:
                 QMessageBox.information(self.window, dialog.windowTitle(), self.checking_text())
         dialog.deleteLater()
@@ -479,7 +486,9 @@ class ScheduleControls(QObject):
             # Nothing was sent, so check the new one now.
             self.blocked_cli = self.handled = None
         # A routine look again never holds up a time the person picked.
-        if self.recheck_at and not (opportunity.first and opportunity.due(now) and self.status not in self.exhausted):
+        chosen = opportunity.first and self.status not in self.exhausted
+        cleared = opportunity.mode in self.starts_after_sync and self.status == "unanchored"
+        if self.recheck_at and not (opportunity.due(now) and (chosen or cleared)):
             if now < self.recheck_at:
                 return
             self.recheck_at = None
@@ -559,7 +568,7 @@ class ScheduleControls(QObject):
         if isinstance(outcome, AgySchedule) and not stop.is_set():
             self._save(outcome)
             return
-        if stop.is_set():
+        if stop.is_set() and getattr(outcome, "status", "") != "verified":
             sent = getattr(outcome, "sent", False)
             if sent:
                 self.expected = None
