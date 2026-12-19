@@ -68,11 +68,14 @@ jobs:
       - name: Build Linux package
         run: |
           set -euo pipefail
+          grep -m1 'model name' /proc/cpuinfo
           ./scripts/build-linux.sh
           cp dist/*.tar.gz.sha256 "$RUNNER_TEMP/linux-first-build.sha256"
           ./scripts/build-linux.sh
           cmp "$RUNNER_TEMP/linux-first-build.sha256" dist/*.tar.gz.sha256
           echo 'Two clean Linux builds produced the same SHA-256.'
+          cmp packaging/linux/usageloop.png dist/UsageLoop/_internal/usageloop.png
+          git diff --exit-code
       - name: Verify the bundle starts and installs per-user
         env:
           QT_QPA_PLATFORM: offscreen
@@ -163,6 +166,48 @@ jobs:
             dist/*.tar.gz
             dist/*.tar.gz.sha256
           if-no-files-found: error
+
+  repeat-linux-package:
+    # Two builds on one machine share a processor, so they can't show a difference
+    # that depends on it. This one starts from nothing on a machine of its own.
+    needs: build-linux-package
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install Qt runtime libraries
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            libegl1 libxkbcommon-x11-0 libxcb-cursor0 libxcb-icccm4 \
+            libxcb-image0 libxcb-keysyms1 libxcb-randr0 libxcb-render-util0 \
+            libxcb-shape0 libxcb-xinerama0 desktop-file-utils fonts-noto-cjk xvfb xauth
+      - name: Install build tools
+        run: python -m pip install --editable ".[build]"
+      - name: Build again
+        run: |
+          grep -m1 'model name' /proc/cpuinfo
+          ./scripts/build-linux.sh
+      - uses: actions/download-artifact@v4
+        with:
+          name: linux-package
+          path: first
+      - name: Compare with the first machine
+        run: |
+          set -euo pipefail
+          first="$(echo first/*.tar.gz)"
+          second="$(echo dist/*.tar.gz)"
+          sha256sum "$first" "$second"
+          if ! cmp "$first" "$second"; then
+            mkdir a b
+            tar -xzf "$first" -C a
+            tar -xzf "$second" -C b
+            diff -rq a b || true
+            exit 1
+          fi
+          echo 'Two machines built the same archive.'
 
   build-windows-package:
     runs-on: windows-latest

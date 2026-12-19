@@ -1,9 +1,10 @@
 """The packaged icon has to work at Windows' real icon sizes."""
 
+from pathlib import Path
 import struct
 import unittest
 
-from PySide6.QtGui import QIcon, QPixmap
+from PySide6.QtGui import QIcon, QImage, QPixmap
 from PySide6.QtWidgets import QApplication
 
 from sentinel.branding import ICON_SIZES, build_ico_bytes, make_app_icon, render_mark
@@ -41,6 +42,28 @@ class BrandMarkTests(unittest.TestCase):
         self.assertEqual(
             sorted(ICON_SIZES), sorted({size.width() for size in icon.availableSizes()})
         )
+
+
+class LinuxIconTests(unittest.TestCase):
+    """The Linux bundle ships a finished PNG, so it has to stay the current mark."""
+
+    ROOT = Path(__file__).resolve().parents[1]
+
+    def test_committed_icon_matches_the_mark(self) -> None:
+        ensure_app()
+        saved = QImage(str(self.ROOT / "packaging" / "linux" / "usageloop.png"))
+        drawn = render_mark(256).toImage()
+        self.assertEqual(drawn.size(), saved.size())
+        for y in range(drawn.height()):
+            for x in range(drawn.width()):
+                wanted, found = drawn.pixelColor(x, y).getRgb(), saved.pixelColor(x, y).getRgb()
+                # Reading back a faint pixel rounds too, by at most one step.
+                if max(abs(a - b) for a, b in zip(wanted, found)) > 1:
+                    self.fail(f"Pixel {x},{y} is {found}, the mark draws {wanted}. Run scripts/render_linux_icon.py.")
+
+    def test_the_build_does_not_draw_it_again(self) -> None:
+        script = (self.ROOT / "scripts" / "build-linux.sh").read_text(encoding="utf-8")
+        self.assertNotIn("render_linux_icon", script)
 
 
 class IcoContainerTests(unittest.TestCase):
