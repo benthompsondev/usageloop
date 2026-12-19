@@ -77,10 +77,28 @@ dist/UsageLoop-<version>-linux-x86_64.tar.gz
 dist/UsageLoop-<version>-linux-x86_64.tar.gz.sha256
 ```
 
-The archive is byte-for-byte reproducible from the same commit. `SOURCE_DATE_EPOCH`
+The same commit gives the same archive, byte for byte, when Python, PySide6,
+PyInstaller and the Ubuntu libraries are also the same versions. `SOURCE_DATE_EPOCH`
 defaults to the author date of HEAD and pins the timestamps PyInstaller and tar
-would otherwise vary, so building twice gives the same checksum. Confirm that before
-publishing, because a checksum nobody can reproduce is not worth much:
+would otherwise vary.
+
+CI checks this in two ways on every pull request and every push to `main`. One job
+builds the archive twice, and `repeat-linux-package` builds it again on a separate
+machine and compares the files. Before publishing, confirm both jobs passed for the
+release commit and that the file you upload has the checksum they printed.
+
+Those versions aren't pinned. A rebuild months later can pick up newer ones and give
+a different hash. The build prints the Python package versions it used, and the job
+log names the Ubuntu image.
+
+The 1.7.2 archive was published before the second machine was part of this. A rebuild
+the same day matched 360 of its 361 files. The exception was the icon. It was drawn
+during the build, and 10 of its pixels came out one shade apart, because Qt's rounding
+there depends on the processor. The build now ships the finished icon from
+`packaging/linux`. If the mark changes, run `scripts/render_linux_icon.py` and commit
+the result.
+
+To compare two builds by hand:
 
 ```bash
 PYTHON=.venv/bin/python ./scripts/build-linux.sh

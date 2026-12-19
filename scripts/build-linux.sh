@@ -52,7 +52,12 @@ export PYTHONHASHSEED=0
 rm -rf "dist/UsageLoop" "dist/linux" "build/UsageLoop" "build/UsageLoop-linux"
 rm -f "dist/$archive_name" "dist/$archive_name.sha256"
 
-"$python_bin" scripts/render_linux_icon.py
+# The versions that decide the archive's contents besides this commit.
+"$python_bin" -V
+"$python_bin" -m pip list --format=freeze 2>/dev/null | grep -iE '^(pyinstaller|pyside6|shiboken6)' || true
+
+# The icon is the finished PNG in packaging/linux. Drawing it here would change
+# the archive: Qt rounds a few edge pixels differently on different processors.
 "$python_bin" -m PyInstaller --noconfirm --clean packaging/UsageLoop-linux.spec
 
 bundle_root="dist/linux/$bundle_name"

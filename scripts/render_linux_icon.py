@@ -1,4 +1,9 @@
-"""Render the shared UsageLoop mark to the PNG the Linux bundle installs."""
+"""Render the shared UsageLoop mark to the PNG the Linux bundle installs.
+
+Run this only when the mark changes, then commit the result. The build uses the
+committed file, because Qt saves a few edge pixels one step apart on different
+processors.
+"""
 
 from __future__ import annotations
 
