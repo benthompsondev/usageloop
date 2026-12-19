@@ -1,0 +1,145 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>ChatGPT 与 Codex 五小时额度重置时间计算器 | UsageLoop</title>
+  <meta name="description" content="根据首次请求时间估算 Codex 五小时窗口何时重置，也可以按目标重置时间倒推。比较提前启动和上班后再用的区别，支持跨天和夏令时。">
+  <link rel="canonical" href="https://benthompsondev.github.io/usageloop/zh-CN/codex-reset-calculator.html">
+  <link rel="alternate" hreflang="en" href="https://benthompsondev.github.io/usageloop/codex-reset-calculator.html">
+  <link rel="alternate" hreflang="zh-CN" href="https://benthompsondev.github.io/usageloop/zh-CN/codex-reset-calculator.html">
+  <link rel="alternate" hreflang="x-default" href="https://benthompsondev.github.io/usageloop/codex-reset-calculator.html">
+  <meta name="theme-color" content="#0a111c">
+  <meta property="og:type" content="website">
+  <meta property="og:title" content="Codex 五小时窗口什么时候重置？">
+  <meta property="og:description" content="提前启动能让你在下班前多一次重置吗？输入自己的作息试试，也支持夜班。">
+  <meta property="og:url" content="https://benthompsondev.github.io/usageloop/zh-CN/codex-reset-calculator.html">
+  <meta property="og:image" content="https://benthompsondev.github.io/usageloop/social-preview.png?v=windows-1">
+  <meta property="og:image:alt" content="UsageLoop 可定时启动第一个 Codex 窗口，并在重置后按条件接续。">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="Codex 五小时重置时间计算器">
+  <meta name="twitter:description" content="输入启动时间或希望重置的时间，比较两种安排。无需登录。">
+  <meta name="twitter:image" content="https://benthompsondev.github.io/usageloop/social-preview.png?v=windows-1">
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@type": "WebApplication",
+    "name": "Codex 五小时重置时间计算器",
+    "url": "https://benthompsondev.github.io/usageloop/zh-CN/codex-reset-calculator.html",
+    "applicationCategory": "UtilitiesApplication",
+    "operatingSystem": "Web browser",
+    "isAccessibleForFree": true,
+    "inLanguage": "zh-CN"
+  }
+  </script>
+  <link rel="icon" href="../favicon.ico" sizes="any">
+  <link rel="stylesheet" href="../styles.css?v=windows-1">
+  <link rel="stylesheet" href="../calculator.css">
+  <script src="../calculator.js?v=2" defer></script>
+</head>
+<body>
+  <a class="skip-link" href="#main">跳到正文</a>
+  <header class="site-header">
+    <a class="brand" href="../" aria-label="UsageLoop 首页">
+      <img src="../favicon.ico" width="38" height="38" alt="">
+      <span><strong>Usage<span>Loop</span></strong></span>
+    </a>
+    <nav aria-label="页面导航">
+      <a href="#method">计算方法</a>
+      <a href="chatgpt-codex-shared-usage.html">查看用量</a>
+      <a id="language" class="nav-primary" href="../codex-reset-calculator.html" lang="en" hreflang="en">English</a>
+      <a class="nav-primary" href="codex-five-hour-window.html#schedule">设置启动计划</a>
+    </nav>
+  </header>
+  <main id="main">
+    <h1>Codex 五小时重置时间计算器</h1>
+    <p class="intro">提前启动，能赶在下班前重置吗？选个例子，换成自己的作息试试。实际重置时间请在 ChatGPT 或 Codex 的<a href="chatgpt-codex-shared-usage.html">设置 → 用量</a>中查看。</p>
+    <div id="examples" hidden>
+      <label for="scenario">选择示例</label>
+      <select id="scenario">
+        <option value="workday">朝九晚五，早上 6 点启动</option>
+        <option value="active">已有窗口正在计时</option>
+        <option value="short">只工作一小时</option>
+      </select>
+      <button type="button" class="button secondary" id="copy">复制示例链接</button>
+      <small role="status" id="copy-status">链接只包含示例，不会带上你修改的时间。</small>
+      <input id="copy-manually" readonly hidden aria-label="可复制的示例链接">
+    </div>
+    <noscript><p>请启用 JavaScript 进行比较。首次符合条件的请求发出后，往后推五小时即可估算重置时间。比如早上 6 点启动，通常会在上午 11 点左右重置。</p></noscript>
+    <div id="planner" hidden>
+      <form id="controls">
+        <fieldset>
+          <legend>从哪个时间开始算？</legend>
+          <select id="mode" aria-label="计算方式">
+            <option value="start">首次请求时间</option>
+            <option value="target">希望重置的时间</option>
+            <option value="active">当前窗口显示的重置时间</option>
+          </select>
+          <div class="pair">
+            <label><span id="when">首次请求</span><input id="anchor" type="time" value="06:00" required></label>
+            <label>相对于上班日<select id="day"><option value="-1">前一天</option><option value="0" selected>当天</option><option value="1">后一天</option></select></label>
+          </div>
+          <small id="active-hint" hidden>如果上班时已有窗口在计时，请输入该窗口显示的重置时间。</small>
+          <a id="compact" href="#comparison-panel"></a>
+        </fieldset>
+        <fieldset>
+          <legend>工作时段</legend>
+          <label>上班日期<input id="date" type="date" required min="2000-01-01" max="2099-12-31"></label>
+          <div class="pair">
+            <label>上班时间<input id="from" type="time" required value="09:00"></label>
+            <label>下班时间<input id="until" type="time" required value="17:00"></label>
+          </div>
+          <label>重置后隔多久才有下一个任务
+            <select id="delay">
+              <option value="0">马上开始</option><option value="15">15 分钟</option>
+              <option value="30">30 分钟</option><option value="60" selected>1 小时</option>
+              <option value="120">2 小时</option><option value="180">3 小时</option>
+            </select>
+          </label>
+          <small>这段等待时间只用于「按需使用」。下班时间早于上班时间时，按次日计算。</small>
+        </fieldset>
+        <label>时区<select id="zone"></select></label>
+        <label id="fold-choice" hidden>遇到重复的本地时间<select id="fold"><option value="0">第一次出现</option><option value="1">第二次出现</option></select></label>
+        <button class="plain" type="button" id="example">还原示例</button>
+      </form>
+      <section id="comparison-panel" tabindex="-1" aria-label="时间对比">
+        <p class="eyebrow" id="status">时间示例</p>
+        <p role="alert" id="error" hidden></p>
+        <div id="output">
+          <div aria-live="polite" aria-atomic="true">
+            <h2 id="answer"></h2>
+            <p id="insight"></p>
+          </div>
+          <div id="lanes"></div>
+          <p class="key"><span>五小时窗口</span><span>空档</span><span>工作时间以外</span></p>
+          <p id="offsets"></p>
+          <details>
+            <summary>查看每次启动、重置和等待时间</summary>
+            <div id="events"></div>
+          </details>
+          <div class="share">
+            <button class="button primary" type="button" id="save">保存时间卡片 ↓</button>
+            <a href="https://github.com/benthompsondev/usageloop">在 GitHub 上查看 UsageLoop ↗</a>
+          </div>
+          <small>PNG 会显示你设置的时间，不包含日期或账号信息。如果这个工具帮到了你，欢迎在 GitHub 上给项目点个星。</small>
+          <p id="export-error" role="alert"></p>
+        </div>
+      </section>
+    </div>
+    <article id="method">
+      <h2>五小时窗口从什么时候开始计时？</h2>
+      <p>我们测试过的部分账号要等到首次发出符合条件的请求，倒计时才会开始。计算器从这次请求往后推五小时，或从希望重置的时间往前推五小时。它不会读取账号或替你发送请求。实际时间以服务方显示的为准。</p>
+      <h3>提前启动什么时候有用？</h3>
+      <p>如果平时早上 9 点才第一次使用 Codex，首次重置可能在下午 2 点左右。改成早上 6 点启动，上午 11 点左右就可能重置。但如果你 10 点就收工，两种安排都赶不上。每次启动还会用掉少量额度。</p>
+      <p>已有窗口在计时时，再发一条请求也不会让它提前重置。选择「当前窗口显示的重置时间」，就能比较重置之后的安排。两行都沿用你输入的时间，当前窗口只从上班时开始画。</p>
+      <h3>两条时间轴有什么区别？</h3>
+      <p>「按需使用」假设上班时发出首次请求，重置后等到下一个任务才继续。「自动接续」假设每次重置一分钟后检查通过，随即启动下一窗口，直到下班。实际检查可能延迟、失败或跳过。每周计划还可以在夜间暂停。</p>
+      <p>所有时间均按所选时区显示。即使遇到夏令时切换，完整窗口也按实际经过的 300 分钟计算。同一时刻出现两次时，可选择第一次或第二次。若本地时钟跳过了某个时间，请另选时间。</p>
+      <h3>ChatGPT 只显示每周额度怎么办？</h3>
+      <p>请查看账号显示的每周重置时间。本工具只计算五小时窗口。对于<a href="chatgpt-codex-shared-usage.html">共用 ChatGPT 和 Codex 额度的套餐</a>，五小时窗口重置不会补回用完的每周额度。如果使用了储备重置次数，请先核对新的重置时间。详见 <a href="https://help.openai.com/en/articles/20001498-how-resets-work-in-codex">OpenAI 的重置说明（英文）</a>。</p>
+      <h3>想让电脑定时发出首次请求？</h3>
+      <p>可以在 Windows 或 Linux 上<a href="codex-five-hour-window.html#schedule">设置 UsageLoop 启动计划</a>。此功能默认关闭。需要登录客户端，先确认重置时间，并让电脑保持唤醒、应用保持运行。<a href="../#download">下载与校验（英文）</a> · <a href="https://github.com/benthompsondev/usageloop">GitHub</a></p>
+    </article>
+  </main>
+</body>
+</html>
