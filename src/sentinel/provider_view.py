@@ -10,11 +10,11 @@ from __future__ import annotations
 from dataclasses import dataclass
 from datetime import datetime
 from html import escape
-from math import floor
+from math import ceil, floor
 import re
 
 from PySide6.QtCore import QRect, QSize, Qt, Signal
-from PySide6.QtGui import QFont, QFontMetrics, QKeyEvent
+from PySide6.QtGui import QFont, QFontMetrics, QKeyEvent, QTextDocument
 from PySide6.QtWidgets import (
     QBoxLayout, QFrame, QGridLayout, QHBoxLayout, QLabel, QMenu, QPushButton, QSizePolicy,
     QVBoxLayout, QWidget,
@@ -191,6 +191,16 @@ def text_width(label: QLabel) -> int:
     return label.fontMetrics().horizontalAdvance(label.text()) + 2
 
 
+def markup_width(label: QLabel, markup: str) -> int:
+    """How wide formatted words would be in this label's own font."""
+    label.ensurePolished()
+    words = QTextDocument()
+    words.setDefaultFont(label.font())
+    words.setDocumentMargin(0)
+    words.setHtml(markup)
+    return ceil(words.idealWidth()) + 2
+
+
 def wrapped_height(metrics: QFontMetrics, text: str, width: int) -> int:
     """How tall the words are when they wrap, with the same small allowance as text_width."""
     return metrics.boundingRect(QRect(0, 0, width - 2, 1000), Qt.TextFlag.TextWordWrap, text).height()
@@ -272,7 +282,12 @@ class WindowBlock(QWidget):
 
     def set_size(self, width: int) -> None:
         if self.primary:
-            self.number_px, self.word_px = (68, 25) if width >= 420 else (58, 21) if width >= 300 else (46, 18)
+            sizes = ((68, 25), (58, 21), (46, 18), (40, 16), (34, 15))
+            # Fonts differ a lot in width, so measure the longest reading. Every card in a row gets the same size.
+            for self.number_px, self.word_px in sizes[0 if width >= 420 else 1 if width >= 300 else 2:]:
+                longest = percent_markup(99.9, "{0:g}% remaining", number_px=self.number_px, word_px=self.word_px)
+                if markup_width(self.value, longest) <= width:
+                    break
             repolish(self.countdown, "compact", width < 300)
             return
         needed = self.title.sizeHint().width() + self.countdown.sizeHint().width() + 48
@@ -771,13 +786,14 @@ class ScheduleRow(QFrame):
 
     def _fit(self) -> None:
         """One line when it fits, two lines of text when it doesn't, buttons below when narrow."""
-        narrow = self.width() < 700
-        self.box.setDirection(QBoxLayout.Direction.TopToBottom if narrow else QBoxLayout.Direction.LeftToRight)
-        copy = [label.fontMetrics().horizontalAdvance(label.text()) for label in (self.text, self.detail)]
         buttons = sum(button.sizeHint().width() + 8 for button in (self.edit, self.action, self.more)
                       if not button.isHidden())
-        taken = self.name.sizeHint().width() + self.pill.sizeHint().width() + 150 + (0 if narrow else buttons)
-        line = sum(copy) + 60 <= self.width() - taken
+        taken = self.name.sizeHint().width() + self.pill.sizeHint().width() + 150
+        # The buttons also go below when they'd leave too little room for the words.
+        narrow = self.width() < max(700, taken + buttons + 120)
+        self.box.setDirection(QBoxLayout.Direction.TopToBottom if narrow else QBoxLayout.Direction.LeftToRight)
+        copy = [label.fontMetrics().horizontalAdvance(label.text()) for label in (self.text, self.detail)]
+        line = sum(copy) + 60 <= self.width() - taken - (0 if narrow else buttons)
         self.copy.setDirection(QBoxLayout.Direction.LeftToRight if line else QBoxLayout.Direction.TopToBottom)
         self.copy.setSpacing(14 if line else 1)
         self.divider.setVisible(line and bool(self.detail.text()))

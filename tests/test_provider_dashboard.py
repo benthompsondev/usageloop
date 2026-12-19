@@ -356,6 +356,23 @@ class CardTests(unittest.TestCase):
         self.assertGreater(heights[1], heights[0] + 60)
         self.assertEqual(heights[0], heights[2])
 
+    def test_the_reading_shrinks_until_it_fits_the_card(self):
+        for number in (72, 99.9, 100):
+            view = ProviderView((WindowView("five_hour", number, NOW + 6_120),), checked_at=NOW)
+            for width in range(460, 299, -20):  # no window makes a card narrower
+                card = UsageCard("agy", "Antigravity", "Gemini", "layers")
+                card.setStyleSheet(desktop_stylesheet())
+                self.addCleanup(card.close)
+                card.resize(width, 420)
+                card.present(view, now=NOW)
+                value, room = card.primary.value, width - 54
+                with self.subTest(number=number, width=width):
+                    # Without system fonts every letter is a wide box, so only the smallest size can be asked for.
+                    if QFontDatabase.families():
+                        self.assertLessEqual(value.sizeHint().width(), room)
+                    else:
+                        self.assertLessEqual(card.primary.number_px, 46)
+
     def test_cards_in_a_row_stay_level_at_every_width_in_every_language(self):
         if not QFontDatabase.families():
             self.skipTest("Needs real letter widths")
