@@ -625,7 +625,8 @@ class Scheduling(unittest.TestCase):
         # "Possibly sent" is final when the connection dropped before anyone could check.
         self.assertLessEqual(set(self.states()), {
             "verified", "failed_recoverable", "failed_guarded", "request_possibly_sent"})
-        if self.google.now - self.history.trigger_attempts()[-1].created_at > 5.5 * HOUR:
+        attempts = self.history.trigger_attempts()
+        if attempts and self.google.now - attempts[-1].created_at > 5.5 * HOUR:
             self.assertNotIn("the result is unclear", self.shown())
         self.assertEqual(len(self.google.starts), len(self.states()) - self.states().count("failed_recoverable"))
         if mode == DAILY:
@@ -666,6 +667,15 @@ class Scheduling(unittest.TestCase):
                 self.assertEqual(before, self.history.trigger_attempts()[0])
                 self.assertIn(("15 04:00", "Scheduled start", "Not confirmed"), [row[:3] for row in self.listed()])
                 self.assertIn("Starts back on", [row[1] for row in self.listed()])
+
+    def test_a_look_that_runs_across_the_end_of_those_five_hours_goes_again(self):
+        self.unclear_morning(accepts=False)
+        ends = self.panel.waiting_on.until
+        self.until(ends - 35)
+        self.panel.recheck_at = ends - 35  # an hourly look can land here
+        self.until(ends + 180)
+        self.assertNotIn("the result is unclear", self.shown())
+        self.assertIn("Next start: Tomorrow at 4:00 AM", self.shown())
 
     def test_cancelling_after_the_request_went_out_still_gets_the_check_it_promises(self):
         self.google.now = at(15, 3)

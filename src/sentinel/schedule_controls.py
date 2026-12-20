@@ -183,6 +183,7 @@ class ScheduleControls(QObject):
         self.retry_at = self.recheck_at = None
         self.retry_count = 0
         self.checked_cli = self.blocked_cli = None
+        self.began = 0.0
         self.last = None
         self.waiting_on = None
         #: The next chosen time, when it was last looked at, and why it has not worked yet.
@@ -518,6 +519,7 @@ class ScheduleControls(QObject):
         self.automatic = opportunity is not None
         self.opportunity = opportunity
         self.checked_cli = self.installed()
+        self.began = time.time()
         stop = self.active = threading.Event()
         self.notice = self.checking_text()
         self.render()
@@ -641,5 +643,6 @@ class ScheduleControls(QObject):
         """Keep looking while an unclear start holds things up, and right when it must be over."""
         if self.waiting_on and self.waiting_on.until is not None:
             now, ends = time.time(), self.waiting_on.until
-            self.recheck_at = min(now + WATCH_SECONDS, ends if ends > now else math.inf)
+            # Readings from before that moment don't count, so a look that ran across it goes again.
+            self.recheck_at = min(now + WATCH_SECONDS, max(now, ends) if ends > self.began else math.inf)
             self.render()
