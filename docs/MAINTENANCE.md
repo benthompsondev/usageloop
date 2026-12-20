@@ -64,16 +64,17 @@ in real usage numbers, and it can't show that a start still opens a window.
 every Monday and runs UsageLoop's own code against them from an empty profile. It has no
 account and sends no prompt. GitHub emails whoever last edited its schedule.
 
-Run the same check yourself:
+Run the same check yourself. The first line gets the newest Codex without changing yours:
 
 ```powershell
-.\.venv\Scripts\python.exe .\scripts\check_providers.py --codex (Get-Command codex).Source
+npm install --prefix "$env:TEMP\codex-check" '@openai/codex@latest'
+.\.venv\Scripts\python.exe .\scripts\check_providers.py --codex "$env:TEMP\codex-check\node_modules\.bin\codex.cmd"
 .\.venv\Scripts\python.exe .\scripts\check_providers.py --agy "$env:LOCALAPPDATA\agy\bin\agy.exe"
 ```
 
 | Line that fails | What it means |
 | --- | --- |
-| starts and answers UsageLoop's first message | The app-server changed, or the npm package is broken. Try the version before it. |
+| starts and answers UsageLoop's first message | The app-server changed, or the npm package is broken. Try the version before it: `@openai/codex@<version>`. |
 | asks for a sign-in before showing usage | Signing out now looks like another error, so people would get the wrong advice. |
 | offers a model UsageLoop would use for a start | No Luna is left. Pick the cheapest current model and add it to `models.py`. |
 | still takes what a start sends, still has the fields UsageLoop reads | Codex renamed something. Compare the old and new schema before you change the code. |
