@@ -131,7 +131,7 @@ def extract_bundle(archive: Path, destination: Path, *, expected_bundle: str) ->
                         raise _rejected("it unpacked to an unexpected size")
                 else:
                     raise _rejected("it contained something that is not a file")
-                bundle.extract(member, destination, set_attrs=True)
+                bundle.extract(member, destination, set_attrs=True, filter="data")
     except LinuxUpdateError:
         raise
     except (OSError, tarfile.TarError, EOFError) as exc:
