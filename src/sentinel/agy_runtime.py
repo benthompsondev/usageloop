@@ -8,7 +8,6 @@ from __future__ import annotations
 
 from dataclasses import dataclass, replace
 import math
-import os
 from statistics import median
 import subprocess
 import time
@@ -32,6 +31,9 @@ CLOCK_LIMIT = 30
 # How long an unclear start holds back new ones: the longest window it could have
 # opened, plus room for a slow request, clock drift and Google's own rounding.
 HOLD_SECONDS = FIVE_HOUR_WINDOW_SECONDS + 300
+# Google can open the next window by itself when one ends. Nobody using it, that window
+# was gone again 31 to 46 minutes later, so in its first hour it still needs a start.
+UNUSED_LIFE = 3600
 ERRORS = (AgyBlocked, HistoryStateError, OSError, ValueError, RuntimeError,
           subprocess.SubprocessError, RecursionError, TypeError, OverflowError)
 
@@ -90,9 +92,6 @@ class AgyHistory(SafeHistory):
         if row.get("event") == "trigger_state" and row.get("state") == "reserved":
             row.update(origin=self.origin, account_tag=self.account_tag)
         super()._append(row)
-        if row.get("event") == "trigger_state":
-            with self.path.open("ab") as stream:
-                os.fsync(stream.fileno())
 
     def reviewed(self, attempt, boundary):
         # Only a new, independently observed window can supersede a guard.
@@ -152,7 +151,10 @@ class AgyHistory(SafeHistory):
                 if attempt.state not in {"verified", "failed_recoverable"} and not self.released(attempt)
                 and not (previous and self.reviewed(attempt, previous))]
 
-    def hold(self, account_tag: str) -> Hold | None:
+    def hold(self, account_tag: str, now: float = 0.0) -> Hold | None:
+        repaired = self.repaired_at()
+        if repaired is not None and now < repaired + HOLD_SECONDS:
+            return Hold("needs_review", repaired + HOLD_SECONDS)  # A start may be among what was lost.
         waiting = self._unsettled()
         if not waiting:
             return None
@@ -356,8 +358,9 @@ class AgyOperationRunner:
             self.history.record_observation(item, classification, self.cli.version)
 
     @staticmethod
-    def _verify_window(observations, submitted_at, classification, ahead=0.0):
-        """``ahead`` is how far Google's clock read ahead of this PC just before the start."""
+    def _verify_window(observations, submitted_at, classification, ahead=0.0, renewed=None):
+        """``ahead`` is how far Google's clock read ahead of this PC just before the start.
+        ``renewed`` is the reset of an unused window that the start was meant to keep."""
         if (submitted_at is None or classification.state != "ANCHORED"
                 or classification.confidence != "high" or len(observations) != 4):
             return None
@@ -368,6 +371,8 @@ class AgyOperationRunner:
                 or observations[0].observed_at < submitted_at
                 or observations[-1].observed_at - submitted_at > 240):
             return None
+        if renewed is not None and all(abs(reset - renewed) <= 2 for reset in resets):
+            return max(resets)
         expected = submitted_at + ahead + FIVE_HOUR_WINDOW_SECONDS
         if not all(expected - 10 <= reset <= expected + 120 for reset in resets):
             return None
@@ -375,9 +380,16 @@ class AgyOperationRunner:
 
     def _blocking_attempt(self, mode, boundary, now, *, before_reading=False):
         tag = self.history.account_tag
+        repaired = self.history.repaired_at()
+        if repaired is not None and now < repaired + HOLD_SECONDS:
+            return "needs_review"
+        confirmed = self.history.latest_reset()
         for attempt in self.history.trigger_attempts():
             if attempt.state == "failed_recoverable":
                 continue
+            if (attempt.state == "verified" and confirmed
+                    and attempt.created_at < confirmed <= now - RESET_BUFFER_SECONDS):
+                continue  # Its window ended. One that kept a renewed window ran for less than five hours.
             if attempt.state != "verified":
                 if self.history.released(attempt):
                     continue
@@ -452,12 +464,17 @@ class AgyOperationRunner:
             if reset == prior:
                 return Outcome("already_anchored", reset)
             gap = reset - prior if prior else 0
+            contradicts = bool(prior) and observations[0].observed_at < prior
+            if (mode in {"rollover", "bootstrap"} and not contradicts
+                    and reset > latest.observed_at + FIVE_HOUR_WINDOW_SECONDS - UNUSED_LIFE):
+                self._record(observations, classification)
+                self.history.release_holds(observations[0].observed_at)
+                return self._start(mode, boundary, due, first, latest, renewed=reset)
             if (not 0 < gap <= RECOVERY_LIMIT or gap % FIVE_HOUR_WINDOW_SECONDS
                     or observations[0].observed_at < prior):
                 self._record(observations, classification)
                 # Four identical times are a running window all the same. With nothing
                 # to tie it to, it stays out of the schedule's own clock.
-                contradicts = bool(prior) and observations[0].observed_at < prior
                 return Outcome("not_eligible" if contradicts else "unused_window")
             self._record(observations, classification)
             status = "provider_continued" if gap == FIVE_HOUR_WINDOW_SECONDS else "clock_recovered"
@@ -484,6 +501,9 @@ class AgyOperationRunner:
         self.history.release_holds(observations[0].observed_at)
         if mode in {"sync", "review"}:
             return Outcome("unanchored")
+        return self._start(mode, boundary, due, first, latest, ahead=ahead)
+
+    def _start(self, mode, boundary, due, first, latest, *, ahead=0.0, renewed=None):
         now = self._clock()
         previous = self.history.latest_reset()
         if previous is not None and now < previous + RESET_BUFFER_SECONDS:
@@ -526,7 +546,7 @@ class AgyOperationRunner:
             self._check_cancelled()
             self._sleep(10)
             post, verdict = self.collect()
-            reset = self._verify_window(post, result.submitted_at, verdict, ahead)
+            reset = self._verify_window(post, result.submitted_at, verdict, ahead, renewed)
             verified = reset is not None and result.terminal_outcome == "headless_success"
             if verified:
                 self._record(post, verdict)

@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 from dataclasses import replace
+import time
 
 from .agy import agy_executables, version_text
 from .agy_clock import follows, same_reset
@@ -65,7 +66,7 @@ def _message(status, version="", detail=""):
         return tr("A window was already started in the last five hours.")
     return {
         "verified": tr("Window started and confirmed."),
-        "provider_continued": tr("Google renewed the window. No request needed."),
+        "provider_continued": tr("A Gemini window is already running."),
         "already_anchored": tr("A Gemini window is already running."),
         "unused_window": tr("A Gemini window is already running."),
         "weekly_exhausted": tr("Weekly allowance too low. Starts are on hold."),
@@ -116,13 +117,18 @@ class AgyControls(ScheduleControls):
         self.root = window.controller.store.path.parent
         self.confirmed_at = 0.0
         self.renewed = False
-        super().__init__(window, AgyHistory(self.root / "agy-gemini.jsonl"), **options)
+        history = AgyHistory(self.root / "agy-gemini.jsonl")
+        try:
+            history.repair()
+        except OSError:
+            pass  # Starts stay blocked, and the next launch tries again.
+        super().__init__(window, history, **options)
 
     def plan(self):
         return self.controller.settings.agy_schedule
 
     def hold(self):
-        return self.history.hold(self.plan().account_tag)
+        return self.history.hold(self.plan().account_tag, time.time())
 
     def last_record(self):
         self.confirmed_at = self.history.confirmed_at(self.reset) if self.reset else 0.0
@@ -165,8 +171,9 @@ class AgyControls(ScheduleControls):
             # Full, but the schedule already knows this clock or the one before it.
             window = replace(window, reset_at=clock.reset_at, unclear=False)
         state, note = window_state(window, now), ""
-        if state == "running" and (clock.renewed or self.renewed and same_reset(window.reset_at, self.reset)):
-            note = tr("Google renewed the window. No request needed.")
+        if state == "running" and window.remaining == 100 and (
+                clock.renewed or self.renewed and same_reset(window.reset_at, self.reset)):
+            note = tr("Google opened this window by itself. It goes away within the hour unless Gemini is used.")
         elif (self.reset and self.reset > now and state != "passed"
               and not same_reset(window.reset_at, self.reset)):
             note = tr(
@@ -201,12 +208,12 @@ class AgyControls(ScheduleControls):
         return tr("Checking Antigravity…")
 
     def confirm_text(self) -> str:
-        return tr("UsageLoop first checks that no Gemini window is running. If none is, it sends one short Gemini request from your included allowance. Use the same Google account in both sign-ins. Start now?")
+        return tr("UsageLoop first checks that no Gemini window is in use. If none is, it sends one short Gemini request from your included allowance. Use the same Google account in both sign-ins. Start now?")
 
     def dialog(self, plan) -> ScheduleDialog:
         return ScheduleDialog(
             plan, self.window, title=tr("Gemini schedule"), toggle=tr("Start Gemini windows for me"),
-            explanation=tr("At the time you pick, UsageLoop checks Google’s reset clock. If Google already renewed the window, nothing is sent. Otherwise one short request from your included allowance starts it. Your browser opens if you still need to sign in."))
+            explanation=tr("At the time you pick, UsageLoop checks Google’s reset clock. If a window is already in use, nothing is sent. Otherwise one short request from your included allowance starts it. Your browser opens if you still need to sign in."))
 
     def perform(self, mode, opportunity, pending, plan, stop, due):
         cli = AgyHeadlessRunner(self.root / "AntigravityProfile",
