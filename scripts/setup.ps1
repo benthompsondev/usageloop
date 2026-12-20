@@ -5,7 +5,7 @@ $venvPath = Join-Path $repoRoot '.venv'
 
 $pythonCommand = $null
 if (Get-Command py -ErrorAction SilentlyContinue) {
-    foreach ($version in @('3.12', '3.13', '3.11', '3.14')) {
+    foreach ($version in @('3.14', '3.13', '3.12', '3.11')) {
         & py "-$version" -c 'import sys; raise SystemExit(0 if sys.version_info >= (3, 11) else 1)' *> $null
         if ($LASTEXITCODE -eq 0) {
             $pythonCommand = @('py', "-$version")
@@ -38,9 +38,11 @@ if (-not (Test-Path -LiteralPath $venvPath)) {
 }
 
 $venvPython = Join-Path $venvPath 'Scripts\python.exe'
-& $venvPython -m pip install --editable "${repoRoot}[build,test]"
+& $venvPython -m pip install --require-hashes --requirement (Join-Path $repoRoot 'packaging\requirements.txt')
+if ($LASTEXITCODE -ne 0) { throw 'Failed to install the pinned build and test packages.' }
+& $venvPython -m pip install --editable $repoRoot --no-deps --no-build-isolation
 if ($LASTEXITCODE -ne 0) {
-    throw 'Failed to install Sentinel in the local virtual environment.'
+    throw 'Failed to install UsageLoop in the local virtual environment.'
 }
 
 Write-Output 'UsageLoop is ready.'

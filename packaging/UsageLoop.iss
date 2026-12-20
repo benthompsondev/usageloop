@@ -29,6 +29,12 @@
   #define LegacyInstallFolder "Window Sentinel"
 #endif
 #define RuntimeSourceDir AddBackslash(SourcePath) + "..\dist\" + DistFolder + "\_internal\"
+#ifndef PythonRuntime
+  #error scripts\build-windows.ps1 passes the Python runtime in this build, such as python314.dll.
+#endif
+#if !FileExists(RuntimeSourceDir + PythonRuntime)
+  #error The Python runtime isn't in the build.
+#endif
 [Setup]
 AppId={#AppId}
 AppName={#AppName}
@@ -56,6 +62,8 @@ RestartApplications=no
 
 [Files]
 Source: "..\dist\{#DistFolder}\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
+Source: "..\LICENSE"; DestDir: "{app}"; Flags: ignoreversion
+Source: "..\THIRD_PARTY_NOTICES.md"; DestDir: "{app}"; Flags: ignoreversion
 
 [InstallDelete]
 Type: files; Name: "{app}\UsageLoopStatus.exe"
@@ -115,6 +123,25 @@ begin
   WriteRequiredString(UninstallKey, 'Inno Setup: App Path', ExpandConstant('{app}'));
 end;
 
+procedure DeleteOldPythonRuntimes;
+var
+  Found: TFindRec;
+  Folder: String;
+begin
+  Folder := ExpandConstant('{app}\_internal\');
+  if FindFirst(Folder + 'python3*.dll', Found) then
+  try
+    repeat
+      { python3.dll has no version in its name, and every build needs it. }
+      if (Length(Found.Name) = Length('{#PythonRuntime}')) and
+         (CompareText(Found.Name, '{#PythonRuntime}') <> 0) then
+        DeleteFile(Folder + Found.Name);
+    until not FindNext(Found);
+  finally
+    FindClose(Found);
+  end;
+end;
+
 procedure CurStepChanged(CurStep: TSetupStep);
 var
   StartupCommand: String;
@@ -124,7 +151,13 @@ begin
 
   RepairUsageLoopRegistration;
 
-  { Remove obsolete SSL libraries from an older bundle after this one is installed. }
+  { Remove runtimes left by older versions once this one is installed. }
+  DeleteOldPythonRuntimes;
+#if !FileExists(RuntimeSourceDir + "libcrypto-3-x64.dll")
+  DeleteFile(ExpandConstant('{app}\_internal\libcrypto-3-x64.dll'));
+  DeleteFile(ExpandConstant('{app}\_internal\libssl-3-x64.dll'));
+  DeleteFile(ExpandConstant('{app}\_internal\PySide6\plugins\tls\qopensslbackend.dll'));
+#endif
 #if !FileExists(RuntimeSourceDir + "libcrypto-3.dll")
   DeleteFile(ExpandConstant('{app}\_internal\libcrypto-3.dll'));
 #endif
