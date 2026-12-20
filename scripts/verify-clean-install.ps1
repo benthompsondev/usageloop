@@ -1,5 +1,5 @@
 param(
-    [ValidateSet('fresh', '0.9.1', '1.0.0', '1.0.1', '1.0.2', '1.1.2', '1.1.3', '1.1.4', '1.2.0', '1.3.0', '1.3.2', '1.3.3', '1.3.8', '1.3.9', '1.4.0', '1.4.1', '1.5.1', '1.5.2', '1.5.3', '1.6.0', '1.6.1', '1.6.2', '1.7.0', '1.7.1', '1.7.2', 'recent-chain', 'legacy-chain', 'broken-registration')]
+    [ValidateSet('fresh', '0.9.1', '1.0.0', '1.0.1', '1.0.2', '1.1.2', '1.1.3', '1.1.4', '1.2.0', '1.3.0', '1.3.2', '1.3.3', '1.3.8', '1.3.9', '1.4.0', '1.4.1', '1.5.1', '1.5.2', '1.5.3', '1.6.0', '1.6.1', '1.6.2', '1.7.0', '1.7.1', '1.7.2', 'rollback', 'recent-chain', 'legacy-chain', 'broken-registration')]
     [string]$Scenario = 'fresh',
     [string[]]$PreviousInstallers = @(),
     [switch]$SkipDesktopActivation
@@ -61,10 +61,26 @@ function Invoke-Installer([string]$Path) {
     $installedExe = Join-Path $registration.InstallLocation.TrimEnd('\') $product.executable_name
     $exeVersion = (Get-Item -LiteralPath $installedExe).VersionInfo.ProductVersion.Trim()
     Write-Output "Installed $version : executable=$exeVersion; DisplayVersion=$($registration.DisplayVersion)"
-    if ($Scenario -in @('1.1.2', '1.1.3', '1.4.1', '1.5.1', '1.5.2', '1.5.3', '1.6.0', '1.6.1', '1.6.2', '1.7.0', '1.7.1', '1.7.2', 'recent-chain') -and
+    if ($Scenario -in @('1.1.2', '1.1.3', '1.4.1', '1.5.1', '1.5.2', '1.5.3', '1.6.0', '1.6.1', '1.6.2', '1.7.0', '1.7.1', '1.7.2', 'rollback', 'recent-chain') -and
         ($exeVersion -ne $version -or $registration.DisplayVersion -ne $version)) {
         throw "Version registration mismatch after installing $version. See $log."
     }
+}
+
+function Assert-OnePythonRuntime {
+    $runtimes = @(Get-ChildItem -LiteralPath (Join-Path $canonicalDir '_internal') -Filter 'python3*.dll' |
+        Where-Object Name -Match '^python3\d\d\.dll$')
+    if ($runtimes.Count -ne 1) { throw "Expected one Python runtime, found: $($runtimes.Name -join ', ')" }
+    Write-Output "One Python runtime installed: $($runtimes.Name)"
+}
+
+function Test-StaysOpen {
+    $env:QT_QPA_PLATFORM = 'offscreen'
+    $app = Start-Process -FilePath $canonicalExe -PassThru
+    Start-Sleep -Seconds 6
+    if ($app.HasExited) { throw 'UsageLoop did not stay running.' }
+    Stop-Process -Id $app.Id -Force
+    $app.WaitForExit()
 }
 
 function Seed-LegacyInnoState {
@@ -229,6 +245,27 @@ if ($Scenario -eq 'legacy-chain') {
 }
 
 if ($Scenario -ne 'fresh') { Invoke-Installer $installer }
+Assert-OnePythonRuntime
+
+if ($Scenario -eq 'rollback') {
+    # Someone runs this version, goes back to the one before, then updates again.
+    Test-StaysOpen
+    Invoke-Installer $PreviousInstallers[-1]
+    $wentBackTo = (Get-Item -LiteralPath $canonicalExe).VersionInfo.ProductVersion.Trim()
+    if ($wentBackTo -eq $product.version) { throw 'The older version was not installed.' }
+    Test-StaysOpen
+    $kept = (Get-Content -LiteralPath $stateFile -Raw | ConvertFrom-Json).settings
+    if ($kept.schedule_mode -ne 'daily' -or $kept.daily_start_hour -ne 6 -or $kept.daily_start_minute -ne 45 -or
+        $kept.start_with_windows -ne $true -or $kept.automation_enabled -ne $false) {
+        throw "Version $wentBackTo could not read the settings the newer version saved."
+    }
+    if (-not (Select-String -LiteralPath $historyFile -Pattern $fixtureMarker -Quiet)) { throw 'Going back lost history.' }
+    Write-Output "Went back to $wentBackTo with the same settings and history."
+    $savedStateHash = (Get-FileHash -LiteralPath $stateFile -Algorithm SHA256).Hash
+    $savedHistoryHash = (Get-FileHash -LiteralPath $historyFile -Algorithm SHA256).Hash
+    Invoke-Installer $installer
+    Assert-OnePythonRuntime
+}
 
 if ((Get-FileHash -LiteralPath $stateFile -Algorithm SHA256).Hash -ne $savedStateHash -or
     (Get-FileHash -LiteralPath $historyFile -Algorithm SHA256).Hash -ne $savedHistoryHash) {
