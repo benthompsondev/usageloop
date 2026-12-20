@@ -22,7 +22,12 @@ from sentinel.schedule import CONTINUOUS, DAILY, WEEKLY
 from sentinel.schedule_check import Item, PcSettings, ScheduleCheckDialog, headline, pc_items, sleep_minutes
 from sentinel.ui_theme import desktop_stylesheet
 from sentinel.welcome import WelcomeDialog
+from leftovers import close_leftover_windows
 import test_codex_weeks as weeks
+
+
+def setUpModule() -> None:
+    close_leftover_windows()
 
 
 class PcTests(unittest.TestCase):

@@ -14,11 +14,16 @@ from PySide6.QtCore import QCoreApplication, QEvent
 from PySide6.QtNetwork import QLocalServer, QLocalSocket
 from PySide6.QtWidgets import QApplication
 
+from leftovers import close_leftover_windows
 from sentinel.single_instance import (
     ActivationChannel,
     InstanceCoordinator,
     SingleInstanceGuard,
 )
+
+
+def setUpModule() -> None:
+    close_leftover_windows()
 
 
 @unittest.skipUnless(os.name == "nt", "Windows named mutex behavior")
