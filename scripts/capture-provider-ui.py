@@ -81,7 +81,8 @@ class Preview:
             int(now + 4 * DAY + 6 * HOUR + 600))
         provider = capture.PreviewProvider(state)
         provider.history = SafeHistory(directory / "history.jsonl")
-        for offset, outcome in ((-29 * HOUR, "verified"), (-9 * HOUR, "verified"), (-4 * HOUR, "verified")):
+        today = int(datetime.fromtimestamp(now).replace(hour=4, minute=0, second=0).timestamp() - now)
+        for offset, outcome in ((today - 2 * DAY, "verified"), (today - DAY, "verified"), (today, "verified")):
             attempt = provider.history.reserve_trigger(
                 mode="rollover", idempotency_key=f"preview:{abs(offset)}", boundary_reset_at=None,
                 model="gpt-5.6-luna", reasoning_effort="low", now=now + offset)
@@ -199,7 +200,7 @@ def main() -> int:
         window.show_schedule_check()
 
     def trouble(preview, window):
-        window.startup_manager.set_enabled(False)
+        window.startup_manager.is_enabled = lambda: False
         window.agy_controls.status = "sign_in_required"
         window.agy_controls.notice = window.agy_controls.message("sign_in_required")
         window.show_schedule_check()
@@ -227,7 +228,7 @@ def main() -> int:
         "history": change(starts), "settings": change(page(1)), "about": change(page(2)),
     }
     # The pictures must not depend on how this PC is set to sleep.
-    with patch("sentinel.schedule_check.sleep_minutes", return_value=30), patch(
+    with patch("sentinel.schedule_check.sleep_minutes", side_effect=lambda: sleeps), patch(
             "sentinel.i18n.QSettings") as factory, tempfile.TemporaryDirectory() as root:
         preferences = QSettings(str(Path(root) / "language.ini"), QSettings.Format.IniFormat)
         preferences.setValue("language", os.environ.get("USAGELOOP_LANGUAGE", "en"))
@@ -237,6 +238,7 @@ def main() -> int:
         for index, (name, build) in enumerate(scenes.items()):
             if args.only and name not in args.only:
                 continue
+            sleeps = 30 if name.startswith("status") else 0
             folder = Path(root) / str(index)
             folder.mkdir()
             with patch("sentinel.desktop.time.time", lambda: now), patch("sentinel.schedule_controls.time.time", lambda: now):
