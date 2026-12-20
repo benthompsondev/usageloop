@@ -38,17 +38,17 @@
     "description": "Schedule your first five-hour Codex window and automatically start subsequent eligible windows during your routine. Track usage, reset times and banked resets locally.",
     "applicationCategory": "UtilitiesApplication",
     "operatingSystem": ["Windows", "Linux"],
-    "softwareVersion": "1.7.2",
-    "releaseNotes": "https://github.com/benthompsondev/usageloop/releases/tag/v1.7.2",
+    "softwareVersion": "1.8.0",
+    "releaseNotes": "https://github.com/benthompsondev/usageloop/releases/tag/v1.8.0",
     "featureList": ["First Codex window by day of week", "Automatic starts after eligible resets", "Overnight pause", "ChatGPT and Codex allowance monitoring", "Reset countdowns", "Usage history and estimates", "Low-allowance alerts", "Banked reset reminders", "Optional Antigravity monitoring", "Optional Claude plan limits", "Gemini scheduling on Windows"],
     "isAccessibleForFree": true,
     "offers": {"@type": "Offer", "price": 0, "priceCurrency": "USD"},
-    "screenshot": ["https://benthompsondev.github.io/usageloop/screenshots/1.7.2/weekly.png", "https://benthompsondev.github.io/usageloop/screenshots/1.7.2/dashboard.png"],
+    "screenshot": ["https://benthompsondev.github.io/usageloop/screenshots/1.8.0/weekly.png", "https://benthompsondev.github.io/usageloop/screenshots/1.8.0/dashboard.png"],
     "license": "https://github.com/benthompsondev/usageloop/blob/main/LICENSE",
     "url": "https://benthompsondev.github.io/usageloop/",
     "downloadUrl": "https://github.com/benthompsondev/usageloop/releases/latest",
     "codeRepository": "https://github.com/benthompsondev/usageloop",
-    "image": "https://benthompsondev.github.io/usageloop/screenshots/1.7.2/dashboard.png",
+    "image": "https://benthompsondev.github.io/usageloop/screenshots/1.8.0/dashboard.png",
     "author": {
       "@type": "Person",
       "name": "Ben Thompson",
@@ -125,12 +125,12 @@
         <p class="eyebrow">Weekly routine</p>
         <h2 id="weekly-title">Early weekdays. Later weekends.</h2>
         <p>In <strong>Settings → Codex schedule</strong>, choose <strong>Weekly routine</strong>. Set weekday and weekend starts, or change just one day. Turn on <strong>Keep my 5-hour windows ready</strong>.</p>
-        <p>First time? UsageLoop needs a verified reset. In the Codex menu, check for a running window or confirm a one-time start now.</p>
+        <p>The first window starts at the time you picked. <strong>Schedule status</strong> on the Dashboard shows when that is and tells you if something’s in the way.</p>
         <p>UsageLoop pauses new starts five hours before tomorrow’s scheduled time. Prefer one start a day? Choose <strong>Once each day</strong>. For rollovers without the overnight pause, choose <strong>Continuous</strong>.</p>
         <a href="codex-five-hour-window.html#schedule">Walk through setup</a> · <a href="zh-CN/codex-five-hour-window.html" lang="zh-CN">简体中文</a>
       </div>
-      <a class="product-shot" href="screenshots/1.7.2/weekly.png" data-lightbox>
-        <img src="screenshots/1.7.2/weekly.png" width="958" height="601" alt="Codex schedule in UsageLoop. Weekdays start at 6 AM, weekends at 9 AM. The preview shows an 11 AM reset and a 1 AM overnight pause.">
+      <a class="product-shot" href="screenshots/1.8.0/weekly.png" data-lightbox>
+        <img src="screenshots/1.8.0/weekly.png" width="958" height="601" alt="Codex schedule in UsageLoop. Weekdays start at 6 AM, weekends at 9 AM. The preview shows an 11 AM reset and a 1 AM overnight pause.">
       </a>
     </section>
 
@@ -142,8 +142,8 @@
         <p>Get a low-allowance alert, check the tray or keep the <a href="screenshots/1.7.1/mini.png">mini view</a> on top. Usage checks don’t send prompts.</p>
         <a href="#shared">What counts</a> · <a href="#history">Usage forecasts</a> · <a href="#antigravity">Other subscriptions</a>
       </div>
-      <a class="product-shot" href="screenshots/1.7.2/dashboard.png" data-lightbox>
-        <img src="screenshots/1.7.2/dashboard.png" width="1672" height="941" alt="UsageLoop Dashboard with ChatGPT and Codex, Antigravity and Claude side by side, each with its remaining allowance, reset countdown and weekly limit. Sample data.">
+      <a class="product-shot" href="screenshots/1.8.0/dashboard.png" data-lightbox>
+        <img src="screenshots/1.8.0/dashboard.png" width="1672" height="941" alt="UsageLoop Dashboard with ChatGPT and Codex, Antigravity and Claude side by side, each with its remaining allowance, reset countdown and weekly limit. Sample data.">
       </a>
     </section>
 
@@ -167,9 +167,9 @@
         <div class="download-panel">
           <h3 class="panel-title">Linux x86_64</h3>
           <p class="panel-note">For recent Linux desktops such as Ubuntu 24.04. Extract and run <code>./install.sh</code> to add it to your application menu.</p>
-          <a class="button primary wide" href="https://github.com/benthompsondev/usageloop/releases/download/v1.7.2/UsageLoop-1.7.2-linux-x86_64.tar.gz">Download for Linux</a>
+          <a class="button primary wide" href="https://github.com/benthompsondev/usageloop/releases/download/v1.8.0/UsageLoop-1.8.0-linux-x86_64.tar.gz">Download for Linux</a>
           <div class="download-links">
-            <a href="https://github.com/benthompsondev/usageloop/releases/download/v1.7.2/UsageLoop-1.7.2-linux-x86_64.tar.gz.sha256">SHA-256</a>
+            <a href="https://github.com/benthompsondev/usageloop/releases/download/v1.8.0/UsageLoop-1.8.0-linux-x86_64.tar.gz.sha256">SHA-256</a>
             <a href="https://github.com/benthompsondev/usageloop/blob/main/docs/guide.md#linux">Install and upgrade</a>
           </div>
         </div>
@@ -218,9 +218,9 @@
         <h2 id="antigravity-title">Also using Antigravity or Claude?</h2>
         <p>UsageLoop is built for Codex first. Tracking for Google Antigravity and Claude is off by default. Turn on either or both in <strong>Settings → More subscriptions</strong>. Checking limits sends no prompt.</p>
         <p>Claude shows the five-hour and weekly limits from your own plan. You’ll need Claude Code installed and signed in. UsageLoop only reads your Claude limits. It doesn’t start Claude windows. Antigravity shows Gemini first, and keeps the Claude and GPT models Google includes separate from your Claude plan.</p>
-        <p>On Windows, Gemini can follow its own schedule. If Google renews a window, UsageLoop follows the new reset without sending a prompt. When it needs to start a window, it uses a short request with credit fallback off.</p>
+        <p>On Windows, Gemini can follow its own schedule. Each start is one short request with credit fallback off. If you’re already using a window, UsageLoop leaves it alone.</p>
         <p>Starts require a separate sign-in and Antigravity CLI 1.5.31 or later. You can keep the CLI updated as usual. Linux and partner models support monitoring only. </p>
-        <p><a href="antigravity-usage.html">Set up Antigravity</a> · <a href="https://github.com/benthompsondev/usageloop/blob/main/docs/guide.md#claude-subscription">Set up Claude</a> · <a href="screenshots/1.7.1/gemini-schedule.png">See the schedule</a> · <a href="https://github.com/benthompsondev/usageloop/releases/tag/v1.7.2">What changed in v1.7.1</a></p>
+        <p><a href="antigravity-usage.html">Set up Antigravity</a> · <a href="https://github.com/benthompsondev/usageloop/blob/main/docs/guide.md#claude-subscription">Set up Claude</a> · <a href="screenshots/1.7.1/gemini-schedule.png">See the schedule</a> · <a href="https://github.com/benthompsondev/usageloop/releases/tag/v1.8.0">What changed in v1.8.0</a></p>
       </div>
       <a class="product-shot" href="screenshots/1.7.1/antigravity.png" data-lightbox>
         <img src="screenshots/1.7.1/antigravity.png" width="1672" height="941" loading="lazy" alt="Antigravity details with sample Gemini and partner model allowances and separate reset countdowns">
@@ -260,7 +260,7 @@
         </details>
         <details>
           <summary>Why doesn’t Gemini always show a countdown?</summary>
-          <p>At 100%, the reported reset time can move forward on every check. The quota card waits for some usage before showing a countdown. The Gemini schedule can separately confirm a renewal against a previous reset. It can’t move a reset Google already set.</p>
+          <p>When no window is running, Gemini’s reset time is always five hours away. The countdown starts with your first use. Google sometimes opens the next window by itself. The card tells you when that happens, because it can go away within the hour if nobody uses it.</p>
         </details>
         <details>
           <summary>What if the app can’t find my usage?</summary>

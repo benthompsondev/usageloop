@@ -1,15 +1,15 @@
 # UsageLoop screenshots
 
-These images show the Windows app with sample data. The weekly routine and Dashboard show v1.7.2. Antigravity, Claude and the mini view show v1.7.1. The other views are from earlier versions.
+These images show the Windows app with sample data. The weekly routine and Dashboard show v1.8.0. Antigravity, Claude and the mini view show v1.7.1. The other views are from earlier versions.
 Use the [README](../README.md) to download the Windows or Linux build.
 
 ## Weekly routine
 
-![Weekly routine controls for weekday and weekend start times](screenshots/1.7.2/weekly.png)
+![Weekly routine controls for weekday and weekend start times](screenshots/1.8.0/weekly.png)
 
 ## Dashboard
 
-![ChatGPT and Codex, Antigravity and Claude side by side, with the Codex and Gemini schedules underneath](screenshots/1.7.2/dashboard.png)
+![ChatGPT and Codex, Antigravity and Claude side by side, with the Codex and Gemini schedules underneath](screenshots/1.8.0/dashboard.png)
 
 Only track ChatGPT and Codex? You get the full-width view:
 

@@ -65,10 +65,9 @@
       <p>You’ll need CLI 1.5.31 or later. Keep it updated as usual. A normal Google update shouldn’t need a new UsageLoop release.</p>
       <ol>
         <li>In <strong>Schedules</strong> on the Dashboard, choose <strong>Sign in</strong> beside Gemini and use the same Google account. Google handles the sign-in.</li>
-        <li>Open the <strong>…</strong> menu and choose <strong>Check for a running window</strong>. This sends nothing.</li>
         <li>Choose <strong>Set up schedule</strong>, turn on <strong>Start Gemini windows for me</strong>, pick a routine and save.</li>
       </ol>
-      <p>Google sometimes renews a window by itself. When that happens, UsageLoop follows the new reset and sends nothing. When a window does need starting, it sends one short request from your included allowance with credit fallback turned off.</p>
+      <p>Each start is one short request from your included allowance, with credit fallback turned off. Google sometimes opens the next window by itself, and it can go away within the hour if nobody uses it. If a start is due while it’s there, UsageLoop sends its request so you keep the window. If you’re already using a window, it leaves it alone.</p>
 
       <h2>What it can’t do</h2>
       <ul>
