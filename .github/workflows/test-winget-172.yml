@@ -90,9 +90,12 @@ jobs:
             Write-Output "Direct $Version setup passed with a setup log, matching versions and no auto-launch."
           }
           function Test-WinGetRegistration([string]$Version) {
-            $lines = & $win list --source winget --name UsageLoop --exact --disable-interactivity 2>&1 | Out-String
+            $lines = & $win list --source winget --name UsageLoop --exact --details --disable-interactivity 2>&1 | Out-String -Width 4096
             $code = $LASTEXITCODE
-            $found = $code -eq 0 -and $lines -match "UsageLoop.*$([regex]::Escape($Version))"
+            $hasName = $lines.Contains('UsageLoop')
+            $hasVersion = $lines.Contains($Version)
+            $found = $code -eq 0 -and $hasName -and $hasVersion
+            Write-Output "Details include name: $hasName and expected version: $hasVersion"
             Write-Output "WinGet list for $Version matched: $found (exit $code)"
             if (!$found) { throw 'WinGet did not identify the registered package.' }
           }
@@ -108,10 +111,11 @@ jobs:
           Install-ReleaseFixture '1.7.2' '5A97CDAC612A1FC0750A04D5CAD4F25F8965374E409DC16866608A983F5E5732'
           if ($before -ne ((Get-FileHash $settings,$historyFile).Hash -join ' ')) { throw 'User state changed.' }
           Write-Output 'Upgrade preserved both fixtures.'
-          Test-WinGetRegistration '1.7.2'
-          $null = & $win uninstall --name UsageLoop --exact --silent --disable-interactivity --source winget
+          try { Test-WinGetRegistration '1.7.2' } catch { $detected = $false }
+          $productCode = '{907EA79E-18FD-4A38-BBD0-35FF22D0BD82}_is1'
+          $null = & $win uninstall --product-code $productCode --version 1.7.2 --silent --disable-interactivity --source winget
           $exitCode = $LASTEXITCODE
           if ($exitCode -ne 0 -or (Test-Path $arp) -or (Test-Path $exe)) { throw "WinGet uninstall was incomplete (exit $exitCode)." }
           if ($before -ne ((Get-FileHash $settings,$historyFile).Hash -join ' ')) { throw 'Uninstall changed user state.' }
           Write-Output 'WinGet removal passed. Registration and executable gone. User fixtures retained.'
-          if (!$detected) { throw 'Earlier registration was not detected.' }
+          if (!$detected) { throw 'The detail report did not confirm both installed versions.' }
