@@ -52,6 +52,10 @@ PROTECTIONS = {
     ]},
 }
 _NOT_A_SETTING = "usageloop-check"
+#: Long enough to look into a start that went wrong.
+KEEP_SECONDS = 7 * 86400
+_OWN_CONVERSATION = re.compile(r"[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}\.db(-wal|-shm)?")
+_OWN_LOG = re.compile(r"cli-\d{8}_\d{6}\.log")
 
 
 class AgyBlocked(RuntimeError):
@@ -317,9 +321,28 @@ class AgyHeadlessRunner:
             raise AgyBlocked("protection_unconfirmed", version=self.version,
                              detail=mentioned[0] if mentioned else "--settings")
 
+    def _tidy(self, now: float):
+        """Drop old logs and UsageLoop's own one-line conversations, about half a megabyte a start.
+
+        Only in the separate profile, only these two kinds of file and never a link.
+        """
+        root = self.profile / ".gemini" / "antigravity-cli"
+        for folder, names in (("conversations", _OWN_CONVERSATION), ("log", _OWN_LOG)):
+            directory = root / folder
+            try:
+                if directory.resolve() != directory:
+                    continue
+                for path in directory.iterdir():
+                    if (names.fullmatch(path.name) and path.is_file() and not path.is_symlink()
+                            and path.stat().st_mtime < now - KEEP_SECONDS):
+                        path.unlink()
+            except OSError:
+                continue  # Missing, or still open. The next start tries again.
+
     def preflight(self):
         self.check_protections()
         self.check_isolation()
+        self._tidy(time.time())
         model = select_model(self._read("models").decode("utf-8", "replace"))
         if model is None:
             raise AgyBlocked("model_unavailable", version=self.version)

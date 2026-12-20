@@ -175,7 +175,7 @@ def next_start(
     routine = dict(hour=settings.daily_start_hour, minute=settings.daily_start_minute,
                    weekly_times=settings.weekly_start_times, timezone=timezone)
     proven = state.last_verified_at is not None or state.quota_state != "UNANCHORED"
-    if state.reset_at is not None and (proven or settings.schedule_mode == CONTINUOUS):
+    if state.reset_at is not None and (proven or (settings.schedule_mode == CONTINUOUS and state.reset_at <= now)):
         return schedule_summary(settings.schedule_mode, boundary_reset_at=state.reset_at, now=now, **routine)
     if settings.schedule_mode == CONTINUOUS or settings.schedule_set_at is None:
         return None

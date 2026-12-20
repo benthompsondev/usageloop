@@ -7,11 +7,10 @@ a request while a window is running, or twice within five hours.
 from __future__ import annotations
 
 import os
-from datetime import datetime, timedelta
+from datetime import datetime
 from pathlib import Path
 import random
 import tempfile
-import time
 import unittest
 from unittest.mock import patch
 
@@ -20,7 +19,7 @@ os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 from PySide6.QtWidgets import QApplication
 
 from sentinel.app_controller import ApplicationController
-from sentinel.app_state import AppStateStore
+from sentinel.app_state import AppStateStore, next_start
 from sentinel.desktop import MainWindow
 from sentinel.history import SafeHistory
 from sentinel.protocol import AuthenticationUnavailableError
@@ -149,7 +148,9 @@ class Startup:
         pass
 
 
-class Weeks(unittest.TestCase):
+class SimulatedApp(unittest.TestCase):
+    """The real window and controller, with the pretend Codex and its clock."""
+
     @classmethod
     def setUpClass(cls):
         cls.app = QApplication.instance() or QApplication([])
@@ -213,6 +214,8 @@ class Weeks(unittest.TestCase):
     def starts(self) -> list[str]:
         return [datetime.fromtimestamp(sent).strftime("%d %H") for sent in self.codex.requests]
 
+
+class Weeks(SimulatedApp):
     # ---- a new person ------------------------------------------------------------
     def test_a_new_person_gets_the_first_start_they_scheduled(self):
         """No window has ever been seen. They pick 6:00 and go to bed."""
@@ -235,6 +238,15 @@ class Weeks(unittest.TestCase):
         self.schedule(CONTINUOUS)
         self.until(at(7, 12), step=300)
         self.assertEqual([], self.starts())
+
+    def test_an_idle_window_is_never_promised_as_a_start_time(self):
+        """Idle windows always read as ending in five hours. No screen may count on that."""
+        self.open_app()
+        self.schedule(CONTINUOUS)
+        self.until(at(5, 21, 10))
+        state = self.controller.states["codex"]
+        self.assertEqual("UNANCHORED", state.quota_state)
+        self.assertIsNone(next_start(self.controller.settings, state, now=self.codex.now))
 
     def test_turning_it_on_after_todays_time_waits_for_tomorrow(self):
         for mode in (DAILY, WEEKLY):

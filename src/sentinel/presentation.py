@@ -6,8 +6,9 @@ from datetime import datetime, timedelta
 from .i18n import format_datetime, tr
 
 from .app_state import AppSettings, ProviderViewState, format_countdown, next_start
+from .diagnostics import describe_failure
 from .product import PRODUCT
-from .schedule import CONTINUOUS, DAILY, WEEKLY, schedule_summary
+from .schedule import CONTINUOUS, schedule_summary
 
 
 @dataclass(frozen=True)
@@ -80,8 +81,10 @@ def operational_presentation(
             (state.status == "Needs attention" or not state.automation_supported
              or (settings.checked_runtime_identities.get(state.provider_id) == state.runtime_identity
                  and settings.compatible_runtime_identities.get(state.provider_id) != state.runtime_identity))):
-        return make("needs_attention", tr("UsageLoop stopped safely"), state.detail,
-                    "warning", tr("NEEDS ATTENTION"), tr("Start blocked"), state.detail,
+        known = describe_failure(state.compatibility_failure_category)
+        title, detail = (tr(known[0]), tr(known[1])) if known else (tr("UsageLoop stopped safely"), state.detail)
+        return make("needs_attention", title, detail,
+                    "warning", tr("NEEDS ATTENTION"), tr("Start blocked"), detail,
                     tr("Start blocked until Codex passes a compatibility check."),
                     tray=tr("Needs attention"))
     if not settings.automation_enabled:

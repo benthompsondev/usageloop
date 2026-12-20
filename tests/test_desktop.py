@@ -2109,7 +2109,7 @@ class FirstRunStateMappingTests(unittest.TestCase):
         )
 
         self.assertEqual(
-            "Last automatic start: Outcome unclear · No retry",
+            "Last automatic start: Outcome unclear",
             presented.action,
         )
         self.assertNotIn("Successful", presented.action)

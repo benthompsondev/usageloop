@@ -320,6 +320,12 @@ class ApplicationController:
             replace(self.settings, weekly_start_times=weekly_times, schedule_set_at=time.time())
         )
 
+    def set_weekly_routine(self, values: Sequence[tuple[int, int]]) -> bool:
+        """Choose the weekly routine and its times in one save."""
+        return self._save_settings(replace(
+            self.settings, schedule_mode=WEEKLY, weekly_start_times=normalize_weekly_times(values),
+            schedule_set_at=time.time()))
+
     def decisions(self, *, now: float) -> dict[str, AutomationDecision]:
         if self.persistence_error is not None:
             return {

@@ -189,6 +189,7 @@ class ScheduleControls(QObject):
         self.expected = self.looked_at = None
         self.expected_tag = ""
         self.failure = ""
+        self.told = ""
         self.rows: list[ScheduleRow] = []
         self.sync = self._action(tr("Check for a running window"), self._sync_or_cancel,
                                  tr("Reads your limits. Sends nothing and uses no allowance."))
@@ -595,12 +596,24 @@ class ScheduleControls(QObject):
                 self.recheck_at = outcome.recheck_at
             if outcome.status == "signed_in":
                 self.handled = None
+            if outcome.status not in self.transient:
+                self._tell(outcome.status)
             self._after(outcome)
         self._restore()
         if not self.recheck_at and not self.retry_at and self.blocked_cli is None:
             self._watch_hold()
         if not stop.is_set():
             self._look_again(outcome)
+
+    def _tell(self, status):
+        """One desktop alert when a schedule can't go on until the person does something."""
+        stuck = status in self.sign_in_problems | self.build_problems
+        alert = getattr(self.window, "notification_requested", None)
+        if stuck and self.automatic and status != self.told and alert is not None:
+            alert.emit(tr("{0} schedule needs attention").format(self.name), self.notice)
+            self.told = status
+        elif not stuck:
+            self.told = ""
 
     def _look_again(self, outcome):
         """Explain a chosen time that sent nothing, and keep an unfinished schedule looking."""

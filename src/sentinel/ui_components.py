@@ -565,6 +565,29 @@ class RowButton(QPushButton):
         paint_icon(painter, self.trailing, rect, TOKENS.accent if active else TOKENS.text_muted)
 
 
+CHECK_ICONS = {"success": ("check", TOKENS.accent), "warning": ("info", TOKENS.warning), "info": ("info", TOKENS.info)}
+
+
+class CheckLine(QPushButton):
+    """The headline on the Dashboard. Opens the full check."""
+
+    def __init__(self):
+        super().__init__()
+        self.setObjectName("checkLine")
+        self.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.setIconSize(QSize(21, 16))
+        self.setToolTip(tr("See what happens next and what could stop it."))
+        self.shown = None
+
+    def present(self, tone: str, text: str) -> None:
+        if (tone, text) != self.shown:
+            self.shown = tone, text
+            name, color = CHECK_ICONS[tone]
+            self.setIcon(make_icon(name, color, 16, gap=5))
+            self.setText(text + "  ›")
+            self.setAccessibleName(tr("Schedule check") + " · " + text)
+
+
 class SegmentedTabBar(QTabBar):
     """Full-width tabs that centre an icon and label together.
 
@@ -828,6 +851,8 @@ class ScheduleCard(QFrame):
         self.next_label.setAlignment(Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignTop)
         next_row.addWidget(self.next_label, 1)
         layout.addLayout(next_row)
+        self.check_line = CheckLine()
+        layout.addWidget(self.check_line, 0, Qt.AlignmentFlag.AlignLeft)
         layout.addSpacing(6)
         self.pause_button = QPushButton(tr("Pause until tomorrow"))
         self.pause_button.setObjectName("secondaryButton")

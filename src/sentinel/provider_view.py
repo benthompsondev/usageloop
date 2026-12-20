@@ -22,7 +22,7 @@ from PySide6.QtWidgets import (
 
 from .activity import activity_time
 from .i18n import format_datetime, tr, ui_locale
-from .ui_components import MeterBar, StatusPill, _schedule_time, icon_label, set_button_icon, vertical_rule
+from .ui_components import CheckLine, MeterBar, StatusPill, _schedule_time, icon_label, set_button_icon, vertical_rule
 from .ui_icons import make_icon
 from .ui_theme import PROVIDERS, TOKENS
 from .usage_snapshot import _time_left
@@ -823,6 +823,8 @@ class SchedulePanel(QFrame):
         named.addWidget(icon_label("calendar", TOKENS.text_soft, 24), 0, Qt.AlignmentFlag.AlignVCenter)
         self.title = named_label("schedulePanelTitle", title or tr("Schedules"))
         named.addWidget(self.title)
+        self.check_line = CheckLine()
+        named.addWidget(self.check_line)
         named.addStretch(1)
         self.header.addLayout(named)
         self.explainer = named_label("usageDate", tr(
@@ -838,7 +840,8 @@ class SchedulePanel(QFrame):
     def resizeEvent(self, event) -> None:  # noqa: N802
         super().resizeEvent(event)
         # The margins, the icon and the gaps around the title.
-        needed = text_width(self.explainer) + max(220, text_width(self.title) + 100)
+        line = 0 if self.check_line.isHidden() else self.check_line.sizeHint().width() + 12
+        needed = text_width(self.explainer) + max(220, text_width(self.title) + 100 + line)
         beside = needed <= self.width()
         self.header.setDirection(QBoxLayout.Direction.LeftToRight if beside else QBoxLayout.Direction.TopToBottom)
         self.header.setSpacing(24 if beside else 6)

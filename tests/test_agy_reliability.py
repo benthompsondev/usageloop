@@ -197,6 +197,27 @@ class Scheduling(unittest.TestCase):
         self.open_app()  # and after a restart
         self.assertIn("Window confirmed until 9:00 AM", self.shown())
 
+    def test_a_schedule_stuck_on_sign_in_alerts_once_until_it_works_again(self):
+        self.open_app(mode=DAILY)
+        alerts = []
+        self.panel.window.notification_requested = Mock(emit=lambda title, text: alerts.append((title, text)))
+        self.google.faults = [AgyBlocked("sign_in_required")] * 2
+        self.until(at(16, 12))
+        self.assertEqual(["Gemini schedule needs attention"], [title for title, _text in alerts])
+        self.assertIn("Sign in", alerts[0][1])
+        self.until(at(17, 12))
+        self.assertEqual(["17 04:00"], self.started())
+        self.google.faults = [AgyBlocked("sign_in_required")]
+        self.until(at(18, 12))
+        self.assertEqual(2, len(alerts))
+
+    def test_a_passing_failure_does_not_alert(self):
+        self.open_app(mode=DAILY)
+        self.panel.window.notification_requested = Mock()
+        self.google.faults = [AgyBlocked("usage_unavailable")] * 5
+        self.until(at(16, 12))
+        self.panel.window.notification_requested.emit.assert_not_called()
+
     def test_a_confirmed_start_refreshes_the_dashboard_reading_once(self):
         self.open_app(mode=DAILY)
         self.until(at(15, 3, 59))
