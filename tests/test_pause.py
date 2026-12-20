@@ -47,7 +47,7 @@ class PauseTests(unittest.TestCase):
         self.store = AppStateStore(Path(self.tmp.name) / "app-state.json")
         self.settings = AppSettings(
             automation_enabled=True, schedule_mode="weekly", weekly_start_times=WEEK,
-            compatible_runtime_identities={"codex": "runtime:1"},
+            compatible_runtime_identities={"codex": "runtime:1"}, schedule_set_at=1.0,
         )
         self.store.save(self.settings, {})
         self.controller = ApplicationController([self.provider], self.store)

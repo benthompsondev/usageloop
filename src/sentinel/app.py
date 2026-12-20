@@ -90,6 +90,10 @@ def main(argv: list[str] | None = None) -> int:
     application.setStyle("Fusion")
 
     history = SafeHistory()
+    try:
+        history.repair()
+    except OSError:
+        pass  # A locked or full disk. Starts stay blocked, and the next launch tries again.
     providers = [CodexProvider(history=history)]
     controller = ApplicationController(
         providers, AppStateStore(), error_history=history

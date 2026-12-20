@@ -468,6 +468,7 @@ def _chain_exit_code(result: ChainResult) -> int:
         "ROLLOVER_BOUNDARY_UNKNOWN",
         "RESET_BUFFER",
         "ATTEMPT_ALREADY_RECORDED",
+        "HISTORY_REPAIRED",
     }:
         return 3
     return 4

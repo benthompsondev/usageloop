@@ -5,9 +5,9 @@ from datetime import datetime, timedelta
 
 from .i18n import format_datetime, tr
 
-from .app_state import AppSettings, ProviderViewState, format_countdown
+from .app_state import AppSettings, ProviderViewState, format_countdown, next_start
 from .product import PRODUCT
-from .schedule import DAILY, WEEKLY, schedule_summary
+from .schedule import CONTINUOUS, DAILY, WEEKLY, schedule_summary
 
 
 @dataclass(frozen=True)
@@ -115,16 +115,16 @@ def operational_presentation(
             # A later read-only check can prove a running clock without proving
             # that the earlier request caused it. Never rewrite that attempt.
             return make("active_window_guarded", tr("A five-hour window is running"),
-                        tr("Read-only observations confirmed this reset clock. The earlier start remains unconfirmed and will not be retried."),
+                        tr("Read-only checks confirmed this reset clock. The earlier start was never confirmed."),
                         "info", tr("CLOCK RUNNING"), format_countdown(state.reset_at, now),
-                        tr("The earlier start is still unconfirmed. That attempt will not be retried."),
-                        tr("No retry for the uncertain start. Check Recent starts."),
+                        tr("The earlier start was never confirmed. It isn’t sent again while this window runs."),
+                        _active_window_next_action(settings, state.reset_at, now),
                         tray=tr("Clock running · {0} left · Earlier start unconfirmed").format(
                             format_countdown(state.reset_at, now)))
         return make("guarded", tr("Start outcome is unconfirmed"),
-                    tr("A request may have been sent. UsageLoop will not retry that attempt."),
-                    "warning", tr("NO RETRY"), tr("Start not confirmed"), state.detail,
-                    tr("No retry for the uncertain start. Check Recent starts."), tray=tr("Start not confirmed"))
+                    tr("Codex may have received the last start, but the result is unclear. UsageLoop won’t send another until that window would be over."),
+                    "warning", tr("WAITING"), tr("Start not confirmed"), state.detail,
+                    tr("Waiting until a window from that start would be over"), tray=tr("Start not confirmed"))
     if state.status == "Protected" and state.last_action == "USAGE_POLICY_BLOCKED":
         return make("usage_policy_blocked", tr("Codex usage policy blocked the start."),
                     tr("Codex usage policy blocked the start."), "warning",
@@ -165,22 +165,27 @@ def operational_presentation(
                     tray=format_countdown(state.reset_at, now) + tr(" left"))
     if (state.quota_state == "UNANCHORED" and state.last_verified_at is None
             and state.weekly_used_percent is not None
-            and (state.reset_at is None or state.reset_at > now)):
+            and (state.reset_at is None or state.reset_at > now)
+            and (settings.schedule_mode == CONTINUOUS or settings.schedule_set_at is None)):
         return make("first_window", tr("Ready when you choose to start"),
                     tr("Starting a first window requires your approval."), "info",
                     tr("FIRST START"), tr("No clock running yet"),
                     tr("The first start uses a guarded Codex request after you approve it."),
                     tr("First window starts only when you ask"), manual=True,
                     tray=tr("Waiting for first window"))
-    if state.reset_at is not None:
-        try:
-            summary = schedule_summary(settings.schedule_mode, boundary_reset_at=state.reset_at,
-                now=now, hour=settings.daily_start_hour, minute=settings.daily_start_minute,
-                weekly_times=settings.weekly_start_times)
-        except (OSError, OverflowError, ValueError):
-            return make("needs_attention", tr("Schedule needs attention"), tr("The saved schedule cannot be read safely."),
-                        "warning", tr("NEEDS ATTENTION"), tr("Schedule unavailable"), state.detail,
-                        tr("Start blocked until the saved schedule is usable."), tray=tr("Needs attention"))
+    try:
+        summary = next_start(settings, state, now=now)
+    except (OSError, OverflowError, ValueError):
+        return make("needs_attention", tr("Schedule needs attention"), tr("The saved schedule cannot be read safely."),
+                    "warning", tr("NEEDS ATTENTION"), tr("Schedule unavailable"), state.detail,
+                    tr("Start blocked until the saved schedule is usable."), tray=tr("Needs attention"))
+    if summary is not None and state.last_verified_at is None and state.weekly_used_percent is not None and not summary.due:
+        next_action = tr("Waiting for scheduled start ") + _time(summary.next_action_at, now)
+        return make("first_window", tr("Your first start is scheduled"),
+                    tr("No five-hour window is running. UsageLoop will start one at the time you chose."),
+                    "info", tr("WAITING"), tr("No clock running yet"),
+                    tr("You can also start one now."), next_action, manual=True, tray=next_action)
+    if summary is not None:
         if summary.phase == "overnight_pause":
             next_action = tr("Overnight pause · first start ") + _time(summary.next_action_at, now)
             return make("overnight_pause", tr("Overnight pause"),

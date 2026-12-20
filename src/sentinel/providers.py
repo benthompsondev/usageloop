@@ -131,6 +131,10 @@ class CodexProvider:
             runtime_discovery=runtime.diagnostic if runtime else None,
             runtime_discovery_warning="; ".join(runtime.skipped) if runtime and runtime.skipped else None,
         )
+        # The window belongs to the account, so it outlives a Codex update and old readings.
+        proven = self.history.latest_anchored(now=self._now())
+        if proven is not None:
+            state = replace(state, reset_at=proven[0], last_verified_at=proven[1])
         snapshots = self.history.load_recent(now=self._now(), limit=4)
         if not snapshots:
             return state
@@ -169,8 +173,11 @@ class CodexProvider:
             state,
             status=status,
             detail=detail,
-            reset_at=selected.resets_at,
-            last_verified_at=latest.observed_at if classification.state == "ANCHORED" else None,
+            # An idle window always seems to end five hours from now. Keep the last real reset.
+            reset_at=(state.reset_at if classification.state == "UNANCHORED" and proven is not None
+                      else selected.resets_at),
+            last_verified_at=(latest.observed_at if classification.state == "ANCHORED"
+                              else state.last_verified_at if classification.state == "UNANCHORED" else None),
             used_percent=selected.used_percent,
             usage_checked_at=latest.observed_at,
             weekly_used_percent=weekly.used_percent if weekly else None,
@@ -186,12 +193,14 @@ class CodexProvider:
             return self._probe()
         return self._operation_runner().probe(identity)
 
-    def run_action(self, mode: str, *, current_state: ProviderViewState | None = None):
+    def run_action(self, mode: str, *, current_state: ProviderViewState | None = None,
+                   first_start_after: float | None = None):
         state = self.detect()
         if current_state is not None and state.runtime_identity != current_state.runtime_identity:
             raise CodexRuntimeChangedError()
         identity = state.runtime_identity or "unavailable"
-        result = self._operation_runner().run(mode, runtime_identity=identity)
+        options = {} if first_start_after is None else {"first_start_after": first_start_after}
+        result = self._operation_runner().run(mode, runtime_identity=identity, **options)
         result_state = result.state
         if (
             result.outcome not in {"ALREADY_ANCHORED", "ANCHOR_VERIFIED"}

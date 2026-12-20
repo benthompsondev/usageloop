@@ -9,7 +9,7 @@ from PySide6.QtCore import QLocale, QTime, Signal
 from PySide6.QtGui import QAction
 from PySide6.QtWidgets import QBoxLayout, QVBoxLayout, QWidget
 
-from .app_state import AppSettings, ProviderViewState
+from .app_state import AppSettings, ProviderViewState, next_start
 from .i18n import tr, ui_locale
 from .monitoring import MonitoringSnapshot
 from .presentation import OperationalPresentation
@@ -17,7 +17,7 @@ from .provider_view import (
     CardGrid, ProviderView, SchedulePanel, ScheduleRow, ScheduleView, UsageCard, UsageStrip, WindowView,
     countdown_text, named_label, percent_text, short_label, window_state,
 )
-from .schedule import DAILY, WEEKLY, schedule_summary
+from .schedule import DAILY, WEEKLY
 from .ui_components import _schedule_time
 from .usage_snapshot import _time_left, next_reported_reset
 
@@ -78,11 +78,9 @@ def codex_schedule(settings: AppSettings, state: ProviderViewState | None, opera
         return ScheduleView("attention", operational.banner_title, operational.next_action, action_label=stop)
     detail = (tr("No five-hour limit right now, so there is nothing to start.") if weekly_only
               else operational.next_action)
-    if not weekly_only and state is not None and state.reset_at is not None and operational.kind != "active_window_guarded":
-        summary = schedule_summary(
-            settings.schedule_mode, boundary_reset_at=state.reset_at, now=now, hour=settings.daily_start_hour,
-            minute=settings.daily_start_minute, weekly_times=settings.weekly_start_times)
-        if summary.next_action_at is not None and summary.next_action_at > now:
+    if not weekly_only and state is not None and operational.kind != "active_window_guarded":
+        summary = next_start(settings, state, now=now)
+        if summary is not None and summary.next_action_at is not None and summary.next_action_at > now:
             detail = tr("Next start: {0}").format(_schedule_time(summary.next_action_at, now=now))
     return ScheduleView("on", mode, detail, action_label=stop)
 

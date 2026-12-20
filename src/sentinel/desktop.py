@@ -72,7 +72,7 @@ from .provider_view import (
     UsageCard, UsageStrip, WindowView, checked_time, named_label, percent_text, repolish, short_label, summary_line,
 )
 from .providers import CompatibilityResult
-from .schedule import DAILY, WEEKLY, schedule_summary
+from .schedule import CONTINUOUS, DAILY, WEEKLY, schedule_summary
 from .diagnostics import ConnectionStatus, describe_connection, technical_summary
 from .history import HistoryStateError
 from .history_page import StartHistory, codex_rows, provider_rows
@@ -1444,7 +1444,7 @@ class MainWindow(QMainWindow):
             tr("\u2022 Every schedule is off until you switch it on\n"
             "\u2022 Update checks run only when you press the button, and never touch your plan\n"
             "\u2022 Countdowns are calculated locally and cause no traffic\n"
-            "\u2022 A request whose outcome is unclear is never retried automatically\n"
+            "\u2022 If it’s unclear whether a request arrived, nothing more is sent until its window would be over\n"
             "\u2022 Weekly limits are respected before any action is considered")
         )
         boundaries.setObjectName("secondaryMetric")
@@ -2269,7 +2269,11 @@ class MainWindow(QMainWindow):
 
             worker = OperationWorker(provider_id, check_if_current)
         else:
-            worker = OperationWorker(provider_id, lambda: provider.run_action(action, current_state=state))
+            settings = self.controller.settings
+            options = ({"first_start_after": settings.schedule_set_at}
+                       if action == "rollover" and settings.schedule_mode != CONTINUOUS else {})
+            worker = OperationWorker(
+                provider_id, lambda: provider.run_action(action, current_state=state, **options))
         worker.signals.completed.connect(self._operation_completed)
         worker.signals.failed.connect(self._operation_failed)
         self.thread_pool.start(worker)
@@ -2670,7 +2674,7 @@ class MainWindow(QMainWindow):
         answer = QMessageBox.question(
             self,
             tr("Keep your Codex reset clock running?"),
-            tr('{0} will use your signed-in Codex client only after its safety checks pass. It checks weekly allowance, sends one minimal request, then verifies the reset.\n\nStarting a window uses a small amount of your plan. An action whose outcome is unclear is never retried.').format(PRODUCT.display_name),
+            tr('{0} will use your signed-in Codex client only after its safety checks pass. It checks weekly allowance, sends one minimal request, then verifies the reset.\n\nStarting a window uses a small amount of your plan. If it’s unclear whether a start arrived, UsageLoop waits until that window would be over before it starts another.').format(PRODUCT.display_name),
             QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.Cancel,
             QMessageBox.StandardButton.Yes,
         )
@@ -2692,7 +2696,8 @@ class MainWindow(QMainWindow):
             tr("Start my first window now?"),
             tr("UsageLoop first checks quota without spending it. Only if no window is running and "
             "the safety checks pass will it send one small request and verify the reset clock. "
-            "Your chosen routine then takes over. An unclear start is not retried."),
+            "Your chosen routine then takes over. "
+            "If it’s unclear whether a start arrived, UsageLoop waits until that window would be over before it starts another."),
             QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.Cancel,
             QMessageBox.StandardButton.Yes,
         )
