@@ -7,6 +7,9 @@
 **[下载 Windows 安装程序][windows]** · **[下载 Linux x86_64 压缩包][linux]** ·
 [安装](#安装) · [English](README.md)
 
+**[试用 Codex 五小时重置时间计算器](https://benthompsondev.github.io/usageloop/zh-CN/codex-reset-calculator.html#workday)**
+先比较早上 6 点和 9 点启动的区别，再换成自己的作息。无需安装或登录。
+
 [试试互动时间轴（英文）](https://benthompsondev.github.io/usageloop/#timeline) · [了解五小时窗口](https://benthompsondev.github.io/usageloop/zh-CN/codex-five-hour-window.html)
 
 UsageLoop 是适用于 Windows 和 Linux 的免费开源桌面应用。电脑需要保持唤醒，UsageLoop 也要保持运行。每次启动前都会检查窗口状态和每周额度，通过后才会发送一条简短的真实请求，消耗现有额度。它不能增加额度、绕过限制或改变当前窗口的重置时间。

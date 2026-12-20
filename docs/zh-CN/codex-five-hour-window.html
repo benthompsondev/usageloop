@@ -72,9 +72,9 @@
         <li><strong>上午 11 点</strong>，第一个窗口重置。UsageLoop 至少等一分钟再检查，符合条件就可以在 11:01 启动下一个窗口。</li>
         <li><strong>下午 3 点</strong>，你回来时距离 4:01 重置还剩约一小时。下一次自动启动可能在 4:02。</li>
       </ol>
-      <p><a href="../#timeline">试试不同的时间（英文）</a>。示例假设已确认的上一个窗口已经结束，所有检查和请求均成功且没有额外延迟。实际时间以 Codex 返回的结果为准。</p>
+      <p><a href="codex-reset-calculator.html#workday">换成自己的作息算一算</a>。示例假设已确认的上一个窗口已经结束，所有检查和请求均成功且没有额外延迟。实际时间以 Codex 返回的结果为准。</p>
 
-      <h2>先检查自己的账号</h2>
+      <h2 id="start-history">怎么确认窗口是由 UsageLoop 启动的？</h2>
       <ol>
         <li>打开 Codex 的用量页面，确认账号是否提供 5 小时限制。在 CLI 中，<code>/status</code> 会显示会话状态，并在可用时显示限额信息。OpenAI 的<a href="https://learn.chatgpt.com/docs/pricing">用量文档</a>提供当前用量面板的入口。</li>
         <li>在 UsageLoop 中，使用<strong>刷新用量</strong>刷新用量观测。同步是只读操作，不会发送模型请求。如果刷新失败，保留的是上次已知信息，并不代表它已更新。</li>
