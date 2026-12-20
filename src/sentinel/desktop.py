@@ -283,7 +283,7 @@ class MainWindow(QMainWindow):
             )
         )
         self.clock_timer = QTimer(self)
-        self.clock_timer.timeout.connect(self.refresh_clock)
+        self.clock_timer.timeout.connect(self._tick)
         self.clock_timer.start(1_000)
         self.automation_timer = QTimer(self)
         self.automation_timer.timeout.connect(self.evaluate_automation)
@@ -1481,6 +1481,21 @@ class MainWindow(QMainWindow):
     def _check_updates_for_model_support(self) -> None:
         self.show_page(2)
         self.update_panel.start_model_support_check()
+
+    def _tick(self) -> None:
+        """Count down each second while someone can see it.
+
+        In the tray the 15 second check already keeps the tooltip and the menu
+        current, so months in the background don't cost a redraw every second.
+        """
+        shown = self.isVisible() and not self.isMinimized()
+        if shown or any(window is not None and window.isVisible()
+                        for window in (self.mini_usage_window, self.usage_snapshot, self.welcome)):
+            self.refresh_clock()
+
+    def showEvent(self, event) -> None:
+        super().showEvent(event)
+        self.refresh_clock()
 
     def refresh_clock(self, *, now: float | None = None) -> None:
         current = time.time() if now is None else now
