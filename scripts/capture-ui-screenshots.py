@@ -112,7 +112,7 @@ def sample_history(history, now: float, *, reset_at: int, weekly_reset_at: int, 
 
 class PreviewStartup:
     def is_enabled(self) -> bool:
-        return False
+        return True
 
     def set_enabled(self, _enabled: bool) -> None:
         return None

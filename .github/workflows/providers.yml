@@ -1,0 +1,43 @@
+# Codex and Antigravity update on their own schedule. This runs UsageLoop's own
+# code against their newest releases every Monday, signed out, and sends nothing
+# to a model. GitHub emails the maintainer if it fails. docs/MAINTENANCE.md says
+# what each failure means.
+name: Check provider updates
+
+on:
+  schedule:
+    - cron: "17 14 * * 1"
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - .github/workflows/providers.yml
+      - scripts/check_providers.py
+
+permissions:
+  contents: read
+
+jobs:
+  newest-providers:
+    if: github.repository == 'benthompsondev/usageloop'
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version-file: .python-version
+      - name: Install UsageLoop
+        run: |
+          python -m pip install --require-hashes --requirement packaging/requirements.txt
+          python -m pip install --editable . --no-deps --no-build-isolation
+      - name: Get the newest provider releases
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          npm install --global --no-fund --no-audit @openai/codex@latest
+          gh release download -R google-antigravity/antigravity-cli -p agy_cli_windows_x64.zip -D "$env:RUNNER_TEMP"
+          Expand-Archive "$env:RUNNER_TEMP\agy_cli_windows_x64.zip" "$env:RUNNER_TEMP\agy"
+      - name: Check Codex
+        run: python scripts/check_providers.py --codex (Get-Command codex.cmd).Source
+      - name: Check Antigravity CLI
+        if: always()
+        run: python scripts/check_providers.py --agy (Get-ChildItem "$env:RUNNER_TEMP\agy" -Recurse -Filter *.exe | Select-Object -First 1).FullName

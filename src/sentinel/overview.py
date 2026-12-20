@@ -9,7 +9,7 @@ from PySide6.QtCore import QLocale, QTime, Signal
 from PySide6.QtGui import QAction
 from PySide6.QtWidgets import QBoxLayout, QVBoxLayout, QWidget
 
-from .app_state import AppSettings, ProviderViewState
+from .app_state import AppSettings, ProviderViewState, next_start
 from .i18n import tr, ui_locale
 from .monitoring import MonitoringSnapshot
 from .presentation import OperationalPresentation
@@ -17,7 +17,7 @@ from .provider_view import (
     CardGrid, ProviderView, SchedulePanel, ScheduleRow, ScheduleView, UsageCard, UsageStrip, WindowView,
     countdown_text, named_label, percent_text, short_label, window_state,
 )
-from .schedule import DAILY, WEEKLY, schedule_summary
+from .schedule import DAILY, WEEKLY
 from .ui_components import _schedule_time
 from .usage_snapshot import _time_left, next_reported_reset
 
@@ -78,11 +78,9 @@ def codex_schedule(settings: AppSettings, state: ProviderViewState | None, opera
         return ScheduleView("attention", operational.banner_title, operational.next_action, action_label=stop)
     detail = (tr("No five-hour limit right now, so there is nothing to start.") if weekly_only
               else operational.next_action)
-    if not weekly_only and state is not None and state.reset_at is not None and operational.kind != "active_window_guarded":
-        summary = schedule_summary(
-            settings.schedule_mode, boundary_reset_at=state.reset_at, now=now, hour=settings.daily_start_hour,
-            minute=settings.daily_start_minute, weekly_times=settings.weekly_start_times)
-        if summary.next_action_at is not None and summary.next_action_at > now:
+    if not weekly_only and state is not None and operational.kind != "active_window_guarded":
+        summary = next_start(settings, state, now=now)
+        if summary is not None and summary.next_action_at is not None and summary.next_action_at > now:
             detail = tr("Next start: {0}").format(_schedule_time(summary.next_action_at, now=now))
     return ScheduleView("on", mode, detail, action_label=stop)
 
@@ -113,10 +111,11 @@ class Overview(QWidget):
             "agy": UsageCard("agy", "Antigravity", "Gemini", "layers"),
             "claude": UsageCard("claude", "Claude", tr("Direct subscription"), "claude"),
         }
+        layout.addWidget(self.grid)
         for key, card in self.cards.items():
+            card.setParent(self.grid)  # Tab goes through widgets in the order they found their parent.
             card.details_requested.connect(lambda key=key: self.details_requested.emit(key))
             card.action_requested.connect(lambda key=key: self.action_requested.emit(key))
-        layout.addWidget(self.grid)
         self.strips = QBoxLayout(QBoxLayout.Direction.LeftToRight)
         self.strips.setSpacing(14)
         self.resets = UsageStrip("codex", tr("Banked resets"), "", "history")
@@ -138,9 +137,10 @@ class Overview(QWidget):
         self.grid.set_cards([self.cards[key] for key in self.cards if key in views])
         for key, view in views.items():
             # Extra limits, such as one model's own week, belong in the details.
-            self.cards[key].present(replace(view, windows=view.windows[:2]), now=now)
             base = {"codex": tr("Shared allowance"), "agy": "Gemini", "claude": tr("Direct subscription")}[key]
             self.cards[key].subtitle.setText(" · ".join(part for part in (base, plans.get(key, "")) if part))
+            self.cards[key].present(replace(view, windows=view.windows[:2]), now=now)
+        self.grid.match()
         for key, row in self.rows.items():
             row.setVisible(key in views)
         self.partner.setVisible(partner is not None and bool(partner.windows))
@@ -203,6 +203,7 @@ class ProviderDetails(QWidget):
     def present(self, views: list[ProviderView], codex: ProviderView, *, now: float) -> None:
         for card, view in zip(self.cards, views):
             card.present(view, now=now)
+        self.grid.match()
         self.codex.present(*headline(codex, now))
 
 

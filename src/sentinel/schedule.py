@@ -232,31 +232,29 @@ def schedule_summary(
     )
 
 
-def recovery_opportunity_at(
+def first_start_summary(
     mode: str,
     *,
-    boundary_reset_at: float,
+    since: float,
     now: float,
-    hour: int,
-    minute: int,
-    weekly_times: Sequence[tuple[int, int]] | None,
+    hour: int = 4,
+    minute: int = 0,
+    weekly_times: Sequence[tuple[int, int]] | None = None,
     timezone: tzinfo | None = None,
-) -> float | None:
-    """Find the latest due read-only recovery slot without moving the saved boundary."""
-    summary = schedule_summary(
-        mode, boundary_reset_at=boundary_reset_at, now=now, hour=hour,
-        minute=minute, weekly_times=weekly_times, timezone=timezone,
-    )
-    due = summary.next_action_at
-    if not summary.due or due is None:
-        return None
+) -> ScheduleSummary:
+    """The schedule while no window has ever been seen.
+
+    There is no reset to follow yet, so the first start is the first chosen time
+    after the schedule was set. Following every reset has no chosen time: the
+    person starts that first window.
+    """
     if mode == CONTINUOUS:
-        return due + ((now - due) // FIVE_HOUR_WINDOW_SECONDS) * FIVE_HOUR_WINDOW_SECONDS
-    if mode == DAILY:
-        day = datetime.fromtimestamp(now, timezone).date()
-        latest = _local_candidate(day, hour, minute, timezone)
-        if latest > now:
-            latest = _local_candidate(day - timedelta(days=1), hour, minute, timezone)
-        return max(due, latest)
-    # Weekly already advances to the latest routine start and excludes overnight.
-    return due
+        return ScheduleSummary(mode, None, False)
+    summary = schedule_summary(
+        mode, boundary_reset_at=since, now=now, hour=hour, minute=minute,
+        weekly_times=weekly_times, timezone=timezone,
+    )
+    if mode == WEEKLY and summary.phase != "scheduled_first_start":
+        target = next_weekly_start_after(now, weekly_times or (), timezone=timezone)
+        return ScheduleSummary(mode, target, False, "scheduled_first_start")
+    return summary

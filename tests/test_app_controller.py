@@ -177,11 +177,7 @@ class ApplicationControllerTests(unittest.TestCase):
             )
             controller.start()
 
-            with patch.object(
-                Path,
-                "write_text",
-                side_effect=OSError("temporary write failed"),
-            ):
+            with patch("sentinel.app_state.os.fsync", side_effect=OSError("temporary write failed")):
                 saved = controller.set_daily_start_time(6, 30)
 
             self.assertFalse(saved)

@@ -194,6 +194,7 @@ def desktop_stylesheet(tokens: ThemeTokens = TOKENS) -> str:
         background: {tokens.border_strong}; border-radius: 5px; min-height: 32px;
     }}
     QScrollBar::handle:vertical:hover {{ background: #3A5068; }}
+    QScrollBar::handle:vertical:disabled {{ background: transparent; }}
     QScrollBar::add-line:vertical, QScrollBar::sub-line:vertical {{ height: 0; }}
     QScrollBar::add-page:vertical, QScrollBar::sub-page:vertical {{ background: transparent; }}
 
@@ -291,6 +292,7 @@ def desktop_stylesheet(tokens: ThemeTokens = TOKENS) -> str:
     QLabel#resetExpiry {{ font-size: 16px; font-weight: 650; color: {tokens.text}; }}
     QLabel#scheduleMode {{ font-size: 26px; font-weight: 700; color: {tokens.text}; }}
     QLabel#scheduleNext {{ font-size: 17px; font-weight: 650; color: {tokens.accent}; }}
+    QLabel#checkValue {{ font-size: 15px; color: {tokens.text}; }}
     QLabel#lastAction {{ color: {tokens.text_muted}; font-size: 12px; }}
     QLabel#secondaryMetric {{ color: {tokens.text_soft}; font-size: 13px; }}
     QLabel#detail {{ color: {tokens.text_muted}; font-size: 14px; }}
@@ -417,11 +419,12 @@ def desktop_stylesheet(tokens: ThemeTokens = TOKENS) -> str:
     }}
     QPushButton#rowButton:hover {{ border-color: {tokens.accent}; background: {tokens.surface_hover}; }}
     QPushButton#rowButton:focus {{ border: 1px solid {tokens.accent}; }}
-    QPushButton#linkButton {{
-        background: {tokens.surface_sunken}; color: {tokens.text_soft};
-        border: 1px solid {tokens.border}; text-align: left;
+    QPushButton#checkLine {{
+        background: transparent; color: {tokens.text_soft}; border: 1px solid transparent;
+        border-radius: 8px; padding: 3px 6px 3px 2px; min-height: 1em; text-align: left; font-weight: 500;
     }}
-    QPushButton#linkButton:hover {{ color: {tokens.accent}; border-color: {tokens.accent_deep}; }}
+    QPushButton#checkLine:hover {{ color: {tokens.accent}; }}
+    QPushButton#checkLine:focus {{ border-color: {tokens.accent}; }}
 
     QTabWidget::pane {{ border: 0; }}
     QTabBar::tab {{

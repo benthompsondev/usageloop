@@ -22,12 +22,16 @@ pwsh -NoProfile -File .\scripts\setup.ps1
 Linux:
 
 ```bash
-python -m venv .venv && .venv/bin/python -m pip install --editable ".[build,test]"
+python -m venv .venv
+.venv/bin/python -m pip install --require-hashes -r packaging/requirements.txt
+.venv/bin/python -m pip install --editable . --no-deps --no-build-isolation
 QT_QPA_PLATFORM=offscreen .venv/bin/python -m unittest discover -s tests -q
 ```
 
 Tests use made-up accounts and never contact a provider. The
 [guide](docs/guide.md) covers building the Windows installer and Linux archive.
+[MAINTENANCE.md](docs/MAINTENANCE.md) covers what breaks when a provider changes
+something, and how to track down a bug report.
 
 To see the app with sample data, run `scripts/capture-ui-screenshots.py --interactive`.
 It sends nothing.
@@ -47,7 +51,7 @@ These apply to every provider:
 - Checking usage never sends a message.
 - Automatic starts are off until someone turns them on.
 - One start sends one small request. If it isn't clear whether it went through,
-  don't send another.
+  don't send another until any window it opened would be over.
 - Never read, copy or store sign-in files, tokens or conversations.
 - Only show what the provider reports. Account totals can't tell you which app,
   model or message used them.

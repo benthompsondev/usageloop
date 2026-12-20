@@ -12,11 +12,14 @@ from unittest.mock import MagicMock, patch
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
-from PySide6.QtCore import QProcess
+from PySide6.QtCore import QPoint, QProcess, QRect
+from PySide6.QtGui import QFontDatabase
 from PySide6.QtTest import QTest
-from PySide6.QtWidgets import QApplication
+from PySide6.QtWidgets import QApplication, QWidget
 
+from sentinel import i18n
 from sentinel.agy import Bucket
+from sentinel.agy_runtime import StartRecord
 from sentinel.agy_schedule import AgySchedule
 from sentinel.app_controller import ApplicationController
 from sentinel.app_state import AppSettings, AppStateStore, ProviderViewState
@@ -25,12 +28,14 @@ from sentinel.monitoring import normalize_monitoring
 from sentinel.overview import codex_schedule, codex_view
 from sentinel.presentation import operational_presentation
 from sentinel.provider_view import (
-    CardGrid, ProviderView, UsageCard, WindowView, countdown_text, friendly_number, summary_line, window_state,
+    CardGrid, ProviderView, ScheduleRow, UsageCard, WindowView, countdown_text, friendly_number, summary_line, window_state,
 )
+from sentinel.ui_theme import desktop_stylesheet
 from sentinel.usage_reader import REFRESH_SECONDS, Problem, ReadingCache, UsageReader
 import test_desktop as desktop_fixtures
 
 NOW = 1_800_000_000.0
+LANGUAGE_CODES = ("en", "zh_CN", "es", "pt_BR", "fr", "ja")
 
 
 def settle(times=5):
@@ -225,6 +230,166 @@ class CardTests(unittest.TestCase):
         card.action.click()
         asked.assert_called_once()
 
+    def row_of_cards(self, names=("ChatGPT & Codex", "Antigravity", "Claude")):
+        cards = [UsageCard(key, name, "Shared allowance · Plus plan", "layers")
+                 for key, name in zip(("codex", "agy", "claude"), names)]
+        grid = CardGrid()
+        grid.setStyleSheet(desktop_stylesheet())
+        self.addCleanup(grid.close)
+        grid.set_cards(cards)
+        return grid, cards
+
+    def show(self, grid, width, views):
+        grid.resize(width, 900)
+        grid.show()
+        settle()
+        for card, view in zip(grid.cards, views):
+            card.present(view, now=NOW)
+        grid.match()
+        settle()
+
+    def test_a_status_never_covers_the_name_beside_it(self):
+        windows = (WindowView("five_hour", 72, NOW + 6_120), WindowView("weekly", 83, NOW + 300_000))
+        fresh = ProviderView(windows, checked_at=NOW)
+        old = replace(fresh, stale=True, checked_at=NOW - 9_000)
+        grid, cards = self.row_of_cards()
+        codex = cards[0]
+        self.show(grid, 3000, (old, old, old))
+        beside = codex.geometry().width()
+        self.assertGreater(codex.pill.x(), codex.title.geometry().right())
+        seen = set()
+        # Without system fonts every letter is a wide box, so stop where a status and its label can’t share a line.
+        label = codex.primary.title
+        needed = label.fontMetrics().horizontalAdvance(label.text()) + codex.pill.sizeHint().width() + 60
+        for width in range(3000, max(940, 3 * needed + 28), -60):
+            with self.subTest(width=width):
+                self.show(grid, width, (old, fresh, old))
+                for card in cards:
+                    # Whole words, in the room they have, on one line or more.
+                    for label in (card.title, card.subtitle):
+                        self.assertGreaterEqual(label.height(), label.heightForWidth(label.width()) if label.wordWrap()
+                                                else label.fontMetrics().height())
+                        if not label.wordWrap():
+                            self.assertGreaterEqual(label.width(), label.fontMetrics().horizontalAdvance(label.text()))
+                for card in (cards[0], cards[2]):
+                    self.assertTrue(card.pill.isVisible())
+                    self.assertGreaterEqual(card.pill.width(), card.pill.sizeHint().width())
+                    spots = [QRect(part.mapTo(grid, QPoint(0, 0)), part.size())
+                             for part in (card.pill, card.title, card.subtitle, card.primary.title)]
+                    self.assertFalse(any(spots[0].intersects(other) for other in spots[1:]))
+                # The readings stay level across the row, with or without a status.
+                tops = {card.primary.value.mapTo(grid, card.primary.value.rect().topLeft()).y() for card in cards}
+                self.assertEqual(1, len(tops))
+                low = {card.pill.parentWidget() is card.primary for card in (cards[0], cards[2])}
+                self.assertEqual(1, len(low))
+                seen |= low
+        self.assertEqual({False, True}, seen)
+        self.show(grid, 3000, (old, old, old))
+        self.assertEqual(beside, codex.width())
+        self.assertIs(codex, codex.pill.parentWidget())
+
+    def test_a_status_without_readings_has_its_own_line_when_needed(self):
+        missing = ProviderView(empty_title="Install it", empty_detail="Then check again.", pill="Setup needed", tone="warning")
+        grid, cards = self.row_of_cards()
+        self.show(grid, 960, (ProviderView(empty_title="Ready", empty_detail="Check."), missing, missing))
+        self.assertIs(cards[1].empty_top, cards[1].pill.parentWidget())
+        self.assertTrue(cards[1].pill.isVisible() and cards[0].pill.isHidden())
+        self.assertEqual(1, len({card.empty_top.height() for card in cards}))
+
+    def test_an_older_day_gets_its_own_line_above_the_link(self):
+        grid, (card, *_) = self.row_of_cards()
+        view = ProviderView((WindowView("five_hour", 72, NOW + 900),), checked_at=NOW - 180_000, stale=True)
+        for width, stacked in ((3000, False), (940, True), (3000, False)):
+            with self.subTest(width=width):
+                self.show(grid, width, (view, view, view))
+                if not card.checked.wordWrap():
+                    self.assertGreaterEqual(card.checked.width(),
+                                            card.checked.fontMetrics().horizontalAdvance(card.checked.text()))
+                self.assertEqual(stacked, card.checked.geometry().bottom() <= card.details.geometry().top())
+                self.assertLess(card.details.x(), 40)
+
+    def test_wrapped_notes_make_the_card_taller_instead_of_squeezing_it(self):
+        grid, (card, *_) = self.row_of_cards()
+        view = ProviderView((WindowView("five_hour", 72, NOW + 900), WindowView("weekly", 50, NOW + 90_000)), checked_at=NOW)
+        self.show(grid, 960, (view, view, view))
+        plain = card.minimumHeight()
+        self.show(grid, 960, (replace(view, note="One long sentence that has to wrap. " * 8), view, view))
+        self.assertGreater(card.minimumHeight(), plain)
+        self.assertGreaterEqual(card.note.height(), card.note.heightForWidth(card.note.width()))
+        self.show(grid, 960, (view, view, view))
+        self.assertEqual(plain, card.minimumHeight())
+
+    def test_strips_stack_and_wrap_instead_of_cutting(self):
+        from sentinel.provider_view import UsageStrip
+        strip = UsageStrip("partner", "Antigravity partner models", "Claude & GPT via Google · Older reading", "partner")
+        strip.setStyleSheet(desktop_stylesheet())
+        self.addCleanup(strip.close)
+        strip.show()
+        for width in (2400, 1200, 800, 600, 460):
+            strip.resize(width, 60)
+            strip.present("100% remaining", "Weekly 97% left")
+            settle()
+            with self.subTest(width=width):
+                for label in (strip.title, strip.detail):
+                    if label.wordWrap():
+                        self.assertGreaterEqual(label.height(), label.heightForWidth(label.width()))
+                    else:
+                        self.assertGreaterEqual(label.width(), label.fontMetrics().horizontalAdvance(label.text()))
+                for label in (strip.value, strip.second):
+                    self.assertGreaterEqual(label.width(), label.fontMetrics().horizontalAdvance(label.text()))
+
+    def test_a_strip_is_no_taller_after_it_was_narrow(self):
+        from sentinel.provider_view import UsageStrip
+        page = QWidget()
+        page.setStyleSheet(desktop_stylesheet())
+        self.addCleanup(page.close)
+        strip = UsageStrip("partner", "Antigravity partner models", "Claude & GPT via Google · Older reading", "partner")
+        strip.setParent(page)
+        page.show()
+        heights = []
+        # A page passes through very small widths while it is put together.
+        for width in (2400, 100, 2400):
+            strip.resize(width, 60)
+            strip.present("100% remaining", "Weekly 97% left")
+            settle()
+            heights.append(strip.minimumHeight())
+        self.assertGreater(heights[1], heights[0] + 60)
+        self.assertEqual(heights[0], heights[2])
+
+    def test_the_reading_shrinks_until_it_fits_the_card(self):
+        for number in (72, 99.9, 100):
+            view = ProviderView((WindowView("five_hour", number, NOW + 6_120),), checked_at=NOW)
+            for width in range(460, 299, -20):  # no window makes a card narrower
+                card = UsageCard("agy", "Antigravity", "Gemini", "layers")
+                card.setStyleSheet(desktop_stylesheet())
+                self.addCleanup(card.close)
+                card.resize(width, 420)
+                card.present(view, now=NOW)
+                value, room = card.primary.value, width - 54
+                with self.subTest(number=number, width=width):
+                    # Without system fonts every letter is a wide box, so only the smallest size can be asked for.
+                    if QFontDatabase.families():
+                        self.assertLessEqual(value.sizeHint().width(), room)
+                    else:
+                        self.assertLessEqual(card.primary.number_px, 46)
+
+    def test_cards_in_a_row_stay_level_at_every_width_in_every_language(self):
+        if not QFontDatabase.families():
+            self.skipTest("Needs real letter widths")
+        fresh = ProviderView((WindowView("five_hour", 72, NOW + 6_120), WindowView("weekly", 83, NOW + 300_000)), checked_at=NOW)
+        old = replace(fresh, stale=True)
+        for language in LANGUAGE_CODES:
+            with patch.object(i18n, "_language", language):
+                grid, cards = self.row_of_cards()
+                # Three columns can't share every width evenly, so step through each remainder.
+                for width in range(931, 1100, 2 if language == "fr" else 17):
+                    self.show(grid, width, (fresh, old, old))
+                    with self.subTest(language=language, width=width):
+                        for part in ("title", "value", "countdown"):
+                            tops = {getattr(card.primary, part).mapTo(grid, QPoint(0, 0)).y() for card in cards}
+                            self.assertEqual(1, len(tops), part)
+                        self.assertEqual(1, len({card.title.font().pixelSize() for card in cards}))
+
 
 class DashboardTests(unittest.TestCase):
     def setUp(self):
@@ -255,6 +420,56 @@ class DashboardTests(unittest.TestCase):
         self.window.resize(1400, 900)
         self.window.show()
         settle()
+
+    def test_a_page_is_as_wide_with_a_scroll_bar_as_without(self):
+        # Otherwise a page that is shorter when narrower keeps adding and removing the bar.
+        self.turn_on("agy", "claude")
+        scrolled = []
+        for index in range(self.window.pages.count()):
+            self.window.show_page(index)
+            page = self.window.pages.currentWidget()
+            widths, scrolls = [], []
+            for height in (560, 4000):
+                self.window.resize(1100, height)
+                settle()
+                widths.append(page.content.width())
+                scrolls.append(page.verticalScrollBar().maximum() > 0)
+                self.assertEqual(scrolls[-1], page.verticalScrollBar().isEnabled())
+            scrolled.append(scrolls)
+            with self.subTest(page=index):
+                self.assertEqual(widths[0], widths[1])
+        self.assertIn([True, False], scrolled)
+
+    def test_a_schedule_row_keeps_its_words_when_the_window_shrinks_on_another_page(self):
+        self.turn_on("agy", "claude")
+        controls = self.window.agy_controls
+        controls.supported, controls.reset = True, int(time.time() + 9_100)
+        controls.last = StartRecord(time.time() - 8_900, "scheduled", "verified", controls.reset)
+        self.controller.settings = replace(self.controller.settings, agy_schedule=AgySchedule(True, "weekly"))
+        controls.render()
+        for view, width in (("agy", 1366), ("overview", 720), ("agy", 720), ("overview", 1366), ("agy", 1366), ("agy", 720)):
+            self.window.show_dashboard_view(view)
+            self.window.resize(width, 900)
+            settle()
+            for row in self.window.dashboard_views[view].findChildren(ScheduleRow):
+                with self.subTest(view=view, width=width, row=row.name.text()):
+                    self.assertEqual(row.contentsRect(), row.box.geometry())
+                    for label in (row.text, row.detail, row.last):
+                        if label.isVisible():
+                            self.assertGreaterEqual(label.height(), label.heightForWidth(label.width()))
+                    self.assertGreaterEqual(row.edit.height(), row.edit.fontMetrics().height())
+
+    def test_the_keyboard_goes_down_the_dashboard_in_the_order_it_is_read(self):
+        self.turn_on("agy", "claude")
+        self.window.show_dashboard_view("overview")
+        settle()
+        overview, seen, widget = self.window.overview, [], self.window.overview
+        for _ in range(400):
+            widget = widget.nextInFocusChain()
+            seen.append(widget)
+        stops = [*(card.details for card in overview.cards.values()), overview.schedules.check_line,
+                 *(row.edit for row in overview.rows.values())]
+        self.assertEqual(sorted(stops, key=seen.index), stops)
 
     def test_codex_alone_keeps_its_own_page(self):
         self.window.show()

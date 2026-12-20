@@ -183,12 +183,14 @@ class ScheduleControls(QObject):
         self.retry_at = self.recheck_at = None
         self.retry_count = 0
         self.checked_cli = self.blocked_cli = None
+        self.began = 0.0
         self.last = None
         self.waiting_on = None
         #: The next chosen time, when it was last looked at, and why it has not worked yet.
         self.expected = self.looked_at = None
         self.expected_tag = ""
         self.failure = ""
+        self.told = ""
         self.rows: list[ScheduleRow] = []
         self.sync = self._action(tr("Check for a running window"), self._sync_or_cancel,
                                  tr("Reads your limits. Sends nothing and uses no allowance."))
@@ -242,6 +244,10 @@ class ScheduleControls(QObject):
 
     def last_text(self, now) -> str:
         return ""
+
+    def running_until(self) -> float | None:
+        """When the window known to be running ends, so the menu doesn't offer another."""
+        return self.reset
 
     def idle_text(self) -> str:
         """What the row says before any schedule exists."""
@@ -423,7 +429,7 @@ class ScheduleControls(QObject):
     def render(self):
         now = time.time()
         idle = self.active is None
-        running = bool(self.reset and self.reset > now)
+        running = (self.running_until() or 0) > now
         self.sync.setEnabled(self.supported and idle)
         self.start.setEnabled(self.supported and idle and not running)
         self.start.setText(tr("A window is already running") if running else tr("Start a window now…"))
@@ -513,6 +519,7 @@ class ScheduleControls(QObject):
         self.automatic = opportunity is not None
         self.opportunity = opportunity
         self.checked_cli = self.installed()
+        self.began = time.time()
         stop = self.active = threading.Event()
         self.notice = self.checking_text()
         self.render()
@@ -591,12 +598,24 @@ class ScheduleControls(QObject):
                 self.recheck_at = outcome.recheck_at
             if outcome.status == "signed_in":
                 self.handled = None
+            if outcome.status not in self.transient:
+                self._tell(outcome.status)
             self._after(outcome)
         self._restore()
         if not self.recheck_at and not self.retry_at and self.blocked_cli is None:
             self._watch_hold()
         if not stop.is_set():
             self._look_again(outcome)
+
+    def _tell(self, status):
+        """One desktop alert when a schedule can't go on until the person does something."""
+        stuck = status in self.sign_in_problems | self.build_problems
+        alert = getattr(self.window, "notification_requested", None)
+        if stuck and self.automatic and status != self.told and alert is not None:
+            alert.emit(tr("{0} schedule needs attention").format(self.name), self.notice)
+            self.told = status
+        elif not stuck:
+            self.told = ""
 
     def _look_again(self, outcome):
         """Explain a chosen time that sent nothing, and keep an unfinished schedule looking."""
@@ -612,9 +631,10 @@ class ScheduleControls(QObject):
             return
         # Without this, a few failed reads or a window opened later would leave
         # a schedule that follows resets waiting until the app restarts.
+        # The same goes for a five-hour limit the provider takes away for a while.
         waiting = (plan.opportunity(now, self.reset).mode == "sync"
-                   and self.status in self.transient | {"unanchored", "sign_in_required"})
-        failed = self.automatic and plan.mode != DAILY and self.status in self.transient
+                   and self.status in self.transient | {"unanchored", "sign_in_required", "weekly_only"})
+        failed = self.automatic and plan.mode != DAILY and self.status in self.transient | {"weekly_only"}
         if waiting or failed:
             self.recheck_at = now + WATCH_SECONDS
             self.render()
@@ -623,5 +643,6 @@ class ScheduleControls(QObject):
         """Keep looking while an unclear start holds things up, and right when it must be over."""
         if self.waiting_on and self.waiting_on.until is not None:
             now, ends = time.time(), self.waiting_on.until
-            self.recheck_at = min(now + WATCH_SECONDS, ends if ends > now else math.inf)
+            # Readings from before that moment don't count, so a look that ran across it goes again.
+            self.recheck_at = min(now + WATCH_SECONDS, max(now, ends) if ends > self.began else math.inf)
             self.render()

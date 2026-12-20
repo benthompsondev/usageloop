@@ -52,6 +52,7 @@ _RECOVERABLE_OUTCOMES = {
     "TRIGGER_NOT_SENT",
     "RESET_BUFFER",
     "NOT_ELIGIBLE",
+    "HISTORY_REPAIRED",
 }
 _PROTECTED_OUTCOMES = {
     "USAGE_POLICY_BLOCKED",
@@ -277,7 +278,9 @@ class CodexOperationRunner:
         finally:
             session.close()
 
-    def run(self, mode: str, *, runtime_identity: str) -> ProviderOperationResult:
+    def run(
+        self, mode: str, *, runtime_identity: str, first_start_after: float | None = None,
+    ) -> ProviderOperationResult:
         if mode not in {"bootstrap", "rollover"}:
             raise ValueError("Unsupported Codex operation mode.")
         session = None
@@ -339,7 +342,8 @@ class CodexOperationRunner:
                     preflight, collect_after_settling, confirmed=True, dry_run=False
                 )
             else:
-                result = coordinator.run(preflight, collect_after_settling, dry_run=False)
+                result = coordinator.run(preflight, collect_after_settling, dry_run=False,
+                                         first_start_after=first_start_after)
             state = self._state_from_result(
                 result.status,
                 result.reason,

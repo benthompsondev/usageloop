@@ -97,7 +97,6 @@ class ModelSelectionTests(unittest.TestCase):
         for problem in ({"hidden": True}, {"upgrade": "gpt-7-luna"}, {"upgradeInfo": {"model": "gpt-7-luna"}}):
             catalog = [catalog_entry("gpt-6-luna") | problem, both[0]]
             self.assertEqual("gpt-5.6-luna", select_trigger_model(catalog).model)
-        self.assertIsNone(select_trigger_model([catalog_entry("gpt-7-luna")]))
         self.assertIsNone(select_trigger_model([catalog_entry("gpt-5.4-mini")]))
         self.assertIsNone(select_trigger_model([
             catalog_entry("gpt-6-luna", hidden=True),
@@ -105,13 +104,27 @@ class ModelSelectionTests(unittest.TestCase):
             catalog_entry("gpt-5.4-mini"),
         ]))
 
-    def test_never_follows_unknown_successor_or_expensive_default(self):
+    def test_a_newer_luna_takes_over_once_the_reviewed_ones_are_retired(self):
+        """Codex 0.179 already marks gpt-5.6-luna for upgrade, so only one reviewed model is left."""
+        retired = [catalog_entry("gpt-6-luna", upgrade="gpt-6.5-sol"), catalog_entry("gpt-5.6-luna", upgrade="gpt-6-luna")]
+        expensive = [catalog_entry("gpt-7-astra", default=True), catalog_entry("gpt-7-sol"), catalog_entry("gpt-6.5-sol")]
+        newer = [catalog_entry("gpt-6.10-luna"), catalog_entry("gpt-6.9-luna")]
+        self.assertEqual(ModelChoice("gpt-6.10-luna", "low", False),
+                         select_trigger_model([*expensive, *retired, *newer]))
+        self.assertEqual("gpt-7-luna", select_trigger_model([*newer, catalog_entry("gpt-7-luna"), *retired]).model)
+        self.assertEqual("gpt-6-luna", select_trigger_model([*newer, catalog_entry("gpt-6-luna")]).model)
+
+    def test_never_follows_an_upgrade_pointer_a_default_or_another_family(self):
         for catalog in (
             [catalog_entry("gpt-6-astra", default=True)],
             [catalog_entry("gpt-5.6-sol", default=True)],
-            [catalog_entry("gpt-5.6-luna", upgrade="gpt-7-luna"), catalog_entry("gpt-7-luna", default=True)],
+            [catalog_entry("gpt-6-luna", upgrade="gpt-7-sol"), catalog_entry("gpt-7-sol", default=True)],
+            [catalog_entry("gpt-7-luna", upgrade="gpt-8-sol")],
+            [catalog_entry("gpt-7-luna", hidden=True)],
+            [catalog_entry(name) for name in (
+                "gpt-7-luna-max", "gpt-7-luna-pro", "luna", "gpt-luna", "gpt-7-terra", "gpt-5.5-luna", "xgpt-7-luna")],
         ):
-            self.assertIsNone(select_trigger_model(catalog))
+            self.assertIsNone(select_trigger_model(catalog), catalog)
 
     def test_minimum_advertised_effort_not_catalog_order_or_default(self):
         for efforts, expected in ((("high", "none", "low"), "none"), (("low", "minimal"), "minimal"), (("high", "medium"), "medium"), (("low", "medium"), "low")):

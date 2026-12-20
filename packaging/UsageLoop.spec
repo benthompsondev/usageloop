@@ -30,8 +30,14 @@ a = Analysis(
 # by PyInstaller and copied beside the app, where it shadows System32 and fails
 # at load time with WinError 127. Never redistribute that unrelated runtime.
 _system_icu_names = {"icudt.dll", "icudt78.dll", "icuuc.dll"}
+
+# UsageLoop uses QtNetwork only to find its own running copy, never for HTTPS.
+# Qt's OpenSSL plugin would pull in whichever OpenSSL the build machine has on
+# PATH. Updates go through Python, which brings its own.
+_unused_tls_names = {"qopensslbackend.dll", "libcrypto-3-x64.dll", "libssl-3-x64.dll"}
 a.binaries = [
-    entry for entry in a.binaries if Path(entry[0]).name.lower() not in _system_icu_names
+    entry for entry in a.binaries
+    if Path(entry[0]).name.lower() not in _system_icu_names | _unused_tls_names
 ]
 pyz = PYZ(a.pure)
 
@@ -44,7 +50,7 @@ exe = EXE(
     debug=False,
     bootloader_ignore_signals=False,
     strip=False,
-    upx=True,
+    upx=False,
     console=False,
     disable_windowed_traceback=False,
     argv_emulation=False,
@@ -60,7 +66,6 @@ coll = COLLECT(
     a.binaries,
     a.datas,
     strip=False,
-    upx=True,
-    upx_exclude=[],
+    upx=False,
     name=app_name,
 )

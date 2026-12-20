@@ -109,7 +109,6 @@ No live window start was initiated for testing.
 [Issue #2](https://github.com/benthompsondev/usageloop/issues/2) still lacks the
 versions and matching start/diagnostic record needed for a diagnosis. The
 screenshot shows the no-retry safeguard; the candidate does not claim to fix
-its cause. Keep it open and use the prepared question in the
-[maintainer checklist](maintainer-checklist.md).
+its cause.
 
 Draft notes: [1.3.9 release notes](1.3.9-release-notes.md).

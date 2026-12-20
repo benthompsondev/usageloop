@@ -11,18 +11,19 @@ the next eligible one after each reset, even while you’re away.
 A small Codex command in cron or Windows Task Scheduler may be all you need.
 If that already works for you, there is no need to install another app.
 
-UsageLoop adds checks before sending a start request, blocks automatic starts
-when weekly allowance is nearly exhausted, and avoids automatic retries after
-an uncertain send. You can set weekday and weekend routines, pause them, and
-check **Start history** to see whether a start was confirmed.
+UsageLoop adds checks before sending a start request and blocks automatic starts
+when weekly allowance is nearly exhausted. If it isn’t clear whether a start
+arrived, it waits until that window would be over before it sends another. You can
+set weekday and weekend routines, pause them, and check **Start history** to see
+whether a start was confirmed.
 
 ## Set your weekly routine
 
 Open **Settings → Codex schedule** and choose **Weekly routine**. Choose your
-first start times, then turn on **Keep my 5-hour windows ready**.
-[Check for an existing window](#set-up-scheduling) so UsageLoop has a verified
-reset to follow. Leave the computer awake with
-UsageLoop running. Each successful start uses a small real Codex request.
+first start times, then turn on **Keep my 5-hour windows ready**. Leave the
+computer awake with UsageLoop running. Each successful start uses a small real
+Codex request. **Schedule status** on the Dashboard shows
+[what happens next](#check-that-a-schedule-is-ready).
 
 ![Weekly routine settings with weekday and weekend start times](screenshots/1.7.2/weekly.png)
 
@@ -60,6 +61,23 @@ Pause is unavailable while an operation is already running.
 At the resume time, the normal scheduler and safety checks take over. It is not
 a promise that a request will be sent at that moment.
 
+### Check that a schedule is ready
+
+The line beside **Schedules** on the Dashboard sums it up in a few words. Choose it to
+open **Schedule status**. For each schedule you’ve turned on it shows:
+
+- when the next start is, when that window should reset and when it starts again;
+- how the last start went;
+- anything that’s in the way, with a button that fixes it when there is one.
+
+**This PC** covers the two things UsageLoop can’t do by itself. It has to open again
+after a restart, and the PC has to be awake. If your PC goes to sleep by itself,
+**Power settings** opens the Windows page where you can change that.
+UsageLoop never changes it for you.
+
+The times are the plan, not a promise. UsageLoop still checks the clock and your weekly
+allowance right before it sends anything.
+
 ### Check what happened while you were away
 
 Open **Start history** in the Dashboard’s Codex menu to see the last ten window-start
@@ -68,8 +86,10 @@ first start, and whether Codex confirmed the new reset clock.
 
 ![UsageLoop 1.4.0 Recent starts showing a confirmed start and an earlier unconfirmed attempt](screenshots/1.4.0/public/en-recent-starts.png)
 
-An uncertain outcome stays **Not confirmed**, with an explanation of why
-UsageLoop will not retry it. **Not sent** means no start request reached Codex.
+**Not confirmed** means the request may have arrived, but UsageLoop couldn’t tell.
+It won’t send another until any window from that request would be over, about five
+hours. Then it checks again and your schedule carries on.
+**Not sent** means no start request reached Codex.
 **Refresh history** only rereads local records; it does not sync usage or send a
 request. Your existing history is available after upgrading.
 
@@ -213,18 +233,30 @@ overnight pause. **Continuous** follows an established clock. Start the
 first window manually if there isn’t one yet. A scheduled time is a chance
 to start a window. It can’t move one that Google already set.
 
-Google sometimes renews a window without a prompt. UsageLoop follows the
-new deadline when four checks agree and it lines up with the previous
-clock. After sleep it checks the current window without replaying missed
-starts. Only a full, moving five-hour allowance with enough weekly quota
-can trigger a short Gemini request. A weekly-only account can still show
-usage. It can’t start a five-hour window. Low weekly quota suspends starts.
+Google sometimes opens the next window by itself when one ends. On the account I
+tested, that window went away again within about 45 minutes because nobody used
+Gemini. So if a start is due in the first hour of a window like that, UsageLoop
+sends its one short request to keep it. The reset time stays the one Google set.
+A window you’re already using is left alone.
+
+After sleep it checks the current window without replaying missed starts. A
+weekly-only account can still show usage, but there’s no five-hour window to
+start. Low weekly quota suspends starts.
+
+The Gemini card tells a running window from an idle one by how the reset time behaves:
+
+- **A countdown** means the window is running, even at 100%. If nobody has used it yet,
+  the card says that Google opened it and that it goes away within the hour.
+- **No window running** means the reset time keeps moving, always about five
+  hours away. The countdown starts with first use.
+- **Reset time not confirmed yet** means one reading wasn’t enough to tell. This can
+  happen right after a reset or the first time you check. The next check usually settles it.
 
 **Once each day** gives you one five-hour window. A 4 AM start ends around 9 AM, so
 **No window running** that evening is normal. The Gemini row shows your last start, how
 long its window was confirmed for, and the next start. If a chosen time passed
 without a request, it says why: a window was already running, the PC was
-asleep, UsageLoop was closed, or a check failed. If a window is already running at
+asleep, UsageLoop was closed, or a check failed. If you’re already using a window at
 your chosen time, that day’s start is skipped. UsageLoop doesn’t send one later.
 
 A start can still happen up to ten minutes after the time you chose. If a check
@@ -508,7 +540,10 @@ ChatGPT website and phone app can’t share it with UsageLoop.
 2. Open UsageLoop. New installs show a short setup window that checks the
    connection. You can also turn on background checks, a low-allowance alert or
    usage history there. They all start off.
-3. Choose **See my usage**. If you only want to keep an eye on your allowance,
+3. If you’d like your five hours to start before you do, turn on **Start my first
+   window each day at** and pick a time. It’s optional and off until you turn it on.
+   It sets up a weekly routine with that time for every day.
+4. Choose **See my usage**. If you only want to keep an eye on your allowance,
    you’re done.
 
 ### Set up scheduling
@@ -518,23 +553,21 @@ ChatGPT website and phone app can’t share it with UsageLoop.
    its own first-start time: set the
    weekday and weekend times, then check the **Next routine** card before you
    leave.
-2. Open the Codex **…** menu and select **Check for a running window**.
-   Scheduled starts need a verified reset to follow. If there isn’t one yet,
-   use Codex and check again, or confirm **Start a window now…** to send a
-   real request immediately.
-3. Leave UsageLoop in the tray. Automation and start at sign-in stay off until
-   you enable them.
+2. A daily or weekly schedule makes its first start at the time you chose.
+   **Continuous** follows a window, so it needs one to begin with. Use Codex, or
+   confirm **Start a window now…** in the Codex **…** menu to send a real request
+   right away.
+3. Open [**Schedule status**](#check-that-a-schedule-is-ready) to see when the next
+   start is and whether this PC is ready for it.
+4. Leave UsageLoop in the tray. Automation and start at sign-in stay off until
+   you enable them. The first time a scheduled start works, UsageLoop tells you.
 
 Windows startup runs UsageLoop in your signed-in desktop session. If the PC
 sleeps, powers off, or you sign out, no start runs during that time. When
 UsageLoop runs again, it checks the current schedule and safety gates. It does
 not install a Windows service or store your Windows password.
 
-Settings contains the language, schedule, start at sign-in, and collapsed
-technical diagnostics. In 1.4.0, About starts with the installed version and
-manual update controls, followed by project and safety information.
-Update checks contact GitHub only after a button click
-and never affect quota.
+Update checks contact GitHub only after a button click and never affect quota.
 
 ### Try it on your next workday
 
@@ -602,17 +635,16 @@ When automation is enabled, a rollover start is allowed only after:
 - the current Codex capabilities pass a lightweight compatibility probe.
 
 The start uses one ephemeral `thread/start` plus one `turn/start` through the
-same local app-server. UsageLoop prefers **GPT-6 Luna**, then **GPT-5.6 Luna**
-if the first is unavailable. It uses the lowest reasoning effort that the
+same local app-server. UsageLoop prefers **GPT-6 Luna**, then **GPT-5.6 Luna**.
+Once Codex retires both, it uses the newest Luna after them. It uses the lowest reasoning effort that the
 installed Codex catalog supports, with standard service instead of Fast mode.
 The request asks for only “OK” and no tool use.
 
-The model must be visible, support text, and have no retirement/upgrade hint.
-GPT-5.4 mini is not a fallback. If neither allowed Luna model is usable,
-UsageLoop sends nothing. It never falls back to Astra or Sol just because Codex
-recommends them as the general default, and it does not assume that an unknown
-successor is cheap. A request that may have been sent is never retried with the
-other model.
+Luna is OpenAI’s fast and affordable line. The model must be visible, support
+text, and have no retirement/upgrade hint. If no Luna is usable, UsageLoop sends
+nothing. It never falls back to Astra, Terra or Sol, even when Codex recommends one
+as the default. A request that may have been sent is never retried with another
+model.
 
 **Start history** shows the saved model and reasoning for each attempt.
 `sentinel doctor` previews the live selection without sending a model request.
@@ -621,19 +653,20 @@ promise of a particular percentage. Success still requires fresh rate-limit
 observations showing a new fixed reset in the same five-hour bucket after a
 short settling pause.
 
-If a request may have been sent, UsageLoop never retries it automatically.
+If a request may have been sent, UsageLoop sends nothing more until any window it
+opened must be over. Then fresh readings decide whether the next start is safe.
 
 ## Get help and share feedback
 
-If a temporary Codex connection failure interrupts a compatibility check,
-UsageLoop retries the read-only check at increasing intervals for up to an
-hour. No turn is sent during recovery. A blocked scheduled start is recorded
-once; it is not replayed. Authentication, malformed usage evidence, missing
-models, and other capability problems still need your attention. Use
-**Recheck Codex compatibility** after fixing one of those problems. A shortcut
-also appears on the Dashboard. The full recheck is under
-**Settings → Codex connection → Technical details**. It reads usage and
-supported models without sending a model request or changing your routine.
+Start with **Schedule status** on the Dashboard. It names what’s stopping a
+schedule and puts the fix next to it.
+
+After an outage or a sign-out, UsageLoop keeps making a read-only check, at most once
+an hour while a start is due. Once you’re back online or signed in, the schedule
+carries on by itself. To check sooner, use **Check for a running window**.
+**Recheck Codex compatibility** is under **Settings → Codex connection → Technical
+details**. It reads usage and supported models without sending a model request or
+changing your routine.
 
 - [Report a problem](https://github.com/benthompsondev/usageloop/issues/new?template=bug_report.yml)
 - [Request a feature](https://github.com/benthompsondev/usageloop/issues/new?template=feature_request.yml)
@@ -727,7 +760,9 @@ dist\UsageLoop-Setup.exe.sha256
 On Linux:
 
 ```bash
-python -m venv .venv && .venv/bin/python -m pip install --editable ".[build,test]"
+python -m venv .venv
+.venv/bin/python -m pip install --require-hashes -r packaging/requirements.txt
+.venv/bin/python -m pip install --editable . --no-deps --no-build-isolation
 QT_QPA_PLATFORM=offscreen .venv/bin/python -m unittest discover -s tests -q
 PYTHON=.venv/bin/python ./scripts/build-linux.sh
 ```
@@ -751,7 +786,8 @@ For focused development checks:
 ```
 
 See [PROJECT_SPEC.md](../PROJECT_SPEC.md) for the behavioral contract,
-[docs/RELEASING.md](RELEASING.md) for the release checklist, and
+[docs/RELEASING.md](RELEASING.md) for the release checklist,
+[docs/MAINTENANCE.md](MAINTENANCE.md) for what can break and how to fix it, and
 [docs/LINUX_HANDOFF.md](LINUX_HANDOFF.md) for where the Linux build stands
 and what is still unverified.
 

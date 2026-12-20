@@ -72,8 +72,8 @@ from .provider_view import (
     UsageCard, UsageStrip, WindowView, checked_time, named_label, percent_text, repolish, short_label, summary_line,
 )
 from .providers import CompatibilityResult
-from .schedule import DAILY, WEEKLY, schedule_summary
-from .diagnostics import ConnectionStatus, describe_connection, technical_summary
+from .schedule import CONTINUOUS, DAILY, WEEKLY
+from .diagnostics import ConnectionStatus, describe_connection, describe_failure, technical_summary
 from .history import HistoryStateError
 from .history_page import StartHistory, codex_rows, provider_rows
 from .ui_components import (
@@ -88,6 +88,7 @@ from .ui_components import (
     StatusPill,
     TimeEntry,
     ToggleSwitch,
+    page_scroll,
     screen_ratio,
     icon_label,
     set_button_icon,
@@ -98,9 +99,13 @@ from .ui_components import (
     weekly_schedule_preview_details,
     pause_until_text,
     automatic_start_history_copy,
+    _schedule_time,
 )
 from .ui_icons import make_icon
 from .ui_theme import PROVIDERS, TOKENS, desktop_stylesheet
+from .schedule_check import (
+    PcSettings, ScheduleCheckDialog, codex_item, headline as check_headline, open_power_settings, pc_items, provider_item,
+)
 from .welcome import WelcomeDialog
 from .update_ui import UpdatePanel
 from .updates import GitHubReleaseUpdater
@@ -211,6 +216,8 @@ class MainWindow(QMainWindow):
         self.mini_usage_window: MiniUsageWindow | None = None
         self.allowance_guide: AllowanceGuide | None = None
         self.welcome: WelcomeDialog | None = None
+        self.schedule_check: ScheduleCheckDialog | None = None
+        self.pc_settings = PcSettings(startup_manager)
         self.monitor_read_failed = False
         self.monitor_identity: str | None = None
         self.monitor_next_read = 0.0
@@ -282,7 +289,7 @@ class MainWindow(QMainWindow):
             )
         )
         self.clock_timer = QTimer(self)
-        self.clock_timer.timeout.connect(self.refresh_clock)
+        self.clock_timer.timeout.connect(self._tick)
         self.clock_timer.start(1_000)
         self.automation_timer = QTimer(self)
         self.automation_timer.timeout.connect(self.evaluate_automation)
@@ -496,10 +503,7 @@ class MainWindow(QMainWindow):
     def _page(
         self, title: str, intro: str
     ) -> tuple[QScrollArea, QVBoxLayout, QLabel]:
-        scroll = QScrollArea()
-        scroll.setWidgetResizable(True)
-        scroll.setFrameShape(QFrame.Shape.NoFrame)
-        scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        scroll = page_scroll()
         content = QWidget()
         content.setMaximumWidth(1260)
         content.setMinimumWidth(560)
@@ -508,13 +512,13 @@ class MainWindow(QMainWindow):
         root.setSpacing(14)
         title_label = QLabel(tr(title))
         title_label.setObjectName("pageTitle")
+        title_label.setWordWrap(True)
         intro_label = QLabel(tr(intro))
         intro_label.setObjectName("pageIntro")
         intro_label.setWordWrap(True)
         title_row = QHBoxLayout()
         title_row.setSpacing(10)
-        title_row.addWidget(title_label)
-        title_row.addStretch(1)
+        title_row.addWidget(title_label, 1)
         root.addLayout(title_row)
         root.addWidget(intro_label)
         scroll.title_label, scroll.title_row, scroll.content = title_label, title_row, content
@@ -632,6 +636,7 @@ class MainWindow(QMainWindow):
         self.schedule_card.manage_button.clicked.connect(lambda: self.show_page(1))
         self.last_action_label = self.schedule_card.last_action_label
         self.schedule_card.history_button.clicked.connect(self.show_recent_starts)
+        self.schedule_card.check_line.clicked.connect(self.show_schedule_check)
         scheduling_column.addWidget(self.schedule_card)
         self.schedule_details = QWidget()
         clock_details = QVBoxLayout(self.schedule_details)
@@ -723,6 +728,7 @@ class MainWindow(QMainWindow):
 
         self.overview = Overview(self.codex_row.row, self.agy_controls.make_row(),
                                  self.claude_controls.make_row() if self.claude_controls.offered else None)
+        self.overview.schedules.check_line.clicked.connect(self.show_schedule_check)
         outer.addWidget(self.overview)
         self.partner_card = UsageCard("partner", tr("Partner models"), tr("Claude & GPT via Google"), "partner", details=False)
         self.agy_details = ProviderDetails(
@@ -1260,8 +1266,6 @@ class MainWindow(QMainWindow):
             regular.toggled.connect(background)
             buttons = QHBoxLayout()
             buttons.setSpacing(8)
-            buttons.addWidget(regular)
-            buttons.addStretch(1)
             check = QPushButton(tr("Check now"))
             check.setObjectName("rowAction")
             check.clicked.connect(lambda _checked=False, key=key: self._provider_action(key))
@@ -1271,6 +1275,8 @@ class MainWindow(QMainWindow):
             schedule.clicked.connect(controls.configure)
             buttons.addWidget(check)
             buttons.addWidget(schedule)
+            buttons.addStretch(1)
+            extra.addWidget(regular)
             extra.addLayout(buttons)
             more.setVisible(reader.enabled)
             body.addWidget(more)
@@ -1446,7 +1452,7 @@ class MainWindow(QMainWindow):
             tr("\u2022 Every schedule is off until you switch it on\n"
             "\u2022 Update checks run only when you press the button, and never touch your plan\n"
             "\u2022 Countdowns are calculated locally and cause no traffic\n"
-            "\u2022 A request whose outcome is unclear is never retried automatically\n"
+            "\u2022 If it’s unclear whether a request arrived, nothing more is sent until its window would be over\n"
             "\u2022 Weekly limits are respected before any action is considered")
         )
         boundaries.setObjectName("secondaryMetric")
@@ -1483,6 +1489,21 @@ class MainWindow(QMainWindow):
     def _check_updates_for_model_support(self) -> None:
         self.show_page(2)
         self.update_panel.start_model_support_check()
+
+    def _tick(self) -> None:
+        """Count down each second while someone can see it.
+
+        In the tray the 15 second check already keeps the tooltip and the menu
+        current, so months in the background don't cost a redraw every second.
+        """
+        shown = self.isVisible() and not self.isMinimized()
+        if shown or any(window is not None and window.isVisible()
+                        for window in (self.mini_usage_window, self.usage_snapshot, self.welcome, self.schedule_check)):
+            self.refresh_clock()
+
+    def showEvent(self, event) -> None:
+        super().showEvent(event)
+        self.refresh_clock()
 
     def refresh_clock(self, *, now: float | None = None) -> None:
         current = time.time() if now is None else now
@@ -1627,6 +1648,7 @@ class MainWindow(QMainWindow):
         self._present_dashboard_usage(operational.kind if codex is not None else None, now=current,
                                       verified_reset_at=verified_reset_at)
         self._present_providers(codex, operational if codex is not None else None, now=current)
+        self._present_schedule_check(codex, operational if codex is not None else None, now=current)
         allowance = self.monitor_tray_text(now=current)
         reset_line = self.monitor_tray_resets(now=current)
         tooltip = "\n".join(line for line in (allowance, reset_line, tooltip) if line)
@@ -1685,6 +1707,56 @@ class MainWindow(QMainWindow):
         if self.mini_usage_window is not None and self.mini_usage_window.isVisible():
             self.mini_usage_window.show_providers(
                 {key: view for key, view in views.items() if key != "codex"}, now=now, busy=bool(reading))
+
+    def _present_schedule_check(self, codex, operational, *, now: float) -> None:
+        lines = self.schedule_card.check_line, self.overview.schedules.check_line
+        found = []
+        if codex is not None:
+            fix = ("setup", tr("Set up")) if not codex.installed else (
+                ("recheck", tr("Recheck Codex compatibility")) if not self.recheck_dashboard_button.isHidden()
+                else ("sync", tr("Sync schedule")))
+            found.append(codex_item(
+                self.controller.settings, codex, operational, now=now, last=self.last_action_label.text(),
+                can_start=self._can_start_loop("codex", now=now), fix=fix))
+        found += [provider_item(controls, now) for controls in (self.agy_controls, self.claude_controls)]
+        schedules = tuple(item for item in found if item is not None)
+        for line in lines:
+            line.setVisible(bool(schedules))
+        if not schedules:
+            if self.schedule_check is not None:
+                self.schedule_check.close()
+            return
+        starts_with_pc, sleep = self.pc_settings.read()
+        pc = pc_items(starts_with_pc, sleep, self.platform_name)
+        tone, text = check_headline(schedules, pc, sleep, now)
+        for line in lines:
+            line.present(tone, text)
+        if self.schedule_check is not None:
+            self.schedule_check.present(schedules, pc)
+
+    def show_schedule_check(self) -> None:
+        if self.schedule_check is None:
+            self.schedule_check = ScheduleCheckDialog(self)
+            self.schedule_check.fix_requested.connect(self._fix_schedule)
+        self.pc_settings.forget()
+        self.refresh_clock()
+        self.schedule_check.show()
+        self.schedule_check.raise_()
+        self.schedule_check.activateWindow()
+
+    def _fix_schedule(self, fix: str) -> None:
+        {
+            "sync": lambda: self.start_usage_sync("codex"),
+            "recheck": self.recheck_compatibility,
+            "start": lambda: self.start_bootstrap("codex"),
+            "setup": self._fix_connection,
+            "startup": lambda: self.startup_toggle.setChecked(True),
+            "power": open_power_settings,
+            "agy": self.agy_controls.sign_in,
+            "claude": self.claude_controls.sign_in,
+        }[fix]()
+        self.pc_settings.forget()
+        self.refresh_clock()
 
     def _present_dashboard_usage(self, schedule_status: str | None, *, now: float,
                                  verified_reset_at: int | None) -> None:
@@ -1784,6 +1856,15 @@ class MainWindow(QMainWindow):
             self.welcome.check_requested.connect(self.check_codex_connection)
             self.welcome.usage_requested.connect(lambda: self._start_monitor_read("snapshot"))
             self.welcome.preferences_changed.connect(self._welcome_preferences)
+            self.welcome.schedule_changed.connect(self._welcome_schedule)
+            self.welcome.startup.toggled.connect(self.startup_toggle.setChecked)
+            self.startup_toggle.toggled.connect(lambda _on: self._show_welcome_schedule())
+            self._show_welcome_schedule()
+        settings = self.controller.settings
+        # One time for every day would replace a routine someone already chose.
+        self.welcome.offer_schedule(
+            len(set(settings.weekly_start_times or ())) == 1 if settings.schedule_mode == WEEKLY
+            else settings.schedule_set_at is None and not settings.automation_enabled)
         self.welcome.show()
         self.welcome.raise_()
         self.welcome.activateWindow()
@@ -1792,6 +1873,26 @@ class MainWindow(QMainWindow):
     def _welcome_preferences(self, settings: MonitoringSettings) -> None:
         self._monitoring_changed(settings)
         self.monitoring_options.set_preferences(self.controller.settings.monitoring)
+
+    def _welcome_schedule(self, enabled: bool, selected: QTime) -> None:
+        """One time for every day. Settings has the rest, such as a later weekend."""
+        settings = self.controller.settings
+        if enabled:
+            week = ((selected.hour(), selected.minute()),) * 7
+            if settings.schedule_mode != WEEKLY or settings.weekly_start_times != week:
+                if not self.controller.set_weekly_routine(week):
+                    self._show_persistence_warning()
+                self._sync_schedule_mode()
+        if enabled != self.controller.settings.automation_enabled:
+            self._automation_toggled(enabled)
+            self._sync_automation_toggles(self.controller.settings.automation_enabled)
+        self._show_welcome_schedule()
+        self.refresh_clock()
+
+    def _show_welcome_schedule(self) -> None:
+        settings = self.controller.settings
+        times = settings.weekly_start_times or ((settings.daily_start_hour, settings.daily_start_minute),)
+        self.welcome.set_schedule(settings.automation_enabled, QTime(*times[0]), bool(self.startup_manager.is_enabled()))
 
     def _present_welcome(self, *, installed: bool, busy: bool) -> None:
         connection = self.connection_result[1] if self.connection_result is not None else None
@@ -2163,8 +2264,10 @@ class MainWindow(QMainWindow):
             if state.compatibility_incident_id and self.controller.record_blocked_opportunity(
                 provider_id, now=now
             ):
+                known = describe_failure(state.compatibility_failure_category)
                 self._notify_compatibility(provider_id,
                     tr("Scheduled start blocked"),
+                    tr(known[0]) + ". " + tr(known[1]) if known else
                     tr("Codex needs a compatibility check. No start was sent."), kind="blocked")
         for provider_id, decision in self.controller.decisions(now=now).items():
             if provider_id in self.active_operations:
@@ -2271,7 +2374,11 @@ class MainWindow(QMainWindow):
 
             worker = OperationWorker(provider_id, check_if_current)
         else:
-            worker = OperationWorker(provider_id, lambda: provider.run_action(action, current_state=state))
+            settings = self.controller.settings
+            options = ({"first_start_after": settings.schedule_set_at}
+                       if action == "rollover" and settings.schedule_mode != CONTINUOUS else {})
+            worker = OperationWorker(
+                provider_id, lambda: provider.run_action(action, current_state=state, **options))
         worker.signals.completed.connect(self._operation_completed)
         worker.signals.failed.connect(self._operation_failed)
         self.thread_pool.start(worker)
@@ -2334,6 +2441,8 @@ class MainWindow(QMainWindow):
                 self.controller.apply_operation_result(
                     result.outcome, result.state, now=time.time()
                 )
+                if action == "rollover" and result.outcome == "ANCHOR_VERIFIED":
+                    self._announce_first_start(result.state)
             if action == "sync":
                 self.provider_cards[provider_id].set_sync_state(
                     "updated"
@@ -2343,6 +2452,19 @@ class MainWindow(QMainWindow):
         elif action == "probe":
             self._restore_pending_probe(provider_id)
         self.refresh_clock()
+
+    def _announce_first_start(self, state: ProviderViewState) -> None:
+        """Say once, ever, that the schedule works. After that, History has the details."""
+        try:
+            starts = [attempt for attempt in self.providers["codex"].history.trigger_attempts()
+                      if attempt.mode == "rollover" and attempt.state == "verified"]
+        except (AttributeError, HistoryStateError, OSError):
+            return
+        if len(starts) == 1 and state.reset_at is not None:
+            self.notification_requested.emit(
+                tr("Your schedule works"),
+                tr("UsageLoop started a five-hour window. It should reset: {0}").format(
+                    _schedule_time(state.reset_at, now=time.time())))
 
     def _restore_pending_probe(self, provider_id: str) -> None:
         context = self._probe_context.pop(provider_id, None)
@@ -2465,16 +2587,17 @@ class MainWindow(QMainWindow):
     def _schedule_mode_changed(self) -> None:
         mode = self.schedule_mode.currentData()
         if not self.controller.set_schedule_mode(str(mode)):
-            self.schedule_mode.blockSignals(True)
-            index = self.schedule_mode.findData(
-                self.controller.settings.schedule_mode
-            )
-            if index >= 0:
-                self.schedule_mode.setCurrentIndex(index)
-            self.schedule_mode.blockSignals(False)
             self._show_persistence_warning()
-        self._sync_weekly_editor()
+        self._sync_schedule_mode()
         self.refresh_clock()
+
+    def _sync_schedule_mode(self) -> None:
+        self.schedule_mode.blockSignals(True)
+        index = self.schedule_mode.findData(self.controller.settings.schedule_mode)
+        if index >= 0:
+            self.schedule_mode.setCurrentIndex(index)
+        self.schedule_mode.blockSignals(False)
+        self._sync_weekly_editor()
 
     def _daily_time_changed(self, selected: QTime) -> None:
         if not self.controller.set_daily_start_time(
@@ -2672,7 +2795,7 @@ class MainWindow(QMainWindow):
         answer = QMessageBox.question(
             self,
             tr("Keep your Codex reset clock running?"),
-            tr('{0} will use your signed-in Codex client only after its safety checks pass. It checks weekly allowance, sends one minimal request, then verifies the reset.\n\nStarting a window uses a small amount of your plan. An action whose outcome is unclear is never retried.').format(PRODUCT.display_name),
+            tr('{0} will use your signed-in Codex client only after its safety checks pass. It checks weekly allowance, sends one minimal request, then verifies the reset.\n\nStarting a window uses a small amount of your plan. If it’s unclear whether a start arrived, UsageLoop waits until that window would be over before it starts another.').format(PRODUCT.display_name),
             QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.Cancel,
             QMessageBox.StandardButton.Yes,
         )
@@ -2694,7 +2817,8 @@ class MainWindow(QMainWindow):
             tr("Start my first window now?"),
             tr("UsageLoop first checks quota without spending it. Only if no window is running and "
             "the safety checks pass will it send one small request and verify the reset clock. "
-            "Your chosen routine then takes over. An unclear start is not retried."),
+            "Your chosen routine then takes over. "
+            "If it’s unclear whether a start arrived, UsageLoop waits until that window would be over before it starts another."),
             QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.Cancel,
             QMessageBox.StandardButton.Yes,
         )

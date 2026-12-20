@@ -23,6 +23,8 @@ from .schedule import (
     RESET_BUFFER_SECONDS,
     SCHEDULE_MODES,
     WEEKLY,
+    ScheduleSummary,
+    first_start_summary,
     normalize_weekly_times,
     schedule_summary,
     tomorrow_first_start,
@@ -49,6 +51,8 @@ class AppSettings:
     claude_background: bool = False
     claude_schedule: AgySchedule = AgySchedule()
     welcome_seen: bool = False
+    #: When automatic starts were turned on or their times last changed.
+    schedule_set_at: float | None = None
 
     def pause_active(self, now: float) -> bool:
         return (
@@ -160,6 +164,26 @@ def preserve_verified_boundary(
     return observed
 
 
+def next_start(
+    settings: AppSettings, state: ProviderViewState, *, now: float, timezone: Any = None,
+) -> ScheduleSummary | None:
+    """When the schedule acts next, or None while it waits for the person.
+
+    Every screen and the scheduler itself ask this one question, so they cannot
+    disagree about the answer.
+    """
+    routine = dict(hour=settings.daily_start_hour, minute=settings.daily_start_minute,
+                   weekly_times=settings.weekly_start_times, timezone=timezone)
+    proven = state.last_verified_at is not None or state.quota_state != "UNANCHORED"
+    if state.reset_at is not None and (proven or (settings.schedule_mode == CONTINUOUS and state.reset_at <= now)):
+        return schedule_summary(settings.schedule_mode, boundary_reset_at=state.reset_at, now=now, **routine)
+    if settings.schedule_mode == CONTINUOUS or settings.schedule_set_at is None:
+        return None
+    # An idle window always seems to end five hours from now. That is not a
+    # reset to wait for, so count from when the person chose these times.
+    return first_start_summary(settings.schedule_mode, since=settings.schedule_set_at, now=now, **routine)
+
+
 @dataclass(frozen=True)
 class AutomationDecision:
     action: str
@@ -179,6 +203,7 @@ def automation_decision(
     weekly_times: tuple[tuple[int, int], ...] | None = None,
     timezone: Any = None,
     paused_until: float | None = None,
+    schedule_set_at: float | None = None,
 ) -> AutomationDecision:
     if not enabled:
         return AutomationDecision("NONE", "Automation is off.")
@@ -202,20 +227,17 @@ def automation_decision(
         if state.runtime_identity == checked_runtime_identity:
             return AutomationDecision("NONE", "Provider compatibility needs attention.")
         return AutomationDecision("PROBE", "Provider runtime capabilities must be checked.")
-    if state.reset_at is None:
-        return AutomationDecision("BOOTSTRAP", "No verified window is known yet.")
     try:
-        schedule = schedule_summary(
-            schedule_mode,
-            boundary_reset_at=state.reset_at,
-            now=now,
-            hour=daily_hour,
-            minute=daily_minute,
-            weekly_times=weekly_times,
-            timezone=timezone,
+        schedule = next_start(
+            AppSettings(schedule_mode=schedule_mode, daily_start_hour=daily_hour,
+                        daily_start_minute=daily_minute, weekly_start_times=weekly_times,
+                        schedule_set_at=schedule_set_at),
+            state, now=now, timezone=timezone,
         )
     except (OSError, OverflowError, ValueError):
         return AutomationDecision("NONE", "The saved schedule evidence is unusable.")
+    if schedule is None:
+        return AutomationDecision("BOOTSTRAP", "No verified window is known yet.")
     if schedule.due:
         if schedule_mode == DAILY:
             return AutomationDecision(
@@ -231,7 +253,9 @@ def automation_decision(
                 "ROLLOVER", "The daytime reset boundary has passed."
             )
         return AutomationDecision("ROLLOVER", "The verified reset boundary has passed.")
-    if schedule_mode == DAILY and now >= state.reset_at + RESET_BUFFER_SECONDS:
+    if schedule_mode == DAILY and (
+        state.reset_at is None or now >= state.reset_at + RESET_BUFFER_SECONDS
+    ):
         return AutomationDecision("WAIT", "Waiting for the selected daily start time.")
     if schedule_mode == WEEKLY and schedule.phase == "overnight_pause":
         return AutomationDecision(
@@ -405,6 +429,8 @@ class AppStateStore:
                                              integrated=settings.get("claude_enabled") is True),
             # Settings saved before the welcome existed belong to someone already set up.
             welcome_seen=settings.get("welcome_seen") is not False,
+            schedule_set_at=(float(settings["schedule_set_at"])
+                             if _is_finite_number(settings.get("schedule_set_at")) else None),
         )
 
     def load_provider_cache(self) -> dict[str, ProviderViewState]:
@@ -436,17 +462,30 @@ class AppStateStore:
         }
         self.path.parent.mkdir(parents=True, exist_ok=True)
         temporary = self.path.with_suffix(f"{self.path.suffix}.tmp")
-        temporary.write_text(
-            json.dumps(payload, indent=2, sort_keys=True), encoding="utf-8"
-        )
+        with temporary.open("w", encoding="utf-8") as stream:
+            stream.write(json.dumps(payload, indent=2, sort_keys=True))
+            # A rename can reach the disk before the text does. After a power cut that leaves zeros.
+            stream.flush()
+            os.fsync(stream.fileno())
+        if _read_object(self.path):
+            os.replace(self.path, self.backup)
         os.replace(temporary, self.path)
 
+    @property
+    def backup(self) -> Path:
+        """The settings before the latest change, for when the latest ones cannot be read."""
+        return self.path.with_suffix(f"{self.path.suffix}.bak")
+
     def _read(self) -> dict[str, Any]:
-        try:
-            payload = json.loads(self.path.read_text(encoding="utf-8"))
-        except (OSError, UnicodeDecodeError, json.JSONDecodeError):
-            return {}
-        return payload if isinstance(payload, dict) else {}
+        return _read_object(self.path) or _read_object(self.backup)
+
+
+def _read_object(path: Path) -> dict[str, Any]:
+    try:
+        payload = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, UnicodeDecodeError, json.JSONDecodeError):
+        return {}
+    return payload if isinstance(payload, dict) else {}
 
 
 def app_data_root() -> Path:

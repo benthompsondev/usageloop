@@ -43,6 +43,7 @@ class CliShapeTests(unittest.TestCase):
             ([model("gpt-5.6-luna"), model("gpt-6-luna")], "gpt-6-luna / low / standard service"),
             ([model("gpt-6-luna", hidden=True), model("gpt-5.6-luna")], "gpt-5.6-luna / low / standard service"),
             ([model("gpt-6-luna", hidden=True), model("gpt-5.6-luna", upgrade="gpt-7-luna")], "none usable"),
+            ([model("gpt-6-luna", upgrade="gpt-7-sol"), model("gpt-7-luna")], "gpt-7-luna / low / standard service"),
         )
         for catalog, selected in cases:
             with self.subTest(selected=selected):
@@ -55,8 +56,8 @@ class CliShapeTests(unittest.TestCase):
                 rendered = output.getvalue()
                 self.assertIn("Codex runtime: PATH (<path hidden>)", rendered)
                 self.assertIn(f"Trigger model: {selected}", rendered)
-                self.assertIn("Model preference: gpt-6-luna, then gpt-5.6-luna", rendered)
-                self.assertIn("Model policy: listed lightweight models only; no unknown or default-model fallback", rendered)
+                self.assertIn("Model preference: gpt-6-luna, then gpt-5.6-luna, then a newer Luna", rendered)
+                self.assertIn("Model policy: lightweight Luna models only; no other family or default-model fallback", rendered)
                 self.assertTrue(session.closed)
 
     def test_status_json_has_machine_readable_five_hour_and_other_windows(self):

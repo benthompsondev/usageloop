@@ -42,13 +42,16 @@ class Google:
         self.account_tag, self.model, self.version = TAG, AGY_MODEL, "1.5.32"
         self.reset, self.full, self.week = None, False, 94.0
         self.renews = False
+        self.lapses = 40 * 60  # a renewed window nobody uses goes away again
         self.faults = []      # raised by the next reads, oldest first
         self.offline = lambda now: False
+        self.week_only = lambda now: False
         self.result = "headless_success"
         #: Whether an unclear request still reached Google and opened a window.
         self.accepts = False
         self.request_takes = 3
         self.starts, self.reads = [], 0
+        self.taken_until = 0  # when any window the last request could be in is over
 
     def true(self):
         return self.now - self.fast
@@ -59,7 +62,10 @@ class Google:
 
     def _settle(self):
         while self.reset is not None and self.reset <= self.true():
-            self.reset, self.full = (self.reset + 5 * HOUR, True) if self.renews else (None, False)
+            self.reset, self.full = (
+                (self.reset + 5 * HOUR, True) if self.renews and not self.full else (None, False))
+        if self.full and self.true() > self.reset - 5 * HOUR + self.lapses:
+            self.reset, self.full = None, False
 
     def sleep(self, seconds):
         self.now += seconds
@@ -81,6 +87,8 @@ class Google:
         self.now += self.delay
         if self.offline(self.now):
             raise AgyBlocked("usage_unavailable")
+        if self.week_only(self.now):
+            raise AgyBlocked("weekly_only")
         self._settle()
         reset = int(self.true() + 5 * HOUR) if self.reset is None else self.reset
         idle = self.reset is None or self.full
@@ -91,12 +99,16 @@ class Google:
         on_request_starting()
         submitted = self.now
         self._settle()
-        assert self.reset is None, "sent while a window was running"
-        assert not self.starts or self.now - self.starts[-1] >= 5 * HOUR, "two requests in one window"
+        assert self.reset is None or self.full, "sent while a window was running"
+        # A request can join a window Google already opened, so two can be closer than
+        # five hours. They still need a window each, even if the first one got lost.
+        assert self.true() >= self.taken_until - 5, "two requests in one window"
+        self.taken_until = self.reset or self.true() + 5 * HOUR
         self.starts.append(self.now)
         self.now += self.request_takes
         if self.result == "headless_success" or self.accepts:
-            self.reset, self.full = int(self.true() + 5 * HOUR - 2), False
+            # A renewed window keeps the end Google already gave it.
+            self.reset, self.full = self.reset or int(self.true() + 5 * HOUR - 2), False
         return TriggerRunResult(self.result, True, submitted)
 
 
@@ -145,7 +157,8 @@ class Scheduling(unittest.TestCase):
         from PySide6.QtCore import QThreadPool
         self.panel.evaluate()
         for _ in range(3):  # a saved or finished check can start the next one
-            self.assertTrue(QThreadPool.globalInstance().waitForDone(5000))
+            # Only a stuck check should fail this. Each start is flushed to disk, which a busy machine can hold up for seconds.
+            self.assertTrue(QThreadPool.globalInstance().waitForDone(60_000))
             self.app.processEvents()
 
     def until(self, when):
@@ -191,6 +204,27 @@ class Scheduling(unittest.TestCase):
         self.open_app()  # and after a restart
         self.assertIn("Window confirmed until 9:00 AM", self.shown())
 
+    def test_a_schedule_stuck_on_sign_in_alerts_once_until_it_works_again(self):
+        self.open_app(mode=DAILY)
+        alerts = []
+        self.panel.window.notification_requested = Mock(emit=lambda title, text: alerts.append((title, text)))
+        self.google.faults = [AgyBlocked("sign_in_required")] * 2
+        self.until(at(16, 12))
+        self.assertEqual(["Gemini schedule needs attention"], [title for title, _text in alerts])
+        self.assertIn("Sign in", alerts[0][1])
+        self.until(at(17, 12))
+        self.assertEqual(["17 04:00"], self.started())
+        self.google.faults = [AgyBlocked("sign_in_required")]
+        self.until(at(18, 12))
+        self.assertEqual(2, len(alerts))
+
+    def test_a_passing_failure_does_not_alert(self):
+        self.open_app(mode=DAILY)
+        self.panel.window.notification_requested = Mock()
+        self.google.faults = [AgyBlocked("usage_unavailable")] * 5
+        self.until(at(16, 12))
+        self.panel.window.notification_requested.emit.assert_not_called()
+
     def test_a_confirmed_start_refreshes_the_dashboard_reading_once(self):
         self.open_app(mode=DAILY)
         self.until(at(15, 3, 59))
@@ -205,6 +239,23 @@ class Scheduling(unittest.TestCase):
         self.assertEqual(["14 14:01", "14 19:03", "15 00:05", "15 05:07", "15 10:09"], self.started())
         self.assertEqual({"Start after a reset", "Window already running"}, {row[1] for row in self.listed()})
 
+    def test_days_without_a_five_hour_limit_pause_the_schedule_and_its_return_resumes_it(self):
+        for mode, starts in ((DAILY, 1), (WEEKLY, 3), (CONTINUOUS, 3)):
+            with self.subTest(mode=mode):
+                self.google = Google(at(14, 12))
+                self.google.open(2)
+                self.history.path.unlink(missing_ok=True)
+                self.open_app(mode=mode)
+                self.until(at(15, 12))
+                before = len(self.google.starts)
+                self.google.week_only = lambda now: now < at(18, 12)
+                self.google.reset = None
+                self.until(at(18, 12))
+                self.assertEqual(before, len(self.google.starts))
+                self.assertIn("Only a weekly limit is available", self.shown())
+                self.until(at(20, 8))
+                self.assertGreaterEqual(len(self.google.starts) - before, starts, self.started())
+
     def test_weekly_rests_overnight_then_takes_the_first_start(self):
         self.google.now = at(15, 3, 30)
         self.open_app(mode=WEEKLY)
@@ -212,13 +263,53 @@ class Scheduling(unittest.TestCase):
         self.assertEqual(["15 04:00", "15 09:02", "15 14:04", "15 19:06", "16 04:00"], self.started())
         self.assertEqual("Scheduled start", self.listed()[0][1])
 
-    def test_google_renewing_on_its_own_needs_no_request(self):
+    def test_a_window_google_renewed_is_kept_with_one_start(self):
+        """Left alone, a renewed window goes away within the hour, and the next four hours have none."""
         self.google.renews = True
         self.google.open(2)
         self.open_app(mode=CONTINUOUS)
         self.until(at(15, 9))
+        self.assertEqual(["14 14:01", "14 19:01", "15 00:01", "15 05:01"], self.started())
+        self.assertEqual(["verified"] * 4, self.states())
+        self.assertEqual((at(15, 10), False), (self.google.reset, self.google.full))  # Google's own times
+        self.assertEqual({"Start after a reset", "Window already running"}, {row[1] for row in self.listed()})
+
+    def test_a_renewed_window_nobody_uses_does_not_cost_the_chosen_start(self):
+        for ended in (at(15, 3, 25), at(15, 2)):
+            with self.subTest(ended=ended):
+                self.google = Google(at(14, 12))
+                self.history.path.unlink(missing_ok=True)
+                self.google.renews = True
+                self.google.reset = int(ended)
+                self.open_app(mode=DAILY)
+                self.until(at(15, 5))
+                self.assertEqual((["15 04:00"], ["verified"]), (self.started(), self.states()))
+                self.assertGreater(self.google.reset, at(15, 8))
+                self.assertFalse(self.google.full)
+
+    def test_a_renewed_window_in_use_is_left_alone(self):
+        self.google.renews = True
+        self.google.reset = int(at(15, 3, 25))
+        self.open_app(mode=DAILY)
+        self.until(at(15, 3, 40))
+        self.google._settle()
+        self.google.full = False  # the person uses Gemini
+        self.until(at(15, 5))
         self.assertEqual([], self.started())
-        self.assertIn("Google renewed the window", [row[1] for row in self.listed()])
+        self.assertIn("Skipped: Today at 4:00 AM · A window was already running, so nothing was sent.", self.shown())
+
+    def test_an_unused_window_from_elsewhere_is_called_running_not_a_fault(self):
+        # Fixed by four readings, but on no clock this schedule ever confirmed.
+        self.google.reset, self.google.full = int(at(15, 6, 7, 11)), True
+        self.google.lapses = 5 * HOUR
+        self.open_app(mode=DAILY)
+        self.until(at(15, 5))
+        self.assertEqual([], self.started())
+        self.assertIn("Skipped: Today at 4:00 AM · A window was already running, so nothing was sent.", self.shown())
+        self.assertNotIn("Needs attention", self.shown())
+        self.assertIsNone(self.history.latest_reset())
+        self.until(at(16, 5))
+        self.assertEqual(["16 04:00"], self.started())
 
     # ---- a day that did not start says so ---------------------------------
     def test_asleep_through_the_start_is_recorded_and_the_next_day_runs(self):
@@ -269,7 +360,7 @@ class Scheduling(unittest.TestCase):
                          self.listed())
 
     def test_a_full_fixed_clock_nobody_vouched_for_sends_nothing_and_keeps_its_readings(self):
-        self.google.reset, self.google.full, self.google.renews = int(at(14, 13)), True, True
+        self.google.reset, self.google.full, self.google.lapses = int(at(15, 7)), True, 5 * HOUR
         self.open_app(mode=DAILY)
         self.until(at(15, 5))
         self.assertEqual([], self.started())
@@ -302,9 +393,7 @@ class Scheduling(unittest.TestCase):
         for fault in (subprocess.TimeoutExpired("agy", 25), AgyBlocked("preflight_failed"), OSError("busy file"),
                       AgyBlocked("runtime_changed"), AgyBlocked("usage_unavailable")):
             with self.subTest(fault=repr(fault)):
-                self.google.starts.clear()
-                self.google.reset = None
-                self.google.now = at(14, 12)
+                self.google = Google(at(14, 12))
                 self.history.path.unlink(missing_ok=True)
                 self.open_app(mode=DAILY)
                 self.google.faults = [fault]
@@ -425,6 +514,7 @@ class Scheduling(unittest.TestCase):
         self.assertIsNotNone(QApplication.instance())
         reader.buckets = (Bucket("5h", remaining, reset), Bucket("weekly", 88.0, reads_at + 400000))
         reader.checked = reads_at
+        reader.check = Mock()  # Only the simulated Google answers here.
         self.panel.window.antigravity = reader
         return self.panel.explain(reader.view(self.google.now), self.google.now)
 
@@ -449,6 +539,47 @@ class Scheduling(unittest.TestCase):
         self.assertEqual("Next start: Tomorrow at 4:00 AM", date_text(idle.windows[0], self.google.now))
         self.assertEqual("", idle.note)
 
+    def test_card_follows_a_renewal_the_daily_schedule_did_not_look_for(self):
+        from sentinel.provider_view import countdown_text, date_text, window_state
+        self.open_app(mode=DAILY)
+        self.until(at(15, 4, 30))
+        ended, reads = self.google.reset, self.google.reads
+        renewed = ended + 5 * HOUR
+        self.google.now = ended + 1200
+        card = self.view(reads_at=self.google.now - 60, reset=renewed)
+        window = card.windows[0]
+        self.assertEqual(("running", 100.0, renewed),
+                         (window_state(window, self.google.now), window.remaining, window.reset_at))
+        self.assertIn("Resets in 4h", countdown_text(window, self.google.now))
+        self.assertEqual("Google opened this window by itself. It goes away within the hour unless Gemini is used.", card.note)
+        self.assertIn("Window confirmed until 9:00 AM", self.shown())
+        self.panel.render()
+        self.assertEqual(("A window is already running", False),
+                         (self.panel.start.text(), self.panel.start.isEnabled()))
+        # Once it is used it stays, so there is nothing left to say about it.
+        used = self.view(reads_at=self.google.now - 60, remaining=99.7, reset=renewed)
+        self.assertEqual("", used.note)
+        # The same full allowance on a moving clock is still no window.
+        moving = self.view(reads_at=self.google.now - 60, reset=self.google.now - 60 + 5 * HOUR)
+        self.assertEqual(("No window running", "Next start: Tomorrow at 4:00 AM", ""), (
+            countdown_text(moving.windows[0], self.google.now), date_text(moving.windows[0], self.google.now), moving.note))
+        self.panel.render()
+        self.assertTrue(self.panel.start.isEnabled())
+        # One fixed-looking time that fits nothing known is left open.
+        odd = self.view(reads_at=self.google.now - 60, reset=self.google.now + 3 * HOUR)
+        self.assertEqual("unclear", window_state(odd.windows[0], self.google.now))
+        self.assertTrue(self.panel.start.isEnabled())
+        self.assertEqual((reads, 1), (self.google.reads, len(self.google.starts)))
+
+    def test_card_says_so_when_it_shows_another_clock_than_the_schedule(self):
+        self.open_app(mode=DAILY)
+        self.until(at(15, 4, 30))
+        now = self.google.now
+        for remaining in (100.0, 71.0):
+            with self.subTest(remaining=remaining):
+                other = self.view(reads_at=now - 60, remaining=remaining, reset=now + 2 * HOUR)
+                self.assertIn("same Google account", other.note)
+
     # ---- everything at once ----------------------------------------------------
     def test_random_weeks_never_double_send_and_explain_every_day(self):
         for seed in range(int(os.environ.get("USAGELOOP_SOAK", "12"))):
@@ -459,7 +590,7 @@ class Scheduling(unittest.TestCase):
         """Sleep, restarts, outages, drift and the person's own use, in any order.
 
         The simulated Google fails the test on any request sent while a window
-        is running or within five hours of the last one.
+        is running, or before any window from the last one must be over.
         """
         self.google = Google(at(14, 12))
         self.google.fast = dice.uniform(-20, 20)
@@ -491,14 +622,17 @@ class Scheduling(unittest.TestCase):
             self.google.result = "headless_timeout" if dice.random() < unclear else "headless_success"
             self.google.accepts = dice.random() < 0.5
         self.tick()
-        self.assertLessEqual(set(self.states()), {"verified", "failed_recoverable", "failed_guarded"})
+        # "Possibly sent" is final when the connection dropped before anyone could check.
+        self.assertLessEqual(set(self.states()), {
+            "verified", "failed_recoverable", "failed_guarded", "request_possibly_sent"})
+        attempts = self.history.trigger_attempts()
+        if attempts and self.google.now - attempts[-1].created_at > 5.5 * HOUR:
+            self.assertNotIn("the result is unclear", self.shown())
         self.assertEqual(len(self.google.starts), len(self.states()) - self.states().count("failed_recoverable"))
         if mode == DAILY:
             days = [row[0][:2] for row in self.listed() if row[1] == "Scheduled start" and row[2] != "Not sent"]
-            renewed = [row[0] for row in self.listed() if row[1] in {"Google renewed the window", "Reset time confirmed again"}]
             self.assertEqual(len(days), len(set(days)), self.listed())
-            if not renewed:
-                self.assertEqual({"15", "16", "17", "18"}, set(days), self.listed())
+            self.assertEqual({"15", "16", "17", "18"}, set(days), self.listed())
 
     # ---- an unclear result --------------------------------------------------
     def unclear_morning(self, *, accepts, mode=DAILY, hour=4):
@@ -533,6 +667,15 @@ class Scheduling(unittest.TestCase):
                 self.assertEqual(before, self.history.trigger_attempts()[0])
                 self.assertIn(("15 04:00", "Scheduled start", "Not confirmed"), [row[:3] for row in self.listed()])
                 self.assertIn("Starts back on", [row[1] for row in self.listed()])
+
+    def test_a_look_that_runs_across_the_end_of_those_five_hours_goes_again(self):
+        self.unclear_morning(accepts=False)
+        ends = self.panel.waiting_on.until
+        self.until(ends - 35)
+        self.panel.recheck_at = ends - 35  # an hourly look can land here
+        self.until(ends + 180)
+        self.assertNotIn("the result is unclear", self.shown())
+        self.assertIn("Next start: Tomorrow at 4:00 AM", self.shown())
 
     def test_cancelling_after_the_request_went_out_still_gets_the_check_it_promises(self):
         self.google.now = at(15, 3)
@@ -594,8 +737,9 @@ class Scheduling(unittest.TestCase):
             self.google.offline = lambda now: True
         def renewed():
             self.google.reset, self.google.full, self.google.renews = int(self.google.true() + 4 * HOUR), True, True
+            self.google.lapses = 5 * HOUR
         for trouble, words in ((far_off, "clock doesn’t match"), (low, "Weekly allowance too low"),
-                               (offline, "Couldn’t read Antigravity limits"), (renewed, "isn’t settled yet")):
+                               (offline, "Couldn’t read Antigravity limits"), (renewed, "the result is unclear")):
             with self.subTest(trouble=trouble.__name__):
                 self.google = Google(at(14, 12))
                 self.history.path.unlink(missing_ok=True)

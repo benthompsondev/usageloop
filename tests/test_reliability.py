@@ -183,7 +183,10 @@ class RecoveryTests(unittest.TestCase):
         c.apply_compatibility("codex", self.failure(), now=late, explicit=True,
                               failure_origin="unknown_start")
         c.set_automation_enabled(True)
-        self.assertFalse(c.claim_recovery_opportunity("codex", now=late + 86400))
+        # A start that may have gone out holds everything while its window could be running.
+        self.assertFalse(c.claim_recovery_opportunity("codex", now=late + 5 * 3600))
+        # After that, a check that sends nothing may find out where things stand.
+        self.assertTrue(c.claim_recovery_opportunity("codex", now=late + 86400))
 
     def test_stranded_v140_migrates_to_one_read_only_probe_with_same_runtime(self):
         now = 2_000_000_000
@@ -328,6 +331,7 @@ class PresentationTests(unittest.TestCase):
         from sentinel.app_state import AppSettings
         return replace(AppSettings(automation_enabled=True, schedule_mode="daily",
                                    daily_start_hour=4, daily_start_minute=30,
+                                   schedule_set_at=self.NOW - 3600,
                                    compatible_runtime_identities={"codex": "runtime:1"},
                                    checked_runtime_identities={"codex": "runtime:1"}), **changes)
 
@@ -386,8 +390,8 @@ class PresentationTests(unittest.TestCase):
         result = operational_presentation(self.settings(), state, now=self.NOW)
         self.assertEqual("active_window_guarded", result.kind)
         self.assertEqual("1h 00m", result.card_headline)
-        self.assertIn("unconfirmed", result.banner_detail)
-        self.assertIn("not be retried", result.banner_detail)
+        self.assertIn("never confirmed", result.banner_detail)
+        self.assertIn("sent again while this window runs", result.card_detail)
         self.assertIn("unconfirmed", result.tray_text)
         self.assertFalse(result.manual_start_visible)
         self.assertEqual("ANCHOR_NOT_VERIFIED", state.last_action)
@@ -407,7 +411,7 @@ class PresentationTests(unittest.TestCase):
                 self.assertFalse(result.manual_start_visible)
 
     def test_normal_daily_wait_and_weekly_pause_have_no_alarm_or_manual_start(self):
-        daily = self.state(reset_at=int(datetime(2026, 9, 23, 5).timestamp()),
+        daily = self.state(reset_at=int(datetime(2026, 9, 23, 5).timestamp()), last_verified_at=self.NOW - 30000,
                            quota_state="UNANCHORED", usage_checked_at=self.NOW,
                            weekly_used_percent=20, weekly_reset_at=int(self.NOW + 50000))
         result = operational_presentation(self.settings(), daily, now=self.NOW)
@@ -416,7 +420,7 @@ class PresentationTests(unittest.TestCase):
         self.assertFalse(result.manual_start_visible)
         self.assertNotIn("attention", result.card_status.lower())
         self.assertNotIn("first window", result.banner_title.lower())
-        weekly = self.state(reset_at=int(datetime(2026, 9, 23, 0, 0).timestamp()),
+        weekly = self.state(reset_at=int(datetime(2026, 9, 23, 0, 0).timestamp()), last_verified_at=self.NOW - 50000,
                             quota_state="UNANCHORED", usage_checked_at=self.NOW,
                             weekly_used_percent=20, weekly_reset_at=int(self.NOW + 50000))
         at_night = datetime(2026, 9, 23, 2).timestamp()

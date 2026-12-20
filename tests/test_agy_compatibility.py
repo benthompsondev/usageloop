@@ -193,6 +193,16 @@ class CompatibilityTests(unittest.TestCase):
             problem = self.blocked(read)
             self.assertEqual(("usage_unrecognized", "1.5.32"), (str(problem), problem.version))
 
+    def test_a_plan_section_beside_the_limits_changes_nothing(self):
+        # 1.6.1 added a plan to the usage screen.
+        self.build.version = b"1.6.1\n"
+        buckets = [{"window": "5h", "remaining_fraction": 1}, {"window": "weekly", "remaining_fraction": 0.9}]
+        data = {"groups": [{"name": "Gemini Models", "buckets": buckets}], "plan": {"name": "Sample plan"}}
+        self.build.usage = {"status": "SUCCESS", "num_turns": 0, "plan": "Sample", "command": {"data": data}}
+        cli = self.cli()
+        self.assertEqual([("5h", 100), ("weekly", 90)], [(b.window, round(b.remaining)) for b in cli.read_usage()])
+        self.assertEqual("1.6.1", cli.version)
+
     def test_profile_names_what_has_to_be_removed(self):
         config = self.root / "AntigravityProfile/.gemini/config"
         config.mkdir(parents=True)
@@ -205,6 +215,45 @@ class CompatibilityTests(unittest.TestCase):
             problem = self.blocked(self.cli()._check_files)
             self.assertEqual(("profile_unsafe", str(Path(".gemini/config/mcp_config.json"))),
                              (str(problem), problem.detail))
+
+    def test_old_logs_and_conversations_are_tidied_and_nothing_else(self):
+        root = self.root / "AntigravityProfile/.gemini/antigravity-cli"
+        for folder in ("conversations", "log", "cache"):
+            (root / folder).mkdir(parents=True)
+        old, recent = 1_000_000.0, 1_000_000.0 + 6 * 86400
+        name = "01234567-89ab-cdef-0123-456789abcdef"
+        files = {  # path: (age, kept)
+            f"conversations/{name}.db": (old, False), f"conversations/{name}.db-wal": (old, False),
+            f"conversations/{name.replace('0', '1')}.db": (recent, True),
+            "conversations/important.db": (old, True), "conversations/notes.txt": (old, True),
+            "log/cli-20260101_010101.log": (old, False), "log/cli-20260109_010101.log": (recent, True),
+            "log/other.log": (old, True), "oauth_creds.json": (old, True), "cache/state.json": (old, True),
+            "conversation_summaries.db": (old, True),
+        }
+        for path, (modified, _kept) in files.items():
+            (root / path).write_bytes(b"x")
+            os.utime(root / path, (modified, modified))
+        outside = self.root / "outside.db"
+        outside.write_bytes(b"keep")
+        self.cli()._tidy(old + 8 * 86400)
+        self.assertEqual({path: kept for path, (_modified, kept) in files.items()},
+                         {path: (root / path).exists() for path in files})
+        self.assertTrue(outside.exists())
+
+    def test_tidying_never_follows_a_link_or_stops_a_start(self):
+        import _winapi
+        root = self.root / "AntigravityProfile/.gemini/antigravity-cli"
+        root.mkdir(parents=True)
+        self.cli()._tidy(time.time())  # nothing there yet
+        outside = self.root / "other-conversations"
+        outside.mkdir()
+        mine = outside / "01234567-89ab-cdef-0123-456789abcdef.db"
+        mine.write_bytes(b"someone else's")
+        os.utime(mine, (1, 1))
+        _winapi.CreateJunction(str(outside), str(root / "conversations"))
+        self.addCleanup(os.rmdir, root / "conversations")
+        self.cli()._tidy(time.time())
+        self.assertTrue(mine.exists())
 
     def test_redirected_appdata_works_but_links_inside_the_profile_do_not(self):
         import _winapi
@@ -262,6 +311,7 @@ class CompatibilityTests(unittest.TestCase):
         window.controller.start()
         window.controller.settings = AppSettings(
             antigravity_enabled=True, agy_schedule=AgySchedule(True, CONTINUOUS, account_tag="a" * 64))
+        window.antigravity = Mock()
         panel = AgyControls(window)
         from sentinel.agy_controls import _installed_cli
 

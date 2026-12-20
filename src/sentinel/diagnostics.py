@@ -42,6 +42,9 @@ class ConnectionStatus(Enum):
 
 
 _CONNECTION_ERRORS = {
+    "app_server_unavailable": ConnectionStatus.SERVER_UNAVAILABLE,
+    "auth_unavailable": ConnectionStatus.SIGN_IN_REQUIRED,
+    "rate_limits_unavailable": ConnectionStatus.ALLOWANCE_UNAVAILABLE,
     "codex_not_found": ConnectionStatus.NOT_FOUND,
     "codex_override_invalid": ConnectionStatus.INVALID_OVERRIDE,
     "codex_runtime_changed": ConnectionStatus.RUNTIME_CHANGED,
@@ -55,6 +58,12 @@ def connection_failure(category: str, *, server_responded: bool) -> ConnectionSt
     fallback = (ConnectionStatus.ALLOWANCE_UNAVAILABLE if server_responded
                 else ConnectionStatus.SERVER_UNAVAILABLE)
     return _CONNECTION_ERRORS.get(category, fallback)
+
+
+def describe_failure(category: str | None) -> tuple[str, str] | None:
+    """What stopped a scheduled start and how to fix it, when that is known."""
+    status = _CONNECTION_ERRORS.get(category)
+    return describe_connection(status) if status is not None else None
 
 
 def describe_connection(status: ConnectionStatus) -> tuple[str, str]:

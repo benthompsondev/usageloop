@@ -266,10 +266,10 @@ class SchedulingTests(unittest.TestCase):
         next_reset = first + 18000
         original = self.cli.read_usage
         self.cli.read_usage = lambda: (Bucket("5h", 100, next_reset), Bucket("weekly", 99.985, 1800600000))
-        result = self.runner().run("rollover", boundary=first)
+        result = self.runner().run("sync")
         self.assertEqual(("provider_continued", next_reset, False), (result.status, result.reset_at, result.sent))
         self.assertEqual(next_reset, self.history.latest_reset())
-        self.assertEqual("already_anchored", self.runner().run("bootstrap").status)
+        self.assertEqual("already_anchored", self.runner().run("sync").status)
         self.assertFalse(self.history.trigger_attempts())
         self.assertEqual(0, self.cli.sends)
         self.history.account_tag = "b"*64
@@ -287,7 +287,7 @@ class SchedulingTests(unittest.TestCase):
         self.cli.now = prior + 60
         candidate = prior + 18045
         self.cli.read_usage = lambda: (Bucket("5h", 100, candidate), Bucket("weekly", 95, 1800600000))
-        self.assertEqual("not_eligible", self.runner().run("review").status)
+        self.assertEqual("unused_window", self.runner().run("review").status)
         self.assertEqual(prior, self.history.latest_reset())
         candidate = prior + 18000
         self.assertEqual("provider_continued", self.runner().run("review").status)
@@ -296,8 +296,8 @@ class SchedulingTests(unittest.TestCase):
         self.assertEqual(1, self.cli.sends)
 
     def test_full_static_cache_cannot_confirm_or_release(self):
-        self.cli.read_usage = lambda: (Bucket("5h", 100, 1800017990), Bucket("weekly", 100, 1800600000))
-        self.assertEqual("not_eligible", self.runner().run("review").status)
+        self.cli.read_usage = lambda: (Bucket("5h", 100, 1800010000), Bucket("weekly", 100, 1800600000))
+        self.assertEqual("unused_window", self.runner().run("review").status)
         self.assertIsNone(self.history.latest_reset())
         self.assertFalse(self.runner().run("bootstrap").sent)
 
@@ -401,7 +401,6 @@ class SchedulingTests(unittest.TestCase):
         reset = self.cli.reset
         self.cli.now = reset + 65
         self.cli.read_usage = lambda: (Bucket("5h", 100, reset+18000), Bucket("weekly", 95, 1800600000))
-        self.runner().run("rollover", boundary=reset)
         self.runner().run("sync")
         self.assertEqual(["agy_provider_continued", "scheduled", "manual"],
                          [row[1] for row in self.history.recent_events()])
@@ -466,6 +465,7 @@ class SchedulingTests(unittest.TestCase):
         window.controller.start()
         plan = AgySchedule(True, CONTINUOUS, account_tag=self.cli.account_tag)
         window.controller.settings = AppSettings(antigravity_enabled=True, agy_schedule=plan)
+        window.antigravity = Mock()
         panel = AgyControls(window)
         with patch("sentinel.schedule_controls.time", Mock(time=lambda: self.cli.now)), patch.object(panel, "run") as run:
             panel.evaluate()
@@ -500,17 +500,32 @@ class SchedulingTests(unittest.TestCase):
             self.assertEqual(1, run.call_count)
         app.processEvents()
 
-    def test_renewal_after_idle_in_continuous_mode_needs_no_request(self):
+    def test_renewal_after_idle_in_continuous_mode_is_kept_with_one_request(self):
         plan = AgySchedule(True, CONTINUOUS, account_tag=self.cli.account_tag)
         self.cli.reset = self.cli.now+500
         self.runner().run("sync")
         old = self.cli.reset
         self.cli.now = old+18060
         opportunity = plan.opportunity(self.cli.now, self.history.latest_reset())
-        self.cli.read_usage = lambda: (Bucket("5h", 100, old+36000), Bucket("weekly", 96, 1800600000))
+        renewed = old + 36000
+        self.cli.read_usage = lambda: (Bucket("5h", 99.94 if self.cli.sends else 100, renewed),
+                                       Bucket("weekly", 96, 1800600000))
         result = self.runner().run(opportunity.mode, boundary=opportunity.boundary,
                                    due=lambda: opportunity.due(self.cli.now))
-        self.assertEqual("clock_recovered", result.status)
-        self.assertFalse(result.sent)
-        self.assertEqual(old+36060, plan.opportunity(self.cli.now, result.reset_at).target)
-        self.assertEqual(0, self.cli.sends)
+        self.assertEqual(("verified", renewed, 1), (result.status, result.reset_at, self.cli.sends))
+        self.assertEqual(renewed + 60, plan.opportunity(self.cli.now, self.history.latest_reset()).target)
+        # The next reset comes less than five hours after that request, and is not held up by it.
+        self.cli.now = renewed + 60
+        self.cli.read_usage = lambda: (Bucket("5h", 99.94 if self.cli.sends > 1 else 100, renewed + 18000),
+                                       Bucket("weekly", 96, 1800600000))
+        self.assertEqual("verified", self.runner().run("rollover", boundary=renewed).status)
+
+    def test_a_renewed_window_that_shows_no_use_after_the_start_stays_unclear(self):
+        self.cli.reset = self.cli.now + 500
+        self.runner().run("sync")
+        old = self.cli.reset
+        self.cli.now = old + 60
+        self.cli.read_usage = lambda: (Bucket("5h", 100, old + 18000), Bucket("weekly", 96, 1800600000))
+        self.assertEqual("needs_review", self.runner().run("rollover", boundary=old).status)
+        self.assertEqual("needs_review", self.runner().run("bootstrap").status)
+        self.assertEqual(1, self.cli.sends)

@@ -10,13 +10,14 @@ import json
 import os
 from pathlib import Path
 import re
-from typing import Any, BinaryIO, Iterator
+import time
+from typing import Any, BinaryIO, Callable, Iterator
 import uuid
 
 from . import __version__
 from .app_state import app_data_root
 from .classifier import Classification
-from .quota import QuotaSnapshot, QuotaWindow
+from .quota import QuotaSnapshot, QuotaWindow, select_five_hour
 
 
 _SAFE_CATEGORY = re.compile(r"^[a-z][a-z0-9_]{0,63}$")
@@ -95,6 +96,74 @@ class TriggerAttempt:
 class SafeHistory:
     def __init__(self, path: Path | None = None):
         self.path = path or default_history_path()
+        self._memory: dict[str, tuple[object, Any]] = {}
+
+    def _remember(self, key: str, compute: Callable[[], Any]) -> Any:
+        """Reuse an answer until the file changes. It only ever grows or is replaced."""
+        try:
+            stat = self.path.stat()
+            signature = (stat.st_mtime_ns, stat.st_size)
+        except OSError:
+            return compute()
+        known = self._memory.get(key)
+        if known is None or known[0] != signature:
+            known = self._memory[key] = (signature, compute())
+        return known[1]
+
+    def repair(self, *, now: float | None = None) -> bool:
+        """Drop records that a crash or power cut left unreadable, so scheduling can go on.
+
+        The damaged file is kept next to the repaired one. A lost record may have
+        been a start, so ``repaired_at`` holds the next one until that would be over.
+        Call this before anything else uses the history.
+        """
+        try:
+            raw = self.path.read_bytes()
+        except OSError:
+            return False
+        kept: list[str] = []
+        attempts: dict[str, TriggerAttempt] = {}
+        damaged = False
+        for line in raw.decode("utf-8", errors="replace").split("\n"):
+            text = line.strip("\0\r ")
+            if not text:
+                damaged = damaged or "\0" in line
+                continue
+            try:
+                row = json.loads(text)
+                if not isinstance(row, dict):
+                    raise HistoryIntegrityError()
+                if row.get("event") == "trigger_state":
+                    _apply_trigger_row(attempts, row)
+            except (json.JSONDecodeError, RecursionError, HistoryIntegrityError):
+                damaged = True
+                continue
+            damaged = damaged or text != line.rstrip("\r")
+            kept.append(text)
+        if not damaged:
+            if raw and not raw.endswith(b"\n"):
+                with self.path.open("ab") as stream:
+                    stream.write(b"\n")
+            return False
+        current = time.time() if now is None else now
+        with self.trigger_reservation_guard():
+            lost_by = min(self.path.stat().st_mtime, current)
+            self.path.with_name(f"{self.path.stem}.damaged{self.path.suffix}").write_bytes(raw)
+            kept.append(json.dumps({"event": "history_repaired", "timestamp": _iso_timestamp(current),
+                                    "occurred_at": lost_by}, separators=(",", ":")))
+            temporary = self.path.with_name(f"{self.path.name}.tmp")
+            with temporary.open("w", encoding="utf-8", newline="\n") as stream:
+                stream.write("\n".join(kept) + "\n")
+                stream.flush()
+                os.fsync(stream.fileno())
+            os.replace(temporary, self.path)
+        return True
+
+    def repaired_at(self) -> float | None:
+        """The latest time a record lost in a repair could have been written."""
+        times = [row["occurred_at"] for row in self._read_rows(strict=True)
+                 if row.get("event") == "history_repaired" and type(row.get("occurred_at")) in (int, float)]
+        return max(times, default=None)
 
     def record_observation(
         self,
@@ -297,54 +366,13 @@ class SafeHistory:
         self._append(row)
 
     def trigger_attempts(self) -> list[TriggerAttempt]:
+        return list(self._remember("attempts", self._trigger_attempts))
+
+    def _trigger_attempts(self) -> list[TriggerAttempt]:
         attempts: dict[str, TriggerAttempt] = {}
         for row in self._read_rows(strict=True):
-            if row.get("event") != "trigger_state":
-                continue
-            attempt_id = row.get("attempt_id")
-            state = row.get("state")
-            occurred_at = row.get("occurred_at")
-            if (
-                not isinstance(attempt_id, str)
-                or not _SAFE_ATTEMPT_ID.fullmatch(attempt_id)
-                or state not in _ATTEMPT_STATES
-                or not isinstance(occurred_at, (int, float))
-                or isinstance(occurred_at, bool)
-            ):
-                raise HistoryIntegrityError()
-            if state == "reserved":
-                mode = row.get("mode")
-                key = row.get("idempotency_key")
-                boundary = row.get("boundary_reset_at")
-                if (
-                    mode not in _ATTEMPT_MODES
-                    or not isinstance(key, str)
-                    or not _SAFE_IDEMPOTENCY_KEY.fullmatch(key)
-                    or (
-                        boundary is not None
-                        and (not isinstance(boundary, int) or isinstance(boundary, bool))
-                    )
-                ):
-                    raise HistoryIntegrityError()
-                attempts[attempt_id] = TriggerAttempt(
-                    attempt_id,
-                    mode,
-                    key,
-                    boundary,
-                    state,
-                    float(occurred_at),
-                    float(occurred_at),
-                    _optional_safe_text(row.get("model"), _SAFE_MODEL),
-                    _optional_safe_text(row.get("reasoning_effort"), _SAFE_REASONING),
-                )
-            elif attempt_id not in attempts:
-                raise HistoryIntegrityError()
-            else:
-                if state not in _ALLOWED_ATTEMPT_TRANSITIONS[attempts[attempt_id].state]:
-                    raise HistoryIntegrityError()
-                attempts[attempt_id] = replace(
-                    attempts[attempt_id], state=state, updated_at=float(occurred_at)
-                )
+            if row.get("event") == "trigger_state":
+                _apply_trigger_row(attempts, row)
         return sorted(attempts.values(), key=lambda item: (item.created_at, item.attempt_id))
 
     def record_trigger_attempt(
@@ -428,6 +456,24 @@ class SafeHistory:
                     candidates.append(reset)
         return max(candidates) if candidates else None
 
+    def latest_anchored(self, *, now: float) -> tuple[int, float] | None:
+        """(reset, seen at) of the newest window that was proven to be running."""
+        found = self._remember("anchored", self._latest_anchored)
+        return found if found is not None and found[1] <= now + 60 else None
+
+    def _latest_anchored(self) -> tuple[int, float] | None:
+        for row in reversed(self._read_rows()):
+            if row.get("event") != "observation" or row.get("classification") != "ANCHORED":
+                continue
+            try:
+                snapshot = _snapshot_from_row(row)
+            except (TypeError, ValueError):
+                continue
+            window = select_five_hour(snapshot).window if snapshot is not None else None
+            if window is not None and window.resets_at is not None:
+                return window.resets_at, snapshot.observed_at
+        return None
+
     def load_recent(
         self,
         *,
@@ -435,23 +481,31 @@ class SafeHistory:
         max_age_seconds: float = 21600,
         limit: int = 4,
     ) -> list[QuotaSnapshot]:
+        # Detection asks for this every few seconds, and the file rarely changes.
+        newest = self._remember("newest", lambda: self._snapshots(-float("inf"), float("inf"))[-8:])
+        if limit > len(newest) or any(item.observed_at > now + 60 for item in newest):
+            newest = self._snapshots(now - max_age_seconds, now + 60)
+        return [item for item in newest if item.observed_at >= now - max_age_seconds][-max(1, limit) :]
+
+    def _snapshots(self, earliest: float, latest: float) -> list[QuotaSnapshot]:
         snapshots: list[QuotaSnapshot] = []
         for row in self._read_rows():
             try:
                 snapshot = _snapshot_from_row(row)
             except (TypeError, ValueError):
                 continue
-            if snapshot is None or snapshot.observed_at < now - max_age_seconds:
-                continue
-            if snapshot.observed_at <= now + 60:
+            if snapshot is not None and earliest <= snapshot.observed_at <= latest:
                 snapshots.append(snapshot)
-        snapshots.sort(key=lambda item: item.observed_at)
-        return snapshots[-max(1, limit) :]
+        return sorted(snapshots, key=lambda item: item.observed_at)
 
     def _append(self, row: dict[str, Any]) -> None:
         self.path.parent.mkdir(parents=True, exist_ok=True)
         with self.path.open("a", encoding="utf-8", newline="\n") as stream:
             stream.write(json.dumps(row, separators=(",", ":"), ensure_ascii=True) + "\n")
+            if row.get("event") == "trigger_state":
+                # This is what stops a second request after a power cut, so it has to be on the disk.
+                stream.flush()
+                os.fsync(stream.fileno())
 
     def _read_rows(self, *, strict: bool = False) -> list[dict[str, Any]]:
         if not self.path.is_file():
@@ -479,6 +533,50 @@ class SafeHistory:
             elif strict:
                 raise HistoryIntegrityError()
         return rows
+
+
+def _apply_trigger_row(attempts: dict[str, TriggerAttempt], row: dict[str, Any]) -> None:
+    attempt_id = row.get("attempt_id")
+    state = row.get("state")
+    occurred_at = row.get("occurred_at")
+    if (
+        not isinstance(attempt_id, str)
+        or not _SAFE_ATTEMPT_ID.fullmatch(attempt_id)
+        or state not in _ATTEMPT_STATES
+        or not isinstance(occurred_at, (int, float))
+        or isinstance(occurred_at, bool)
+    ):
+        raise HistoryIntegrityError()
+    if state == "reserved":
+        mode = row.get("mode")
+        key = row.get("idempotency_key")
+        boundary = row.get("boundary_reset_at")
+        if (
+            mode not in _ATTEMPT_MODES
+            or not isinstance(key, str)
+            or not _SAFE_IDEMPOTENCY_KEY.fullmatch(key)
+            or (
+                boundary is not None
+                and (not isinstance(boundary, int) or isinstance(boundary, bool))
+            )
+        ):
+            raise HistoryIntegrityError()
+        attempts[attempt_id] = TriggerAttempt(
+            attempt_id,
+            mode,
+            key,
+            boundary,
+            state,
+            float(occurred_at),
+            float(occurred_at),
+            _optional_safe_text(row.get("model"), _SAFE_MODEL),
+            _optional_safe_text(row.get("reasoning_effort"), _SAFE_REASONING),
+        )
+        return
+    current = attempts.get(attempt_id)
+    if current is None or state not in _ALLOWED_ATTEMPT_TRANSITIONS[current.state]:
+        raise HistoryIntegrityError()
+    attempts[attempt_id] = replace(current, state=state, updated_at=float(occurred_at))
 
 
 def _optional_safe_text(value: Any, pattern: re.Pattern) -> str | None:

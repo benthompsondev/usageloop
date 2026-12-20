@@ -1,3 +1,4 @@
+import errno
 import copy
 import json
 import os
@@ -325,7 +326,7 @@ class NativePreferenceTests(unittest.TestCase):
 
             def replacement_race(path, *args, **kwargs):
                 if path == stale:
-                    raise FileNotFoundError("simulated installer replacement")
+                    raise FileNotFoundError(errno.ENOENT, "simulated installer replacement", str(path))
                 return original_stat(path, *args, **kwargs)
 
             with mock.patch.dict(os.environ, {"LOCALAPPDATA": str(local_app_data)}):

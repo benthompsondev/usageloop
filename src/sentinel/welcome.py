@@ -4,14 +4,16 @@ from __future__ import annotations
 
 import os
 
-from PySide6.QtCore import QSignalBlocker, Qt, QUrl, Signal
+from PySide6.QtCore import QSignalBlocker, Qt, QTime, QUrl, Signal
 from PySide6.QtGui import QDesktopServices
-from PySide6.QtWidgets import QDialog, QFrame, QHBoxLayout, QLabel, QPushButton, QVBoxLayout, QWidget
+from PySide6.QtWidgets import QDialog, QFrame, QHBoxLayout, QLabel, QPushButton, QVBoxLayout
 
 from .diagnostics import ConnectionStatus
+from .host import platform_label
 from .i18n import tr
 from .monitoring import MonitoringSettings
-from .ui_components import HeaderTile, StatusPill, ToggleSwitch, set_button_icon
+from .product import PRODUCT
+from .ui_components import HeaderTile, StatusPill, TimeEntry, ToggleSwitch, set_button_icon
 from .usage_snapshot import HISTORY_PRIVACY, REFRESH_MINUTES, _scroll_page, _wrap
 from .windows_codex import chatgpt_app_target
 
@@ -27,11 +29,11 @@ class _Step(QFrame):
         row = QHBoxLayout(self)
         row.setContentsMargins(20, 18, 20, 18)
         row.setSpacing(16)
-        badge = QLabel(str(number))
-        badge.setObjectName("stepBadge")
-        badge.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        badge.setFixedSize(30, 30)
-        row.addWidget(badge, 0, Qt.AlignmentFlag.AlignTop)
+        self.badge = QLabel(str(number))
+        self.badge.setObjectName("stepBadge")
+        self.badge.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        self.badge.setFixedSize(30, 30)
+        row.addWidget(self.badge, 0, Qt.AlignmentFlag.AlignTop)
         self.body = QVBoxLayout()
         self.body.setSpacing(8)
         heading = QHBoxLayout()
@@ -69,12 +71,13 @@ def _button(text: str, icon: str) -> QPushButton:
 
 
 class WelcomeDialog(QDialog):
-    """Each choice is separate and off. Automatic starts aren't offered here."""
+    """Each choice is separate and starts off. Scheduling still asks before it turns on."""
 
     look_again = Signal()
     check_requested = Signal()
     usage_requested = Signal()
     preferences_changed = Signal(object)
+    schedule_changed = Signal(bool, QTime)
 
     def __init__(self, settings: MonitoringSettings, parent=None):
         super().__init__(parent)
@@ -101,7 +104,7 @@ class WelcomeDialog(QDialog):
         root.addLayout(header)
         root.addSpacing(18)
 
-        page, layout = _scroll_page()
+        self.page, layout = _scroll_page()
         self.app_step = _Step(1, "Get the ChatGPT desktop app",
                               "UsageLoop asks the app on this PC how much you have left. The ChatGPT website, phone "
                               "app and older ChatGPT Classic app can’t share that. If you already use Codex, you’re set.")
@@ -123,21 +126,38 @@ class WelcomeDialog(QDialog):
         self.sign_in_step.add_buttons(self.open_app, self.check)
         layout.addWidget(self.sign_in_step)
 
-        extras = _Step(3, "Choose any extras",
-                       "All of these are optional and only read your usage. You can change them in Settings.")
+        self.schedule_step = _Step(3, "Start your five hours on time",
+                                   "Optional. At this time each day, UsageLoop sends one small Codex request so your "
+                                   "five-hour window is already counting down when you sit down to work. It starts the "
+                                   "next one after each reset and rests overnight.")
+        self.schedule = ToggleSwitch(tr("Start my first window each day at"))
+        self.start_time = TimeEntry()
+        self.start_time.setAccessibleName(tr("First start"))
+        row = QHBoxLayout()
+        row.setContentsMargins(56, 0, 0, 0)  # Under the words, not the switch.
+        row.addWidget(self.start_time)
+        row.addStretch()
+        self.schedule_step.body.addWidget(self.schedule)
+        self.schedule_step.body.addLayout(row)
+        self.startup = ToggleSwitch(tr("Start {0} with {1}").format(PRODUCT.display_name, platform_label()))
+        self.schedule_step.body.addWidget(self.startup)
+        self.schedule.toggled.connect(lambda on: self.schedule_changed.emit(on, self.start_time.time()))
+        self.start_time.timeChanged.connect(
+            lambda chosen: self.schedule_changed.emit(True, chosen) if self.schedule.isChecked() else None)
+        layout.addWidget(self.schedule_step)
+
+        self.extras_step = _Step(4, "Choose any extras",
+                                 "All of these are optional and only read your usage. You can change them in Settings.")
         self.background = ToggleSwitch(tr("Check every {0} minutes while UsageLoop is open").format(REFRESH_MINUTES))
         self.low = ToggleSwitch(tr("Tell me when {0}% is left").format(LOW_PERCENT))
         self.keep = ToggleSwitch(tr("Keep usage history on this PC"))
         self.keep.setToolTip(tr(HISTORY_PRIVACY))
         for toggle in (self.background, self.low, self.keep):
             toggle.toggled.connect(self._emit_preferences)
-            extras.body.addWidget(toggle)
-        layout.addWidget(extras)
-        layout.addWidget(_wrap(tr(
-            "UsageLoop can also start your next five-hour window on a schedule. That sends one small Codex request, "
-            "so it stays off unless you turn it on from the Dashboard."), muted=True))
+            self.extras_step.body.addWidget(toggle)
+        layout.addWidget(self.extras_step)
         layout.addStretch()
-        root.addWidget(page, 1)
+        root.addWidget(self.page, 1)
         root.addSpacing(14)
         rule = QFrame()
         rule.setObjectName("footerRule")
@@ -158,12 +178,30 @@ class WelcomeDialog(QDialog):
         root.addLayout(footer)
         self.set_preferences(settings)
 
+    def showEvent(self, event) -> None:  # noqa: N802
+        super().showEvent(event)
+        if not event.spontaneous():
+            # Switch labels don't wrap, and some languages need more room for them.
+            around = self.width() - self.page.viewport().width()
+            needed = self.page.widget().minimumSizeHint().width() + around
+            self.setMinimumWidth(min(max(480, needed), self.screen().availableGeometry().width()))
+
     def set_preferences(self, settings: MonitoringSettings) -> None:
         self.settings = settings
         with QSignalBlocker(self.background), QSignalBlocker(self.low), QSignalBlocker(self.keep):
             self.background.setChecked(settings.interval_minutes > 0)
             self.low.setChecked(settings.low_allowance > 0)
             self.keep.setChecked(settings.keep_history)
+
+    def offer_schedule(self, offered: bool) -> None:
+        self.schedule_step.setVisible(offered)
+        self.extras_step.badge.setText("4" if offered else "3")
+
+    def set_schedule(self, enabled: bool, start: QTime, with_pc: bool) -> None:
+        with QSignalBlocker(self.schedule), QSignalBlocker(self.start_time), QSignalBlocker(self.startup):
+            self.schedule.setChecked(enabled)
+            self.start_time.setTime(start)
+            self.startup.setChecked(with_pc)
 
     def _emit_preferences(self) -> None:
         current = self.settings

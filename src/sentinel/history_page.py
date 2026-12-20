@@ -51,7 +51,7 @@ def provider_rows(provider: str, events) -> list[StartRow]:
         "rollover": tr("Start after a reset"),
     }
     seen = {
-        "agy_provider_continued": (tr("Google renewed the window"), tr("No request was needed.")),
+        "agy_provider_continued": (tr("Google renewed the window"), tr("No request was sent.")),
         "agy_clock_recovered": (tr("Reset time confirmed again"), tr("No request was sent.")),
         "agy_observed_activity": (tr("Window already running"), tr("{0} was used outside UsageLoop.").format(name)),
         "observed": (tr("Window already running"), tr("{0} was used outside UsageLoop.").format(name)),

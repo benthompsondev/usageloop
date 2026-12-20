@@ -151,8 +151,8 @@ def run_doctor() -> int:
         print(f"Subscription rate limits: available ({len(snapshot.windows)} window(s))")
         print("Trigger transport: local app-server turn (thread/start + turn/start)")
         print(f"Trigger model: {_describe_trigger_model(session)}")
-        print(f"Model preference: {', then '.join(TRIGGER_MODEL_PREFERENCE)}")
-        print("Model policy: listed lightweight models only; no unknown or default-model fallback")
+        print(f"Model preference: {', then '.join(TRIGGER_MODEL_PREFERENCE)}, then a newer Luna")
+        print("Model policy: lightweight Luna models only; no other family or default-model fallback")
         print("Doctor boundary: read-only checks only; no model request was sent.")
         return 0
     finally:
@@ -468,6 +468,7 @@ def _chain_exit_code(result: ChainResult) -> int:
         "ROLLOVER_BOUNDARY_UNKNOWN",
         "RESET_BUFFER",
         "ATTEMPT_ALREADY_RECORDED",
+        "HISTORY_REPAIRED",
     }:
         return 3
     return 4

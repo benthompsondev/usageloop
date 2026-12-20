@@ -8,19 +8,19 @@ import math
 import re
 import time
 
-from PySide6.QtCore import QPointF, QRectF, QSize, QTime, Qt
+from PySide6.QtCore import QPointF, QRectF, QSize, QTime, Qt, Signal
 from PySide6.QtGui import (
     QColor, QFontMetrics, QFontMetricsF, QGuiApplication, QIcon, QLinearGradient, QPainter, QPen,
 )
 from PySide6.QtWidgets import (
     QAbstractSpinBox, QCheckBox, QComboBox, QFrame, QGridLayout, QHBoxLayout, QLabel,
-    QProgressBar, QPushButton, QSizePolicy, QStyle, QStyleOptionSpinBox, QTabBar, QTimeEdit,
+    QProgressBar, QPushButton, QScrollArea, QSizePolicy, QStyle, QStyleOptionSpinBox, QTabBar, QTimeEdit,
     QVBoxLayout, QWidget,
 )
 
 from .i18n import format_datetime, tr, ui_locale
 
-from .app_state import AppSettings, ProviderViewState, format_countdown
+from .app_state import AppSettings, ProviderViewState, format_countdown, next_start
 from .history import SafeHistory, HistoryStateError
 from .providers import LIGHTWEIGHT_MODEL_UNAVAILABLE_DETAIL
 from .presentation import OperationalPresentation
@@ -49,8 +49,9 @@ CHAIN_OUTCOME_COPY = {
     "BOOTSTRAP_USAGE_UNSUITABLE": "First window was not safe to start",
     "ATTEMPT_ALREADY_RECORDED": "Start already handled safely",
     "BOOTSTRAP_COOLDOWN": "Waiting before another check",
-    "VERIFICATION_UNAVAILABLE": "Start could not be confirmed · No retry",
-    "ANCHOR_NOT_VERIFIED": "Start outcome unclear · No retry",
+    "HISTORY_REPAIRED": "Saved history was repaired · Waiting before the next start",
+    "VERIFICATION_UNAVAILABLE": "Start could not be confirmed",
+    "ANCHOR_NOT_VERIFIED": "Start outcome unclear",
     "CONSENT_REQUIRED": "Waiting for your approval",
     "DRY_RUN": "Dry run only · No request sent",
 }
@@ -255,7 +256,7 @@ def present_provider_state(
     if state.status == "Starting":
         return ProviderPresentation(
             tr("STARTING NEXT WINDOW"), "info", tr("Starting the next reset clock"), reset,
-            tr("One minimal Codex request is in progress. It will not be retried automatically."),
+            tr("One minimal Codex request is in progress."),
             verified, usage, weekly, action,
         )
     if state.reset_at is None or unanchored_first_window:
@@ -386,6 +387,23 @@ def card_header(title: str | QLabel, icon: str, *, object_name: str = "cardTitle
     row.addWidget(icon_label(icon, TOKENS.accent, icon_size), 0, Qt.AlignmentFlag.AlignVCenter)
     row.addWidget(label, 1, Qt.AlignmentFlag.AlignVCenter)
     return row, label
+
+
+def page_scroll() -> QScrollArea:
+    """A page that scrolls up and down, and is the same width whether or not it has to.
+
+    If the scroll bar took its space only when needed, a page that gets shorter
+    as it gets narrower could switch between the two widths forever.
+    """
+    scroll = QScrollArea()
+    scroll.setWidgetResizable(True)
+    scroll.setFrameShape(QFrame.Shape.NoFrame)
+    scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+    scroll.setVerticalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOn)
+    bar = scroll.verticalScrollBar()
+    bar.setEnabled(False)  # drawn empty until there is something to scroll
+    bar.rangeChanged.connect(lambda low, high: bar.setEnabled(high > low))
+    return scroll
 
 
 def pin_wrapped_heights(root: QWidget) -> None:
@@ -545,6 +563,32 @@ class RowButton(QPushButton):
         rect = QRectF(self.width() - 16 - size, (self.height() - size) / 2, size, size)
         active = self.underMouse() or self.hasFocus()
         paint_icon(painter, self.trailing, rect, TOKENS.accent if active else TOKENS.text_muted)
+
+
+CHECK_ICONS = {"success": ("check", TOKENS.accent), "warning": ("info", TOKENS.warning), "info": ("info", TOKENS.info)}
+
+
+class CheckLine(QPushButton):
+    """The headline on the Dashboard. Opens the full page."""
+
+    changed = Signal()
+
+    def __init__(self):
+        super().__init__()
+        self.setObjectName("checkLine")
+        self.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.setIconSize(QSize(21, 16))
+        self.setToolTip(tr("See what happens next and what could stop it."))
+        self.shown = None
+
+    def present(self, tone: str, text: str) -> None:
+        if (tone, text) != self.shown:
+            self.shown = tone, text
+            name, color = CHECK_ICONS[tone]
+            self.setIcon(make_icon(name, color, 16, gap=5))
+            self.setText(text + "  ›")
+            self.setAccessibleName(tr("Schedule status") + " · " + text)
+            self.changed.emit()
 
 
 class SegmentedTabBar(QTabBar):
@@ -810,6 +854,8 @@ class ScheduleCard(QFrame):
         self.next_label.setAlignment(Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignTop)
         next_row.addWidget(self.next_label, 1)
         layout.addLayout(next_row)
+        self.check_line = CheckLine()
+        layout.addWidget(self.check_line, 0, Qt.AlignmentFlag.AlignLeft)
         layout.addSpacing(6)
         self.pause_button = QPushButton(tr("Pause until tomorrow"))
         self.pause_button.setObjectName("secondaryButton")
@@ -948,17 +994,10 @@ class ScheduleCard(QFrame):
             self.next_label.setText(tr('Resumes {0}').format(pause_until_text(settings.automation_paused_until)))
             return
 
-        if state.reset_at is None:
+        summary = next_start(settings, state, now=now)
+        if summary is None:
             self.next_label.setText(tr("First window starts only when you ask"))
             return
-        summary = schedule_summary(
-            settings.schedule_mode,
-            boundary_reset_at=state.reset_at,
-            now=now,
-            hour=settings.daily_start_hour,
-            minute=settings.daily_start_minute,
-            weekly_times=settings.weekly_start_times,
-        )
         if settings.schedule_mode == WEEKLY and summary.phase == "overnight_pause":
             target = _schedule_time(summary.next_action_at, now=now)
             target = target[0].lower() + target[1:]
@@ -995,10 +1034,10 @@ def automatic_start_history_copy(history: SafeHistory | None, *, now: float) -> 
     outcome = {
         "reserved": tr("Preparing"),
         "launch_attempted": tr("Starting"),
-        "request_possibly_sent": tr("Outcome unclear · No retry"),
+        "request_possibly_sent": tr("Outcome unclear"),
         "verified": tr("Successful"),
         "failed_recoverable": tr("Stopped before sending"),
-        "failed_guarded": tr("Not verified · No retry"),
+        "failed_guarded": tr("Not verified"),
     }[attempt.state]
     when = _schedule_time(attempt.updated_at, now=now)
     return (tr('Last automatic start: {0} · {1}').format(when, outcome))
@@ -1144,7 +1183,7 @@ def _automatic_action_copy(state: ProviderViewState, *, now: float) -> str:
         return (tr('Last automatic start: {0}').format(tr(CHAIN_OUTCOME_COPY[outcome])))
     normalized = action.casefold()
     if "unclear" in normalized or "not verified" in normalized:
-        return tr("Last automatic start: Outcome unclear · No retry")
+        return tr("Last automatic start: Outcome unclear")
     if "before" in normalized and "sent" in normalized:
         return tr("Last automatic start: Stopped before sending")
     if "preparing" in normalized or "starting" in normalized:

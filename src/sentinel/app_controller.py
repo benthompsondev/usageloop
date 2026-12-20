@@ -16,20 +16,26 @@ from .app_state import (
     ProviderViewState,
     automation_decision,
     is_valid_daily_start_time,
+    next_start,
     preserve_verified_boundary,
 )
 from .locales import CATALOGUES
 from .monitoring import MonitoringSettings
 from .providers import CompatibilityResult
 from .schedule import SCHEDULE_MODES, WEEKLY, normalize_weekly_times
-from .schedule import recovery_opportunity_at, schedule_summary
 
 
 RECOVERY_INITIAL_SECONDS = 60
 RECOVERY_MAX_SECONDS = 15 * 60
+#: OpenAI has taken the five-hour limit away for weeks at a time. An hour is soon enough to see it return.
+NO_LIMIT_SECONDS = 60 * 60
 COMPATIBILITY_RETRY_DELAYS = (60, 120, 300, 600, 900)
 COMPATIBILITY_EPISODE_SECONDS = 60 * 60
+RECHECK_SECONDS = 60 * 60
+#: Longer than any window that an unclear start could have opened.
+UNCLEAR_START_SECONDS = 18_600
 TRANSIENT_COMPATIBILITY_FAILURES = frozenset({"app_server_unavailable", "app_server_timeout"})
+SIGN_IN_FAILURES = frozenset({"auth_unavailable", "authentication_unavailable"})
 _LEGACY_START_ERROR = "The check stopped safely ({0}). Nothing was retried. See Settings for detail."
 _LEGACY_TRANSIENT_DETAILS = frozenset(
     template.format(category)
@@ -197,7 +203,9 @@ class ApplicationController:
             detected[provider_id] = state
         self.states = detected
         self.settings = replace(self.settings, checked_runtime_identities=checked,
-                                compatible_runtime_identities=compatible)
+                                compatible_runtime_identities=compatible,
+                                # Saved before this existed, so count from now and never from the past.
+                                schedule_set_at=self.settings.schedule_set_at or time.time())
         self._save()
 
     def set_automation_enabled(self, enabled: bool) -> bool:
@@ -206,6 +214,7 @@ class ApplicationController:
             automation_enabled=bool(enabled),
             first_run_complete=True,
             automation_paused_until=(self.settings.automation_paused_until if enabled else None),
+            schedule_set_at=time.time(),
         )
         previous_states = self.states
         if not enabled:
@@ -289,6 +298,7 @@ class ApplicationController:
                 self.settings,
                 schedule_mode=mode,
                 weekly_start_times=weekly_times,
+                schedule_set_at=time.time(),
             )
         )
 
@@ -300,6 +310,7 @@ class ApplicationController:
                 self.settings,
                 daily_start_hour=hour,
                 daily_start_minute=minute,
+                schedule_set_at=time.time(),
             )
         )
 
@@ -308,8 +319,14 @@ class ApplicationController:
     ) -> bool:
         weekly_times = normalize_weekly_times(values)
         return self._save_settings(
-            replace(self.settings, weekly_start_times=weekly_times)
+            replace(self.settings, weekly_start_times=weekly_times, schedule_set_at=time.time())
         )
+
+    def set_weekly_routine(self, values: Sequence[tuple[int, int]]) -> bool:
+        """Choose the weekly routine and its times in one save."""
+        return self._save_settings(replace(
+            self.settings, schedule_mode=WEEKLY, weekly_start_times=normalize_weekly_times(values),
+            schedule_set_at=time.time()))
 
     def decisions(self, *, now: float) -> dict[str, AutomationDecision]:
         if self.persistence_error is not None:
@@ -333,6 +350,7 @@ class ApplicationController:
                 daily_minute=self.settings.daily_start_minute,
                 weekly_times=self.settings.weekly_start_times,
                 paused_until=self.settings.automation_paused_until,
+                schedule_set_at=self.settings.schedule_set_at,
             )
             for provider_id, state in self.states.items()
         }
@@ -393,7 +411,9 @@ class ApplicationController:
                     ),
                 )
                 changed = True
-        if changed:
+        if changed or self.persistence_error is not None:
+            # A virus scanner or a full disk can block one save. Nothing starts until
+            # a save works again, so keep trying.
             if not self._save():
                 self.states = previous_states
 
@@ -512,30 +532,29 @@ class ApplicationController:
         return exhausted
 
     def claim_recovery_opportunity(self, provider_id: str, *, now: float) -> bool:
+        """Whether to make one read-only check now, after the quick retries ran out.
+
+        Once an hour, and only while a start is due or no window is known yet. So
+        an outage or a sign-out delays a start instead of losing it.
+        """
         state = self.states[provider_id]
         if (
             self.persistence_error is not None or not self.settings.automation_enabled
             or self.settings.pause_active(now) or not state.installed
             or state.compatibility_incident_id is None or state.compatibility_next_retry_at is not None
             or state.compatibility_started_at is None
-            or state.reset_at is None or state.last_verified_at is None
-            or not _can_recover(state.compatibility_failure_category, state.compatibility_failure_stage,
-                                state.compatibility_failure_origin)
+            or not _can_recheck_later(state, now)
         ):
             return False
-        episode_end = state.compatibility_started_at + COMPATIBILITY_EPISODE_SECONDS
-        last_check = state.compatibility_last_opportunity_check_at
-        if now < episode_end or (last_check is not None and now < last_check + COMPATIBILITY_EPISODE_SECONDS):
+        last_check = max(state.compatibility_started_at + COMPATIBILITY_EPISODE_SECONDS,
+                         state.compatibility_last_opportunity_check_at or 0)
+        if now < last_check + RECHECK_SECONDS:
             return False
         try:
-            slot = recovery_opportunity_at(
-                self.settings.schedule_mode, boundary_reset_at=state.reset_at, now=now,
-                hour=self.settings.daily_start_hour, minute=self.settings.daily_start_minute,
-                weekly_times=self.settings.weekly_start_times,
-            )
+            summary = next_start(self.settings, state, now=now)
         except (OSError, OverflowError, ValueError):
             return False
-        if slot is None or slot <= max(episode_end, last_check or 0):
+        if summary is not None and not summary.due:
             return False
         # Claim before queuing. Restarts and repeated polls cannot replay it.
         return self.update_provider_state(replace(state, compatibility_last_opportunity_check_at=now))
@@ -543,17 +562,13 @@ class ApplicationController:
     def record_blocked_opportunity(self, provider_id: str, *, now: float) -> bool:
         state = self.states[provider_id]
         if (not self.settings.automation_enabled or self.settings.pause_active(now)
-                or state.compatibility_incident_id is None or state.reset_at is None):
+                or state.compatibility_incident_id is None):
             return False
         try:
-            summary = schedule_summary(
-                self.settings.schedule_mode, boundary_reset_at=state.reset_at, now=now,
-                hour=self.settings.daily_start_hour, minute=self.settings.daily_start_minute,
-                weekly_times=self.settings.weekly_start_times,
-            )
+            summary = next_start(self.settings, state, now=now)
         except (OSError, OverflowError, ValueError):
             return False
-        if not summary.due or summary.next_action_at is None:
+        if summary is None or not summary.due or summary.next_action_at is None:
             return False
         key = f"{self.settings.schedule_mode}:{int(summary.next_action_at)}"
         if key == state.compatibility_blocked_opportunity:
@@ -653,8 +668,9 @@ class ApplicationController:
                 and previous.recovery_signature == signature
                 else 1
             )
+            no_limit = state.quota_state == "ABSENT" and state.quota_evidence == "valid_weekly_only"
             delay = min(
-                RECOVERY_MAX_SECONDS,
+                NO_LIMIT_SECONDS if no_limit else RECOVERY_MAX_SECONDS,
                 RECOVERY_INITIAL_SECONDS * (2 ** (attempts - 1)),
             )
             applied = replace(
@@ -682,8 +698,9 @@ class ApplicationController:
         # storage-backend failure without hiding programming errors such as
         # AttributeError, AssertionError, or NameError.
         except (OSError, RuntimeError):
+            if self.persistence_error is None:
+                self._record_persistence_error()
             self.persistence_error = "state_write_failed"
-            self._record_persistence_error()
             return False
         self.persistence_error = None
         return True
@@ -707,6 +724,20 @@ def _can_recover(category: str | None, stage: str | None, origin: str | None) ->
         category in TRANSIENT_COMPATIBILITY_FAILURES
         or (category == "rate_limits_unavailable" and stage == "quota_read")
     )
+
+
+def _can_recheck_later(state: ProviderViewState, now: float) -> bool:
+    """Whether a later read-only check can clear this problem.
+
+    It sends nothing. Signing back in fixes a sign-in problem, and an unclear
+    start stops mattering once any window it opened is over. The history guard
+    still decides whether a start may follow.
+    """
+    if state.compatibility_failure_origin == "unknown_start":
+        return now >= state.compatibility_started_at + UNCLEAR_START_SECONDS
+    return (state.compatibility_failure_category in SIGN_IN_FAILURES
+            or _can_recover(state.compatibility_failure_category, state.compatibility_failure_stage,
+                            state.compatibility_failure_origin))
 
 
 def _has_new_usage(previous: ProviderViewState, detected: ProviderViewState) -> bool:

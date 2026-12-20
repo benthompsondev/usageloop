@@ -1,5 +1,21 @@
 # Third-Party Notices
 
+The Windows and Linux downloads include these projects. Their licenses apply to
+their own files, and UsageLoop's MIT License applies to the rest.
+
+| Project | License | Source |
+| --- | --- | --- |
+| Qt 6 and PySide6 (Qt for Python) | [LGPL 3.0](https://www.gnu.org/licenses/lgpl-3.0.html) | [code.qt.io](https://code.qt.io/cgit/) |
+| Python | [PSF License](https://docs.python.org/3/license.html) | [python.org](https://www.python.org/downloads/source/) |
+| OpenSSL | [Apache 2.0](https://openssl-library.org/source/license/) | [openssl-library.org](https://openssl-library.org/source/) |
+| PyInstaller's launcher | [GPL 2.0 with an exception for apps it packages](https://pyinstaller.org/en/stable/license.html) | [pyinstaller.org](https://pyinstaller.org/) |
+
+UsageLoop uses Qt and PySide6 unmodified, as separate library files in the
+`_internal` folder. You can replace them with your own compatible build.
+Python's license page also lists the smaller libraries that come with it.
+
+## CCLimitPing
+
 Codex Window Sentinel's earlier interactive trigger strategy and bounded
 quiet-period shutdown behavior were adapted from CCLimitPing by wavever. That
 code was removed on 2026-08-30 when the trigger moved to the Codex app-server

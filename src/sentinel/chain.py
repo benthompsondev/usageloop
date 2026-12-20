@@ -23,6 +23,9 @@ class ChainPolicy:
     weekly_protection_percent: int = WEEKLY_PROTECTION_PERCENT
     bootstrap_cooldown_seconds: float = 18_000.0
     reservation_recovery_seconds: float = 120.0
+    # A request can open a window a little after it was recorded, so wait longer
+    # than five hours before treating an unclear start as over.
+    unclear_start_seconds: float = 18_600.0
 
 
 @dataclass(frozen=True)
@@ -78,13 +81,20 @@ class ChainCoordinator:
         collect_verification: Callable[[], Sequence[QuotaSnapshot]],
         *,
         dry_run: bool = False,
+        first_start_after: float | None = None,
     ) -> ChainResult:
+        """Start the next window.
+
+        ``first_start_after`` is when the person set a chosen start time. It
+        stands in for the previous reset only while no window was ever seen.
+        """
         return self._run(
             "rollover",
             observations,
             collect_verification,
             confirmed=True,
             dry_run=dry_run,
+            first_start_after=first_start_after,
         )
 
     def run_bootstrap(
@@ -111,6 +121,7 @@ class ChainCoordinator:
         *,
         confirmed: bool,
         dry_run: bool,
+        first_start_after: float | None = None,
     ) -> ChainResult:
         preflight = classify(observations)
         description = self.trigger.describe()
@@ -164,7 +175,14 @@ class ChainCoordinator:
             )
 
         current = max(observations, key=lambda item: item.observed_at)
-        if mode == "bootstrap" and not _bootstrap_usage_suitable(observations):
+        previous_reset = (
+            self.history.latest_anchored_reset_before(current.observed_at)
+            if mode == "rollover" else None
+        )
+        first_start = (
+            mode == "rollover" and previous_reset is None and first_start_after is not None
+        )
+        if (mode == "bootstrap" or first_start) and not _bootstrap_usage_suitable(observations):
             return self._result(
                 "BOOTSTRAP_USAGE_UNSUITABLE",
                 "Bootstrap requires every selected five-hour observation to report zero percent used.",
@@ -198,7 +216,7 @@ class ChainCoordinator:
             )
 
         if mode == "rollover":
-            boundary = self.history.latest_anchored_reset_before(current.observed_at)
+            boundary = int(first_start_after) if first_start else previous_reset
             if boundary is None:
                 return self._result(
                     "ROLLOVER_BOUNDARY_UNKNOWN",
@@ -230,9 +248,17 @@ class ChainCoordinator:
                     "USAGE_POLICY_BLOCKED", "Codex usage policy blocked the start.",
                     preflight, mode, False, boundary, description,
                 )
+            repaired_at = self.history.repaired_at()
+            if (repaired_at is not None
+                    and current.observed_at < repaired_at + self.policy.unclear_start_seconds):
+                return self._result(
+                    "HISTORY_REPAIRED",
+                    "Saved history was damaged and has been repaired. The next start waits until any lost one has ended.",
+                    preflight, mode, False, boundary, description,
+                )
             blocking = (
                 self._blocking_rollover_attempt(idempotency_key, boundary, current.observed_at)
-                if mode == "rollover" and boundary is not None
+                if mode == "rollover" and boundary is not None and not first_start
                 else self._blocking_bootstrap_attempt(current.observed_at)
             )
             if blocking is not None:
@@ -408,13 +434,18 @@ class ChainCoordinator:
     def _blocking_rollover_attempt(
         self, idempotency_key: str, boundary: int, now: float
     ) -> TriggerAttempt | None:
+        # Once any window that start could have opened is over, it no longer stands
+        # in the way. Without this, one request that never arrived ends the schedule:
+        # no new window is ever seen, so the same reset stays the latest one forever.
+        # Fresh readings have already shown that no window is running.
+        cutoff = now - self.policy.unclear_start_seconds
         attempts = [
             item
             for item in self.history.trigger_attempts()
-            if (
-                item.mode == "rollover" and item.idempotency_key == idempotency_key
+            if item.created_at >= cutoff and (
+                (item.mode == "rollover" and item.idempotency_key == idempotency_key)
+                or item.created_at >= boundary
             )
-            or item.created_at >= boundary
         ]
         blocking = self._recover_bare_reservations(attempts, now)
         if blocking:
