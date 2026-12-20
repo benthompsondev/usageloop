@@ -111,10 +111,11 @@ class Overview(QWidget):
             "agy": UsageCard("agy", "Antigravity", "Gemini", "layers"),
             "claude": UsageCard("claude", "Claude", tr("Direct subscription"), "claude"),
         }
+        layout.addWidget(self.grid)
         for key, card in self.cards.items():
+            card.setParent(self.grid)  # Tab goes through widgets in the order they found their parent.
             card.details_requested.connect(lambda key=key: self.details_requested.emit(key))
             card.action_requested.connect(lambda key=key: self.action_requested.emit(key))
-        layout.addWidget(self.grid)
         self.strips = QBoxLayout(QBoxLayout.Direction.LeftToRight)
         self.strips.setSpacing(14)
         self.resets = UsageStrip("codex", tr("Banked resets"), "", "history")

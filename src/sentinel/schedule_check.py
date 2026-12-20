@@ -90,7 +90,8 @@ def provider_item(controls, now: float) -> Item | None:
     entry = dict(name=controls.name, icon=controls.icon, last=view.last)
     if view.state == "attention":
         signing_in = controls.status in controls.sign_in_problems
-        return Item("warning", view.text, view.detail, fix=controls.provider if signing_in else "",
+        return Item("warning", tr("{0} schedule needs attention").format(controls.name),
+                    "\n".join(filter(None, (view.text, view.detail))), fix=controls.provider if signing_in else "",
                     fix_text=view.action_label if signing_in else "", **entry)
     if view.state == "busy":
         return Item("info", view.text, **entry)
@@ -187,7 +188,7 @@ class ScheduleCheckDialog(QDialog):
     def __init__(self, parent=None):
         super().__init__(parent)
         self.setObjectName("appRoot")
-        self.setWindowTitle(tr("Schedule check"))
+        self.setWindowTitle(tr("Schedule status"))
         self.resize(620, 560)
         self.setMinimumSize(440, 360)
         root = QVBoxLayout(self)
@@ -198,14 +199,14 @@ class ScheduleCheckDialog(QDialog):
         header.addWidget(HeaderTile("calendar"), 0, Qt.AlignmentFlag.AlignVCenter)
         heading = QVBoxLayout()
         heading.setSpacing(2)
-        title = QLabel(tr("Schedule check"))
+        title = QLabel(tr("Schedule status"))
         title.setObjectName("dialogTitle")
         heading.addWidget(title)
         heading.addWidget(_wrap(tr("See what happens next and what could stop it."), muted=True))
         header.addLayout(heading, 1)
         root.addLayout(header)
-        page, self.body = _scroll_page()
-        root.addWidget(page, 1)
+        self.page, self.body = _scroll_page()
+        root.addWidget(self.page, 1)
         close = QPushButton(tr("Close"))
         close.setObjectName("secondaryButton")
         close.clicked.connect(self.close)
@@ -232,6 +233,14 @@ class ScheduleCheckDialog(QDialog):
                 layout.addLayout(self._line(item))
             self.body.addWidget(card)
         self.body.addStretch(1)
+
+    def showEvent(self, event) -> None:  # noqa: N802
+        super().showEvent(event)
+        if not event.spontaneous():
+            # Show everything without scrolling where the screen has room.
+            around = self.height() - self.page.height()
+            content = self.body.heightForWidth(self.page.viewport().width())
+            self.resize(self.width(), min(content + around, self.screen().availableGeometry().height() - 60))
 
     @staticmethod
     def _card() -> tuple[QFrame, QVBoxLayout]:

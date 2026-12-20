@@ -1025,7 +1025,7 @@ MESSAGES = {
     "Ready for the next start": "Prêt pour le prochain démarrage",
     "Saved history was damaged and has been repaired. The next start waits until any lost one has ended.": "L’historique enregistré était endommagé et a été réparé. Le prochain démarrage attend la fin d’un éventuel démarrage perdu.",
     "Saved history was repaired · Waiting before the next start": "Historique réparé · Attente avant le prochain démarrage",
-    "Schedule check": "État de la planification",
+    "Schedule status": "État de la planification",
     "See what happens next and what could stop it.": "Voyez la suite prévue et ce qui pourrait l’empêcher.",
     "Should reset": "Réinitialisation prévue",
     "Start my first window each day at": "Démarrer ma première fenêtre chaque jour à",

@@ -459,6 +459,18 @@ class DashboardTests(unittest.TestCase):
                             self.assertGreaterEqual(label.height(), label.heightForWidth(label.width()))
                     self.assertGreaterEqual(row.edit.height(), row.edit.fontMetrics().height())
 
+    def test_the_keyboard_goes_down_the_dashboard_in_the_order_it_is_read(self):
+        self.turn_on("agy", "claude")
+        self.window.show_dashboard_view("overview")
+        settle()
+        overview, seen, widget = self.window.overview, [], self.window.overview
+        for _ in range(400):
+            widget = widget.nextInFocusChain()
+            seen.append(widget)
+        stops = [*(card.details for card in overview.cards.values()), overview.schedules.check_line,
+                 *(row.edit for row in overview.rows.values())]
+        self.assertEqual(sorted(stops, key=seen.index), stops)
+
     def test_codex_alone_keeps_its_own_page(self):
         self.window.show()
         self.window.show_dashboard_view("claude")

@@ -1025,7 +1025,7 @@ MESSAGES = {
     "Ready for the next start": "次の開始の準備ができています",
     "Saved history was damaged and has been repaired. The next start waits until any lost one has ended.": "保存された履歴が破損していたため修復しました。記録が失われた開始の枠が終わるまで、次の開始を待ちます。",
     "Saved history was repaired · Waiting before the next start": "履歴を修復しました · 次の開始まで待機中",
-    "Schedule check": "スケジュールの確認",
+    "Schedule status": "スケジュールの状態",
     "See what happens next and what could stop it.": "次の予定と、それを妨げる可能性があるものを確認できます。",
     "Should reset": "リセット予定",
     "Start my first window each day at": "毎日最初の枠を開始する時刻",

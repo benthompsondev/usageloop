@@ -138,8 +138,8 @@ def main() -> int:
     app.setStyle("Fusion")
     now = (datetime.now().replace(hour=18, minute=42, second=0, microsecond=0)).timestamp()
 
-    def three(**options):
-        return lambda folder: Preview(folder, now, agy=True, claude=True, **options)
+    def three(agy=True, claude=True, **options):
+        return lambda folder: Preview(folder, now, agy=agy, claude=claude, **options)
 
     def change(step, **options):
         def build(folder):
@@ -195,6 +195,20 @@ def main() -> int:
         agy.record_clock("agy_provider_continued", int(now + 4 * HOUR), now - 50 * 60)
         window.show_start_history()
 
+    def check(preview, window):
+        window.show_schedule_check()
+
+    def trouble(preview, window):
+        window.startup_manager.set_enabled(False)
+        window.agy_controls.status = "sign_in_required"
+        window.agy_controls.notice = window.agy_controls.message("sign_in_required")
+        window.show_schedule_check()
+
+    def welcome(preview, window):
+        # A first run: nothing chosen yet.
+        window.controller.settings = replace(window.controller.settings, automation_enabled=False, schedule_set_at=None)
+        window.show_welcome()
+
     def view(name):
         return lambda preview, window: window.show_dashboard_view(name)
 
@@ -209,9 +223,12 @@ def main() -> int:
         "stale": change(stale), "empty": change(empty, schedules=False, automation=False), "setup": change(broken),
         "checking": change(checking), "paused": change(paused), "low": change(low),
         "weekly": change(lambda p, w: None, weekly_only=True), "schedules-off": change(lambda p, w: None, schedules=False, automation=False),
+        "status": change(check), "status-trouble": change(trouble), "welcome": change(welcome, agy=False),
         "history": change(starts), "settings": change(page(1)), "about": change(page(2)),
     }
-    with patch("sentinel.i18n.QSettings") as factory, tempfile.TemporaryDirectory() as root:
+    # The pictures must not depend on how this PC is set to sleep.
+    with patch("sentinel.schedule_check.sleep_minutes", return_value=30), patch(
+            "sentinel.i18n.QSettings") as factory, tempfile.TemporaryDirectory() as root:
         preferences = QSettings(str(Path(root) / "language.ini"), QSettings.Format.IniFormat)
         preferences.setValue("language", os.environ.get("USAGELOOP_LANGUAGE", "en"))
         factory.return_value = preferences
@@ -240,7 +257,8 @@ def main() -> int:
                     for _ in range(4):
                         app.processEvents()
                     content = window.pages.currentWidget()
-                    grab = window.grab()
+                    dialog = next((found for found in (window.schedule_check, window.welcome) if found is not None), None)
+                    grab = (dialog or window).grab()
                     grab.save(str(args.output / f"{name}-{size}.png"))
                     bars = content.verticalScrollBar().maximum(), content.horizontalScrollBar().maximum()
                     print(name, size, "window", window.width(), window.height(), "scroll", *bars)

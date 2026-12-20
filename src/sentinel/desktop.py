@@ -1266,8 +1266,6 @@ class MainWindow(QMainWindow):
             regular.toggled.connect(background)
             buttons = QHBoxLayout()
             buttons.setSpacing(8)
-            buttons.addWidget(regular)
-            buttons.addStretch(1)
             check = QPushButton(tr("Check now"))
             check.setObjectName("rowAction")
             check.clicked.connect(lambda _checked=False, key=key: self._provider_action(key))
@@ -1277,6 +1275,8 @@ class MainWindow(QMainWindow):
             schedule.clicked.connect(controls.configure)
             buttons.addWidget(check)
             buttons.addWidget(schedule)
+            buttons.addStretch(1)
+            extra.addWidget(regular)
             extra.addLayout(buttons)
             more.setVisible(reader.enabled)
             body.addWidget(more)
@@ -1731,7 +1731,7 @@ class MainWindow(QMainWindow):
         tone, text = check_headline(schedules, pc, sleep, now)
         for line in lines:
             line.present(tone, text)
-        if self.schedule_check is not None and self.schedule_check.isVisible():
+        if self.schedule_check is not None:
             self.schedule_check.present(schedules, pc)
 
     def show_schedule_check(self) -> None:
@@ -1739,8 +1739,8 @@ class MainWindow(QMainWindow):
             self.schedule_check = ScheduleCheckDialog(self)
             self.schedule_check.fix_requested.connect(self._fix_schedule)
         self.pc_settings.forget()
-        self.schedule_check.show()
         self.refresh_clock()
+        self.schedule_check.show()
         self.schedule_check.raise_()
         self.schedule_check.activateWindow()
 

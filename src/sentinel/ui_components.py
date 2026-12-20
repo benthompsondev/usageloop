@@ -8,7 +8,7 @@ import math
 import re
 import time
 
-from PySide6.QtCore import QPointF, QRectF, QSize, QTime, Qt
+from PySide6.QtCore import QPointF, QRectF, QSize, QTime, Qt, Signal
 from PySide6.QtGui import (
     QColor, QFontMetrics, QFontMetricsF, QGuiApplication, QIcon, QLinearGradient, QPainter, QPen,
 )
@@ -569,7 +569,9 @@ CHECK_ICONS = {"success": ("check", TOKENS.accent), "warning": ("info", TOKENS.w
 
 
 class CheckLine(QPushButton):
-    """The headline on the Dashboard. Opens the full check."""
+    """The headline on the Dashboard. Opens the full page."""
+
+    changed = Signal()
 
     def __init__(self):
         super().__init__()
@@ -585,7 +587,8 @@ class CheckLine(QPushButton):
             name, color = CHECK_ICONS[tone]
             self.setIcon(make_icon(name, color, 16, gap=5))
             self.setText(text + "  ›")
-            self.setAccessibleName(tr("Schedule check") + " · " + text)
+            self.setAccessibleName(tr("Schedule status") + " · " + text)
+            self.changed.emit()
 
 
 class SegmentedTabBar(QTabBar):

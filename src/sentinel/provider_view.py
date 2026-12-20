@@ -824,6 +824,7 @@ class SchedulePanel(QFrame):
         self.title = named_label("schedulePanelTitle", title or tr("Schedules"))
         named.addWidget(self.title)
         self.check_line = CheckLine()
+        self.check_line.changed.connect(self.arrange)
         named.addWidget(self.check_line)
         named.addStretch(1)
         self.header.addLayout(named)
@@ -839,6 +840,9 @@ class SchedulePanel(QFrame):
 
     def resizeEvent(self, event) -> None:  # noqa: N802
         super().resizeEvent(event)
+        self.arrange()
+
+    def arrange(self) -> None:
         # The margins, the icon and the gaps around the title.
         line = 0 if self.check_line.isHidden() else self.check_line.sizeHint().width() + 12
         needed = text_width(self.explainer) + max(220, text_width(self.title) + 100 + line)

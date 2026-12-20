@@ -1,4 +1,4 @@
-"""The schedule check, the scheduling step of the welcome, and the alerts that go with them."""
+"""The schedule status page, the scheduling step of the welcome, and the alerts that go with them."""
 from __future__ import annotations
 
 import os
@@ -12,13 +12,16 @@ os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
 from PySide6.QtCore import Qt, QTime
 from PySide6.QtTest import QTest
-from PySide6.QtWidgets import QLabel, QPushButton
+from PySide6.QtWidgets import QApplication, QLabel, QPushButton
 
-from sentinel import schedule_check
+from sentinel import i18n, schedule_check
 from sentinel.app_state import AppStateStore
 from sentinel.desktop import MainWindow
+from sentinel.monitoring import MonitoringSettings
 from sentinel.schedule import CONTINUOUS, DAILY, WEEKLY
 from sentinel.schedule_check import Item, PcSettings, ScheduleCheckDialog, headline, pc_items, sleep_minutes
+from sentinel.ui_theme import desktop_stylesheet
+from sentinel.welcome import WelcomeDialog
 import test_codex_weeks as weeks
 
 
@@ -44,6 +47,24 @@ class PcTests(unittest.TestCase):
         self.assertEqual(1, len(pc_items(True, None, "Linux")))
         self.assertEqual(["success", "success"], [item.tone for item in pc_items(True, 0, "Windows")])
         self.assertEqual(["startup", "power"], [item.fix for item in pc_items(False, 15, "Windows")])
+
+    def test_the_welcome_is_never_cut_off_in_any_language(self):
+        app = QApplication.instance() or QApplication([])
+        app.setStyleSheet(desktop_stylesheet())
+        self.addCleanup(app.setStyleSheet, "")
+        for language in ("en", "es", "fr", "ja", "pt_BR", "zh_CN"):
+            with self.subTest(language=language), patch.object(i18n, "_language", language):
+                welcome = WelcomeDialog(MonitoringSettings())
+                welcome.offer_schedule(True)
+                welcome.show()
+                # Without fonts, a test screen can be too narrow for the words. It then gets all of it.
+                whole_screen = welcome.screen().availableGeometry().width()
+                for width in (welcome.width(), welcome.minimumWidth()):
+                    welcome.resize(width, 600)
+                    app.processEvents()
+                    if welcome.width() < whole_screen:
+                        self.assertEqual(0, welcome.page.horizontalScrollBar().maximum(), width)
+                welcome.close()
 
     @unittest.skipUnless(sys.platform == "win32", "Windows power settings")
     def test_the_sleep_setting_is_read_from_windows(self):
@@ -185,7 +206,7 @@ class CheckTests(CheckCase):
         window = self.show(mode=WEEKLY, startup=False)
         line = window.schedule_card.check_line
         self.assertEqual(Qt.FocusPolicy.StrongFocus, line.focusPolicy())
-        self.assertEqual("Schedule check · UsageLoop won’t open after a restart", line.accessibleName())
+        self.assertEqual("Schedule status · UsageLoop won’t open after a restart", line.accessibleName())
         QTest.keyClick(line, Qt.Key.Key_Space)
         self.draw()
         dialog = window.schedule_check

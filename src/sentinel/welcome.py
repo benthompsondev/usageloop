@@ -104,7 +104,7 @@ class WelcomeDialog(QDialog):
         root.addLayout(header)
         root.addSpacing(18)
 
-        page, layout = _scroll_page()
+        self.page, layout = _scroll_page()
         self.app_step = _Step(1, "Get the ChatGPT desktop app",
                               "UsageLoop asks the app on this PC how much you have left. The ChatGPT website, phone "
                               "app and older ChatGPT Classic app can’t share that. If you already use Codex, you’re set.")
@@ -130,15 +130,14 @@ class WelcomeDialog(QDialog):
                                    "Optional. At this time each day, UsageLoop sends one small Codex request so your "
                                    "five-hour window is already counting down when you sit down to work. It starts the "
                                    "next one after each reset and rests overnight.")
-        row = QHBoxLayout()
-        row.setSpacing(12)
         self.schedule = ToggleSwitch(tr("Start my first window each day at"))
         self.start_time = TimeEntry()
         self.start_time.setAccessibleName(tr("First start"))
-        self.start_time.setMaximumWidth(150)
-        row.addWidget(self.schedule)
+        row = QHBoxLayout()
+        row.setContentsMargins(56, 0, 0, 0)  # Under the words, not the switch.
         row.addWidget(self.start_time)
         row.addStretch()
+        self.schedule_step.body.addWidget(self.schedule)
         self.schedule_step.body.addLayout(row)
         self.startup = ToggleSwitch(tr("Start {0} with {1}").format(PRODUCT.display_name, platform_label()))
         self.schedule_step.body.addWidget(self.startup)
@@ -158,7 +157,7 @@ class WelcomeDialog(QDialog):
             self.extras_step.body.addWidget(toggle)
         layout.addWidget(self.extras_step)
         layout.addStretch()
-        root.addWidget(page, 1)
+        root.addWidget(self.page, 1)
         root.addSpacing(14)
         rule = QFrame()
         rule.setObjectName("footerRule")
@@ -178,6 +177,14 @@ class WelcomeDialog(QDialog):
         footer.addWidget(self.finish)
         root.addLayout(footer)
         self.set_preferences(settings)
+
+    def showEvent(self, event) -> None:  # noqa: N802
+        super().showEvent(event)
+        if not event.spontaneous():
+            # Switch labels don't wrap, and some languages need more room for them.
+            around = self.width() - self.page.viewport().width()
+            needed = self.page.widget().minimumSizeHint().width() + around
+            self.setMinimumWidth(min(max(480, needed), self.screen().availableGeometry().width()))
 
     def set_preferences(self, settings: MonitoringSettings) -> None:
         self.settings = settings

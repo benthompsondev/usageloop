@@ -1025,7 +1025,7 @@ ZH_CN = {
     "Ready for the next start": "已为下次启动准备就绪",
     "Saved history was damaged and has been repaired. The next start waits until any lost one has ended.": "已保存的历史记录曾损坏，现已修复。下次启动会等到可能丢失的那次启动结束之后。",
     "Saved history was repaired · Waiting before the next start": "历史记录已修复 · 等待下次启动",
-    "Schedule check": "计划检查",
+    "Schedule status": "计划状态",
     "See what happens next and what could stop it.": "查看接下来会发生什么，以及可能的阻碍。",
     "Should reset": "预计重置",
     "Start my first window each day at": "每天启动首个窗口的时间",
