@@ -27,6 +27,8 @@ from .schedule import SCHEDULE_MODES, WEEKLY, normalize_weekly_times
 
 RECOVERY_INITIAL_SECONDS = 60
 RECOVERY_MAX_SECONDS = 15 * 60
+#: OpenAI has taken the five-hour limit away for weeks at a time. An hour is soon enough to see it return.
+NO_LIMIT_SECONDS = 60 * 60
 COMPATIBILITY_RETRY_DELAYS = (60, 120, 300, 600, 900)
 COMPATIBILITY_EPISODE_SECONDS = 60 * 60
 RECHECK_SECONDS = 60 * 60
@@ -666,8 +668,9 @@ class ApplicationController:
                 and previous.recovery_signature == signature
                 else 1
             )
+            no_limit = state.quota_state == "ABSENT" and state.quota_evidence == "valid_weekly_only"
             delay = min(
-                RECOVERY_MAX_SECONDS,
+                NO_LIMIT_SECONDS if no_limit else RECOVERY_MAX_SECONDS,
                 RECOVERY_INITIAL_SECONDS * (2 ** (attempts - 1)),
             )
             applied = replace(

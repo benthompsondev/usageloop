@@ -22,6 +22,7 @@ from sentinel.app_controller import ApplicationController
 from sentinel.app_state import AppStateStore, next_start
 from sentinel.desktop import MainWindow
 from sentinel.history import SafeHistory
+from sentinel.presentation import operational_presentation
 from sentinel.protocol import AuthenticationUnavailableError
 from sentinel.provider_runtime import CodexOperationRunner
 from sentinel.providers import CodexProvider
@@ -48,6 +49,7 @@ class Codex:
         self.used = 0
         self.weekly = 20
         self.week_ends = int(now) + 3 * 86400
+        self.week_only = lambda _now: False
         self.requests: list[float] = []
         self.offline = lambda _now: False
         self.signed_out = False
@@ -94,6 +96,9 @@ class Codex:
         used = self.used if self.running else 0
         while self.week_ends <= self.now:
             self.week_ends += 7 * 86400
+        if self.week_only(self.now):
+            return {"rateLimitsByLimitId": {"codex": {"limitId": "codex", "secondary": None, "primary": {
+                "usedPercent": self.weekly, "windowDurationMins": 10080, "resetsAt": self.week_ends}}}}
         return {"rateLimitsByLimitId": {"codex": {
             "limitId": "codex",
             "primary": {"usedPercent": used, "windowDurationMins": 300, "resetsAt": reset},
@@ -328,6 +333,30 @@ class Weeks(SimulatedApp):
         self.codex.signed_out = False
         self.until(at(8, 8))
         self.assertEqual(["08 06"], self.starts()[-1:])
+
+    def test_days_without_a_five_hour_limit_pause_the_schedule_and_its_return_resumes_it(self):
+        """OpenAI took the limit away in July 2026 and brought it back in August."""
+        for mode, starts in ((DAILY, 1), (WEEKLY, 3), (CONTINUOUS, 3)):
+            with self.subTest(mode=mode):
+                self.begin(at(5, 21))
+                self.codex.open()
+                self.open_app()
+                self.schedule(mode)
+                self.until(at(7, 12), step=120)
+                gone = len(self.codex.requests)
+                self.codex.week_only = lambda now: now < at(11, 12)
+                self.codex.reset = 0.0
+                self.until(at(11, 12), step=300)
+                self.assertEqual(gone, len(self.codex.requests))
+                shown = operational_presentation(
+                    self.controller.settings, self.controller.states["codex"], now=self.codex.now)
+                self.assertEqual("no_five_hour", shown.kind)
+                self.close_app()
+                self.open_app()
+                self.until(at(13, 8), step=120)
+                self.assertGreaterEqual(len(self.codex.requests) - gone, starts, self.starts())
+                self.assertEqual([], self.codex.broken)
+                self.close_app()
 
     def test_a_codex_update_neither_loses_nor_moves_the_start(self):
         """Codex updates itself often, and an idle window then looks like it ends in five hours."""

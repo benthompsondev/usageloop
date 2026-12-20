@@ -45,6 +45,7 @@ class Google:
         self.lapses = 40 * 60  # a renewed window nobody uses goes away again
         self.faults = []      # raised by the next reads, oldest first
         self.offline = lambda now: False
+        self.week_only = lambda now: False
         self.result = "headless_success"
         #: Whether an unclear request still reached Google and opened a window.
         self.accepts = False
@@ -85,6 +86,8 @@ class Google:
         self.now += self.delay
         if self.offline(self.now):
             raise AgyBlocked("usage_unavailable")
+        if self.week_only(self.now):
+            raise AgyBlocked("weekly_only")
         self._settle()
         reset = int(self.true() + 5 * HOUR) if self.reset is None else self.reset
         idle = self.reset is None or self.full
@@ -231,6 +234,23 @@ class Scheduling(unittest.TestCase):
         self.until(at(15, 12))
         self.assertEqual(["14 14:01", "14 19:03", "15 00:05", "15 05:07", "15 10:09"], self.started())
         self.assertEqual({"Start after a reset", "Window already running"}, {row[1] for row in self.listed()})
+
+    def test_days_without_a_five_hour_limit_pause_the_schedule_and_its_return_resumes_it(self):
+        for mode, starts in ((DAILY, 1), (WEEKLY, 3), (CONTINUOUS, 3)):
+            with self.subTest(mode=mode):
+                self.google = Google(at(14, 12))
+                self.google.open(2)
+                self.history.path.unlink(missing_ok=True)
+                self.open_app(mode=mode)
+                self.until(at(15, 12))
+                before = len(self.google.starts)
+                self.google.week_only = lambda now: now < at(18, 12)
+                self.google.reset = None
+                self.until(at(18, 12))
+                self.assertEqual(before, len(self.google.starts))
+                self.assertIn("Only a weekly limit is available", self.shown())
+                self.until(at(20, 8))
+                self.assertGreaterEqual(len(self.google.starts) - before, starts, self.started())
 
     def test_weekly_rests_overnight_then_takes_the_first_start(self):
         self.google.now = at(15, 3, 30)

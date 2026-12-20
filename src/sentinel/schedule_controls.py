@@ -629,9 +629,10 @@ class ScheduleControls(QObject):
             return
         # Without this, a few failed reads or a window opened later would leave
         # a schedule that follows resets waiting until the app restarts.
+        # The same goes for a five-hour limit the provider takes away for a while.
         waiting = (plan.opportunity(now, self.reset).mode == "sync"
-                   and self.status in self.transient | {"unanchored", "sign_in_required"})
-        failed = self.automatic and plan.mode != DAILY and self.status in self.transient
+                   and self.status in self.transient | {"unanchored", "sign_in_required", "weekly_only"})
+        failed = self.automatic and plan.mode != DAILY and self.status in self.transient | {"weekly_only"}
         if waiting or failed:
             self.recheck_at = now + WATCH_SECONDS
             self.render()
