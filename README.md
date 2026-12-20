@@ -34,12 +34,12 @@ next countdown can wait for a qualifying request. UsageLoop can send it for you.
 - **Continuous** keeps checking after each reset without the overnight pause.
 - **Once each day** schedules a single start at your chosen local time.
 
-Scheduling starts off. Open **Settings → Codex schedule**, pick your routine
-and turn on **Keep my 5-hour windows ready**. On the Dashboard, open the
-Codex **…** menu and choose **Check for a running window**. Automation needs
-a verified reset to follow. If you’re starting from scratch, use Codex and
-check again, or approve **Start a window now…**. That sends a request right
-away. After your first scheduled start, check **Start history**.
+Scheduling starts off. You can pick a daily start time during setup, or open
+**Settings → Codex schedule**, choose your routine and turn on **Keep my 5-hour
+windows ready**. **Schedule status** on the Dashboard shows when the next start is
+and whether anything is in its way. **Continuous** needs a window to follow first,
+so use Codex or approve **Start a window now…**. After your first scheduled start,
+check **Start history**.
 [What do the results mean?](https://benthompsondev.github.io/usageloop/codex-five-hour-window.html#start-history)
 
 **Only seeing a weekly limit?** You can track it, but there’s no five-hour
@@ -123,10 +123,10 @@ their own limit, separate from your Claude plan. You’ll need the signed-in
 Antigravity CLI. The optional ten-minute check just reads your quota.
 It won’t send a prompt or start a window.
 
-On Windows, Gemini gets its own schedule. Google can renew a five-hour
-window on its own. When that happens, UsageLoop follows the new reset
-without sending a prompt. If a window needs starting, one short request
-uses your included allowance. A schedule can’t move a reset Google already set.
+On Windows, Gemini gets its own schedule. Each start is one short request from
+your included allowance. Google sometimes opens the next five-hour window on its
+own, but it goes away again if nobody uses Gemini. A start that’s due keeps that
+window. A schedule can’t move a reset Google already set.
 
 Starts require Antigravity CLI 1.5.31 or later and a separate sign-in.
 You can keep the CLI updated as usual.

@@ -9,13 +9,14 @@ that matters? Show both steps with a real routine. Keep the headline flexible.
 
 - Weekly routine sets first starts by day, rolls after eligible resets and
   pauses overnight. Continuous skips that pause. Once each day has no rollovers.
-- Automation needs a verified reset to follow. A start spends allowance.
+- A daily or weekly schedule makes its first start by itself. Continuous needs a
+  window to follow. A start spends allowance.
   Check the current buffer, eligibility and awake-PC requirements before
   changing examples. Treat first-request timing as observed behavior.
   Never promise extra quota or a change to an active reset.
 - Keep banked reset reminders, the dashboard, forecasts, alerts and local
-  operation easy to find. Gemini has its own Windows schedule and Google can
-  renew it. Claude is tracking only. Check provider scope against the public tag.
+  operation easy to find. Gemini has its own Windows schedule, and a window
+  Google opens by itself goes away if nobody uses it. Claude is tracking only. Check provider scope against the public tag.
 - Try the timeline by keyboard and on a phone. Check the idle gap, return
   before and after a rollover, both languages, screenshots and downloads.
   Keep release-specific additions in the release notes when they crowd out
@@ -27,6 +28,10 @@ Keep the README and website download links on published files until the new
 release is live. After publishing, update the Linux archive name and checksum
 links together, and update the website's version metadata. Keep screenshot
 captions tied to the version shown.
+
+Build with the Python version in `.python-version`. The packages come from
+`packaging/requirements.txt`. The files CI builds for the release commit are the ones
+to publish. A local build is for trying things out.
 
 From a clean `main` checkout:
 
@@ -64,7 +69,8 @@ From a clean `main` checkout on an x86_64 Linux desktop:
 
 ```bash
 python -m venv .venv
-.venv/bin/python -m pip install --editable ".[build,test]"
+.venv/bin/python -m pip install --require-hashes -r packaging/requirements.txt
+.venv/bin/python -m pip install --editable . --no-deps --no-build-isolation
 QT_QPA_PLATFORM=offscreen .venv/bin/python -m unittest discover -s tests -q
 PYTHON=.venv/bin/python ./scripts/build-linux.sh
 ```
@@ -87,9 +93,9 @@ builds the archive twice, and `repeat-linux-package` builds it again on a separa
 machine and compares the files. Before publishing, confirm both jobs passed for the
 release commit and that the file you upload has the checksum they printed.
 
-Those versions aren't pinned. A rebuild months later can pick up newer ones and give
-a different hash. The build prints the Python package versions it used, and the job
-log names the Ubuntu image.
+Since 1.8.0, Python and the packages are pinned. The Ubuntu libraries aren't, so a
+rebuild months later can still give a different hash. The job log names the Ubuntu
+image.
 
 The 1.7.2 archive was published before the second machine was part of this. A rebuild
 the same day matched 360 of its 361 files. The exception was the icon. It was drawn
@@ -150,7 +156,8 @@ ARM64 is not built. Do not advertise a Linux ARM64 download until one exists.
 
 For a release:
 
-1. Match the version in `src/sentinel/product.py` and `pyproject.toml`.
+1. Match the version in `src/sentinel/product.py`, `pyproject.toml` and
+   `packaging/UsageLoop.iss`, and add the last release to the upgrade list in `verify.yml` and `verify-clean-install.ps1`.
 2. Never publish different bits under a version that has already been installed.
    Give local updater-test candidates a distinct prerelease or development version,
    or advance to the next patch version before publishing the final build.
