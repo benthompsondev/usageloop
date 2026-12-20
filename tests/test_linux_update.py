@@ -94,7 +94,8 @@ class ExtractionHardeningTests(unittest.TestCase):
             self.assertTrue(os.access(executable, os.X_OK))
         link = bundle / PRODUCT.dist_folder_name / "_internal" / "libQt6Core.so.6"
         self.assertTrue(link.is_symlink())
-        self.assertEqual("PySide6/Qt/lib/libQt6Core.so.6", os.readlink(link))
+        # Newer Pythons write the link with the host's own slashes.
+        self.assertEqual("PySide6/Qt/lib/libQt6Core.so.6", Path(os.readlink(link)).as_posix())
 
     def test_an_absolute_member_is_refused(self) -> None:
         def populate(archive):
