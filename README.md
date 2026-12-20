@@ -10,6 +10,9 @@ can sit idle until your next request.
 **[Download for Windows][windows]** · **[Download for Linux x86_64][linux]** ·
 [Install](#install) · [简体中文](README.zh-CN.md)
 
+**[Try the Codex reset calculator](https://benthompsondev.github.io/usageloop/codex-reset-calculator.html#workday)**
+Compare a 6 AM start with 9 AM, then change the hours. No install or sign-in.
+
 [Try the interactive timeline](https://benthompsondev.github.io/usageloop/#timeline) ·
 [Set up your weekly routine](docs/guide.md#set-your-weekly-routine)
 
