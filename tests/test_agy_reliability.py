@@ -51,6 +51,7 @@ class Google:
         self.accepts = False
         self.request_takes = 3
         self.starts, self.reads = [], 0
+        self.taken_until = 0  # when any window the last request could be in is over
 
     def true(self):
         return self.now - self.fast
@@ -99,7 +100,10 @@ class Google:
         submitted = self.now
         self._settle()
         assert self.reset is None or self.full, "sent while a window was running"
-        assert not self.starts or self.now - self.starts[-1] >= 5 * HOUR - 120, "two requests in one window"
+        # A request can join a window Google already opened, so two can be closer than
+        # five hours. They still need a window each, even if the first one got lost.
+        assert self.true() >= self.taken_until - 5, "two requests in one window"
+        self.taken_until = self.reset or self.true() + 5 * HOUR
         self.starts.append(self.now)
         self.now += self.request_takes
         if self.result == "headless_success" or self.accepts:
@@ -389,9 +393,7 @@ class Scheduling(unittest.TestCase):
         for fault in (subprocess.TimeoutExpired("agy", 25), AgyBlocked("preflight_failed"), OSError("busy file"),
                       AgyBlocked("runtime_changed"), AgyBlocked("usage_unavailable")):
             with self.subTest(fault=repr(fault)):
-                self.google.starts.clear()
-                self.google.reset = None
-                self.google.now = at(14, 12)
+                self.google = Google(at(14, 12))
                 self.history.path.unlink(missing_ok=True)
                 self.open_app(mode=DAILY)
                 self.google.faults = [fault]
@@ -588,7 +590,7 @@ class Scheduling(unittest.TestCase):
         """Sleep, restarts, outages, drift and the person's own use, in any order.
 
         The simulated Google fails the test on any request sent while a window
-        is running or within five hours of the last one.
+        is running, or before any window from the last one must be over.
         """
         self.google = Google(at(14, 12))
         self.google.fast = dice.uniform(-20, 20)
@@ -620,7 +622,11 @@ class Scheduling(unittest.TestCase):
             self.google.result = "headless_timeout" if dice.random() < unclear else "headless_success"
             self.google.accepts = dice.random() < 0.5
         self.tick()
-        self.assertLessEqual(set(self.states()), {"verified", "failed_recoverable", "failed_guarded"})
+        # "Possibly sent" is final when the connection dropped before anyone could check.
+        self.assertLessEqual(set(self.states()), {
+            "verified", "failed_recoverable", "failed_guarded", "request_possibly_sent"})
+        if self.google.now - self.history.trigger_attempts()[-1].created_at > 5.5 * HOUR:
+            self.assertNotIn("the result is unclear", self.shown())
         self.assertEqual(len(self.google.starts), len(self.states()) - self.states().count("failed_recoverable"))
         if mode == DAILY:
             days = [row[0][:2] for row in self.listed() if row[1] == "Scheduled start" and row[2] != "Not sent"]
