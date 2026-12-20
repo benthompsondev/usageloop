@@ -80,12 +80,12 @@
         <li>在 UsageLoop 中，使用<strong>刷新用量</strong>刷新用量观测。同步是只读操作，不会发送模型请求。如果刷新失败，保留的是上次已知信息，并不代表它已更新。</li>
         <li>分别查看当前倒计时和<strong>启动记录</strong>。正在运行的倒计时描述当前窗口；某次启动被标为已确认，则是 UsageLoop 对该次尝试所作的保守判断。</li>
       </ol>
-      <p><strong>窗口正在运行，并不能证明它是由 UsageLoop 启动的。</strong>另一个 Codex 会话也可能启动窗口。如果较早的一次启动仍未确认，UsageLoop 会保留该结果，不会自动重试该次请求。不要仅仅为了得到“已确认”标签，就重复发送结果不确定的启动请求。可参阅<a href="https://github.com/benthompsondev/usageloop/blob/main/docs/1.4.0-review-follow-up.md#why-the-clock-formula-was-not-changed">确认限制及受控反例（英文）</a>。</p>
+      <p><strong>窗口正在运行，并不能证明它是由 UsageLoop 启动的。</strong>另一个 Codex 会话也可能启动窗口。如果较早的一次启动仍未确认，UsageLoop 会保留该结果，并等到那个窗口必定结束之后再重新检查。不要仅仅为了得到“已确认”标签，就重复发送结果不确定的启动请求。可参阅<a href="https://github.com/benthompsondev/usageloop/blob/main/docs/1.4.0-review-follow-up.md#why-the-clock-formula-was-not-changed">确认限制及受控反例（英文）</a>。</p>
 
       <h2 id="schedule">设置启动计划</h2>
       <p>在<strong>设置 → Codex 计划</strong>中选择<strong>每周计划</strong>，分别设置工作日和周末的启动时间，或按天自定义。距离次日首次启动还有五小时时，自动启动会暂停。选择<strong>连续启动</strong>可取消夜间暂停，选择<strong>每天一次</strong>则每天只安排一次启动。</p>
-      <p>开启<strong>自动衔接五小时窗口</strong>，让电脑保持唤醒并运行 UsageLoop。在概览的 Codex <strong>…</strong> 菜单中选择<strong>检查是否有正在运行的窗口</strong>。自动接续需要先确认重置时间。如果还没有窗口，可以正常使用 Codex 后再检查，或选择<strong>立即启动窗口…</strong>并确认，马上发送一次真实请求。可在<strong>启动记录</strong>中查看结果。</p>
-      <a href="../screenshots/1.7.2/weekly-zh.png"><img src="../screenshots/1.7.2/weekly-zh.png" width="958" height="568" loading="lazy" alt="每周计划，工作日早上六点启动，周末早上九点启动"></a>
+      <p>开启<strong>自动衔接五小时窗口</strong>，让电脑保持唤醒并运行 UsageLoop。第一个窗口会在你选择的时间启动。概览中的<strong>计划状态</strong>会显示下次启动时间，以及是否有问题需要处理。想提前启动，可以在 Codex <strong>…</strong> 菜单中选择<strong>立即启动窗口…</strong>并确认，马上发送一次真实请求。可在<strong>启动记录</strong>中查看结果。</p>
+      <a href="../screenshots/1.8.0/weekly-zh.png"><img src="../screenshots/1.8.0/weekly-zh.png" width="958" height="568" loading="lazy" alt="每周计划，工作日早上六点启动，周末早上九点启动"></a>
 
       <h2>每周额度是另一项限制</h2>
       <p>五小时窗口重置不会补充每周额度。部分套餐只有每周额度。UsageLoop 可以显示该额度，但没有可安排的五小时窗口。如果你的套餐共享额度，使用 ChatGPT 也可能消耗额度。活动图表只显示 Codex 的令牌用量。详见 <a href="https://help.openai.com/en/articles/20001625-understanding-chatgpt-and-codex-shared-usage-limits">OpenAI 共享额度说明</a>。</p>
@@ -94,7 +94,7 @@
       <p>UsageLoop 不会使用 Codex 的 banked resets（储备重置次数），也不会购买额度。它只会在符合条件时，发送一个小型请求来启动下一个正常窗口。它无法提前结束正在运行的窗口，也无法补充每周额度。关于 banked resets 这一独立账号功能，请参阅 <a href="https://help.openai.com/en/articles/20001498-how-banked-codex-resets-work">OpenAI 的说明</a>。</p>
 
       <h2>什么时候定时命令就足够了？</h2>
-      <p>通过 cron 或 Windows 任务计划程序运行一个小型 Codex 命令，可能已经能满足需要。UsageLoop 额外提供发送前的窗口与每周额度检查、不确定结果后的禁止自动重试保护，以及可查看的结果记录。它支持 Windows 和 Linux，需要 Codex 已登录，并且电脑处于唤醒状态、应用正在运行。电脑关机或睡眠时，它无法发送请求。</p>
+      <p>通过 cron 或 Windows 任务计划程序运行一个小型 Codex 命令，可能已经能满足需要。UsageLoop 额外提供发送前的窗口与每周额度检查、避免向可能已开启的窗口重复发送请求，以及可查看的结果记录。它支持 Windows 和 Linux，需要 Codex 已登录，并且电脑处于唤醒状态、应用正在运行。电脑关机或睡眠时，它无法发送请求。</p>
       <p>可以查看 <a href="../#download">UsageLoop 下载与安装要求</a>。如果现有命令已满足需要，就不必再安装应用。</p>
       <p class="small">你的账号表现不同？可以<a href="https://github.com/benthompsondev/usageloop/issues/new?template=bug_report.yml">反馈观察到的窗口状态及“启动记录”结果</a>。请勿包含凭据、提示词或对话内容。</p>
     </article>

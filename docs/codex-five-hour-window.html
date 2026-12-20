@@ -78,24 +78,24 @@
         <li>In UsageLoop, choose <strong>Refresh usage</strong>. It reads your allowance and doesn’t send a message. If a refresh fails, the last reading stays and is marked as old.</li>
         <li>Read the current clock and <strong>Start history</strong> separately. A running clock describes the window now. A confirmed start is UsageLoop's conservative assessment of a particular attempt.</li>
       </ol>
-      <p><strong>A running window does not prove UsageLoop started it.</strong> Another Codex session can start the window. If an earlier attempt remains unconfirmed, UsageLoop preserves that outcome and does not automatically retry it. Do not repeat an uncertain send just to obtain a confirmed label. See the <a href="https://github.com/benthompsondev/usageloop/blob/main/docs/1.4.0-review-follow-up.md#why-the-clock-formula-was-not-changed">confirmation limitation and controlled counterexample</a>.</p>
+      <p><strong>A running window does not prove UsageLoop started it.</strong> Another Codex session can start the window. If an earlier attempt remains unconfirmed, UsageLoop keeps that result in the history and waits until that window must be over before it checks again. Do not repeat an uncertain send just to obtain a confirmed label. See the <a href="https://github.com/benthompsondev/usageloop/blob/main/docs/1.4.0-review-follow-up.md#why-the-clock-formula-was-not-changed">confirmation limitation and controlled counterexample</a>.</p>
 
       <h2 id="schedule">Schedule your next window</h2>
       <ol>
         <li>Open <strong>Settings → Codex schedule</strong> and choose <strong>Weekly routine</strong>.</li>
         <li>Set weekday and weekend starts or customize individual days. Automatic starts pause five hours before tomorrow’s first start. Choose <strong>Continuous</strong> to skip that pause or <strong>Once each day</strong> for just one daily start.</li>
         <li>Turn on <strong>Keep my 5-hour windows ready</strong>. Leave UsageLoop running on an awake computer.</li>
-        <li>In the Dashboard’s Codex <strong>…</strong> menu, choose <strong>Check for a running window</strong>. Scheduled starts need a verified reset to follow. If you have no window yet, use Codex and check again, or confirm <strong>Start a window now…</strong> to send a real request immediately.</li>
+        <li>Open <strong>Schedule status</strong> on the Dashboard. It shows your next start and anything that would stop it. Want a window sooner? <strong>Start a window now…</strong> in the Codex <strong>…</strong> menu sends a real request right away.</li>
         <li>Check <strong>Start history</strong> for confirmed starts. If another request already started a window, UsageLoop leaves it alone.</li>
       </ol>
-      <a href="screenshots/1.7.2/weekly.png"><img src="screenshots/1.7.2/weekly.png" width="958" height="601" loading="lazy" alt="UsageLoop weekly routine set for 6 AM on weekdays and 9 AM on weekends"></a>
+      <a href="screenshots/1.8.0/weekly.png"><img src="screenshots/1.8.0/weekly.png" width="958" height="601" loading="lazy" alt="UsageLoop weekly routine set for 6 AM on weekdays and 9 AM on weekends"></a>
 
       <h2 id="start-history">Did UsageLoop start my window?</h2>
       <p>Say you scheduled a 6 AM start. At 9 AM you see an 11 AM reset. That tells you the clock is running. Another session could have started it, so open <strong>Start history</strong> and look for the 6 AM attempt.</p>
       <ul>
         <li><strong>Confirmed</strong> means Codex reported a running clock after the start. Check the reset time against the one you expected.</li>
         <li><strong>Not sent</strong> means no request went out. The schedule can check again when it’s safe.</li>
-        <li><strong>Not confirmed</strong> means the app couldn’t verify the start. A request may have gone through. UsageLoop won’t retry that attempt. Don’t send another request just to test it.</li>
+        <li><strong>Not confirmed</strong> means the app couldn’t verify the start. A request may have gone through. UsageLoop waits until that window must be over, then checks again. Don’t send another request just to test it.</li>
       </ul>
       <p>No entry? Check whether the computer was awake, UsageLoop was open and another window was already running at the scheduled time. <a href="https://github.com/benthompsondev/usageloop/issues/new?template=setup_feedback.yml">Tell me how setup went</a>. It’s public, so leave out account details and conversations.</p>
 
@@ -106,7 +106,7 @@
       <p>UsageLoop does not redeem banked Codex resets or buy credits. It sends a small request only when the next normal window is eligible to start. It cannot end an active window early or replenish weekly quota. See <a href="banked-resets.html">how to track expiry dates</a> or read <a href="https://help.openai.com/en/articles/20001498-how-banked-codex-resets-work">OpenAI's banked-reset explanation</a>.</p>
 
       <h2>When a scheduled command is enough</h2>
-      <p>A small Codex command in cron or Windows Task Scheduler may already do what you need. UsageLoop adds pre-send window and weekly-allowance checks, no automatic retry after an uncertain send, and a visible record of the result. It runs on Windows and Linux, requires Codex already signed in, and needs the computer awake with the app running. It cannot send while the computer is off or asleep.</p>
+      <p>A small Codex command in cron or Windows Task Scheduler may already do what you need. UsageLoop adds pre-send window and weekly-allowance checks, no second request into a window that might be open, and a visible record of the result. It runs on Windows and Linux, requires Codex already signed in, and needs the computer awake with the app running. It cannot send while the computer is off or asleep.</p>
       <p><a href="./#download">See UsageLoop's downloads and installation requirements</a>, or keep your existing command if it already meets your needs.</p>
       <p class="small">Something differs on your account? <a href="https://github.com/benthompsondev/usageloop/issues/new?template=bug_report.yml">Report the observed clock state and Start history outcome</a>. Leave out credentials, prompts and conversations.</p>
     </article>
