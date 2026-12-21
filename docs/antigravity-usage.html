@@ -6,6 +6,8 @@
   <title>Antigravity usage monitor for Windows and Linux | UsageLoop</title>
   <meta name="description" content="See your Google Antigravity limits and reset times beside ChatGPT and Codex, and start Gemini windows on a schedule on Windows. Free and open source.">
   <link rel="canonical" href="https://benthompsondev.github.io/usageloop/antigravity-usage.html">
+  <link rel="alternate" hreflang="en" href="https://benthompsondev.github.io/usageloop/antigravity-usage.html">
+  <link rel="alternate" hreflang="x-default" href="https://benthompsondev.github.io/usageloop/antigravity-usage.html">
   <meta property="og:type" content="article">
   <meta property="og:title" content="Antigravity usage monitor for Windows and Linux | UsageLoop">
   <meta property="og:description" content="See your Google Antigravity limits and reset times beside ChatGPT and Codex, and start Gemini windows on a schedule on Windows. Free and open source.">
@@ -24,13 +26,20 @@
     "name": "Antigravity usage monitor for Windows and Linux | UsageLoop",
     "description": "See your Google Antigravity limits and reset times beside ChatGPT and Codex, and start Gemini windows on a schedule on Windows. Free and open source.",
     "url": "https://benthompsondev.github.io/usageloop/antigravity-usage.html",
-    "inLanguage": "en"
+    "inLanguage": "en",
+    "breadcrumb": {
+      "@type": "BreadcrumbList",
+      "itemListElement": [
+        {"@type": "ListItem", "position": 1, "name": "UsageLoop", "item": "https://benthompsondev.github.io/usageloop/"},
+        {"@type": "ListItem", "position": 2, "name": "Antigravity usage monitor", "item": "https://benthompsondev.github.io/usageloop/antigravity-usage.html"}
+      ]
+    }
   }
   </script>
   <meta name="theme-color" content="#08131f">
   <link rel="icon" href="favicon.ico" sizes="any">
   <link rel="stylesheet" href="styles.css?v=windows-1">
-  <link rel="stylesheet" href="explainer.css?v=2026-10-29">
+  <link rel="stylesheet" href="explainer.css?v=2026-12-20">
 </head>
 <body>
   <a class="skip-link" href="#main">Skip to main content</a>
@@ -47,6 +56,12 @@
   </header>
   <main id="main" class="explainer">
     <article aria-labelledby="page-title">
+      <nav class="breadcrumb" aria-label="Breadcrumb">
+        <ol>
+          <li><a href="./">UsageLoop</a></li>
+          <li aria-current="page">Antigravity usage monitor</li>
+        </ol>
+      </nav>
       <p class="eyebrow">Google Antigravity</p>
       <h1 id="page-title">See how much Antigravity usage you have left</h1>
       <p class="lede">UsageLoop can show your Gemini and partner model limits next to ChatGPT and Codex. On Windows it can also start Gemini windows on a schedule.</p>
@@ -68,6 +83,41 @@
         <li>Choose <strong>Set up schedule</strong>, turn on <strong>Start Gemini windows for me</strong>, pick a routine and save.</li>
       </ol>
       <p>Each start is one short request from your included allowance, with credit fallback turned off. Google sometimes opens the next window by itself, and it can go away within the hour if nobody uses it. If a start is due while it’s there, UsageLoop sends its request so you keep the window. If you’re already using a window, it leaves it alone.</p>
+
+      <h2>Scope check: desktop CLI vs API billing</h2>
+      <p>UsageLoop monitors quota reported by your local signed-in <strong>Google Antigravity CLI</strong> (<code>agy usage</code>) next to ChatGPT, Codex and Claude Code. It is not a Google Cloud Billing console, Vertex AI budget dashboard or Chrome web extension for Gemini web chat.</p>
+      <div class="table-wrap">
+        <table class="data-table">
+          <thead>
+            <tr>
+              <th>Tool type</th>
+              <th>Covers Antigravity CLI quota?</th>
+              <th>Covers Gemini window scheduling (Win)?</th>
+              <th>Covers Cloud / API billing?</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td>UsageLoop (Windows / Linux)</td>
+              <td>Yes (Gemini + partner models)</td>
+              <td>Yes, Gemini on Windows only (credit fallback off)</td>
+              <td>No</td>
+            </tr>
+            <tr>
+              <td>Browser extensions</td>
+              <td>Usually no</td>
+              <td>No</td>
+              <td>Usually no</td>
+            </tr>
+            <tr>
+              <td>Google Cloud Billing</td>
+              <td>No (subscription CLI differs from API billing)</td>
+              <td>No</td>
+              <td>Yes</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
 
       <h2>What it can’t do</h2>
       <ul>

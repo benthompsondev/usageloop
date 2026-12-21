@@ -3,34 +3,43 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>How to check your ChatGPT usage and reset time | UsageLoop</title>
-  <meta name="description" content="See how much ChatGPT usage you have left, when it resets, and how to get a warning before you run out. Works with Plus, Pro and Business.">
+  <title>Where to check ChatGPT &amp; Codex usage and decode limit errors | UsageLoop</title>
+  <meta name="description" content="Find your ChatGPT and Codex remaining allowance on web, desktop, mobile or CLI, and decode common usage-limit messages including 5-hour vs weekly blocks.">
   <link rel="canonical" href="https://benthompsondev.github.io/usageloop/check-chatgpt-usage.html">
+  <link rel="alternate" hreflang="en" href="https://benthompsondev.github.io/usageloop/check-chatgpt-usage.html">
+  <link rel="alternate" hreflang="x-default" href="https://benthompsondev.github.io/usageloop/check-chatgpt-usage.html">
   <meta property="og:type" content="article">
-  <meta property="og:title" content="How to check your ChatGPT usage and reset time | UsageLoop">
-  <meta property="og:description" content="See how much ChatGPT usage you have left, when it resets, and how to get a warning before you run out. Works with Plus, Pro and Business.">
+  <meta property="og:title" content="Where to check ChatGPT &amp; Codex usage and decode limit errors | UsageLoop">
+  <meta property="og:description" content="Find your ChatGPT and Codex remaining allowance on web, desktop, mobile or CLI, and decode common usage-limit messages including 5-hour vs weekly blocks.">
   <meta property="og:url" content="https://benthompsondev.github.io/usageloop/check-chatgpt-usage.html">
   <meta property="og:image" content="https://benthompsondev.github.io/usageloop/social-preview.png?v=windows-1">
   <meta property="og:image:alt" content="Schedule the first Codex window and automatically start the next after reset.">
   <meta name="twitter:card" content="summary_large_image">
-  <meta name="twitter:title" content="How to check your ChatGPT usage and reset time | UsageLoop">
-  <meta name="twitter:description" content="See how much ChatGPT usage you have left, when it resets, and how to get a warning before you run out. Works with Plus, Pro and Business.">
+  <meta name="twitter:title" content="Where to check ChatGPT &amp; Codex usage and decode limit errors | UsageLoop">
+  <meta name="twitter:description" content="Find your ChatGPT and Codex remaining allowance on web, desktop, mobile or CLI, and decode common usage-limit messages.">
   <meta name="twitter:image" content="https://benthompsondev.github.io/usageloop/social-preview.png?v=windows-1">
   <meta name="twitter:image:alt" content="Schedule the first Codex window and automatically start the next after reset.">
   <script type="application/ld+json">
   {
     "@context": "https://schema.org",
     "@type": "WebPage",
-    "name": "How to check your ChatGPT usage and reset time | UsageLoop",
-    "description": "See how much ChatGPT usage you have left, when it resets, and how to get a warning before you run out. Works with Plus, Pro and Business.",
+    "name": "Where to check ChatGPT and Codex usage and decode limit errors | UsageLoop",
+    "description": "Find your ChatGPT and Codex remaining allowance on web, desktop, mobile or CLI, and decode common usage-limit messages including 5-hour vs weekly blocks.",
     "url": "https://benthompsondev.github.io/usageloop/check-chatgpt-usage.html",
-    "inLanguage": "en"
+    "inLanguage": "en",
+    "breadcrumb": {
+      "@type": "BreadcrumbList",
+      "itemListElement": [
+        {"@type": "ListItem", "position": 1, "name": "UsageLoop", "item": "https://benthompsondev.github.io/usageloop/"},
+        {"@type": "ListItem", "position": 2, "name": "Check ChatGPT & Codex usage", "item": "https://benthompsondev.github.io/usageloop/check-chatgpt-usage.html"}
+      ]
+    }
   }
   </script>
   <meta name="theme-color" content="#08131f">
   <link rel="icon" href="favicon.ico" sizes="any">
   <link rel="stylesheet" href="styles.css?v=windows-1">
-  <link rel="stylesheet" href="explainer.css?v=2026-10-29">
+  <link rel="stylesheet" href="explainer.css?v=2026-12-20">
 </head>
 <body>
   <a class="skip-link" href="#main">Skip to main content</a>
@@ -41,48 +50,132 @@
     </a>
     <nav aria-label="Page navigation">
       <a href="./">UsageLoop home</a>
-      <a href="./#timeline">Try the timeline</a>
+      <a href="codex-reset-calculator.html">Reset calculator</a>
       <a class="nav-primary" href="./#download">Download</a>
     </nav>
   </header>
   <main id="main" class="explainer">
     <article aria-labelledby="page-title">
-      <p class="eyebrow">ChatGPT usage</p>
-      <h1 id="page-title">How to check your ChatGPT usage and reset time</h1>
-      <p class="lede">ChatGPT can show what’s left of your allowance and when it resets. Here’s where to find it, and how to keep it on your desktop if you check often.</p>
-      <p class="small">Checked <time datetime="2026-12-16">December 16, 2026</time>. OpenAI sets these limits and can change them.</p>
+      <nav class="breadcrumb" aria-label="Breadcrumb">
+        <ol>
+          <li><a href="./">UsageLoop</a></li>
+          <li aria-current="page">Check ChatGPT &amp; Codex usage</li>
+        </ol>
+      </nav>
+      <p class="eyebrow">Surface lookup &amp; error decoder</p>
+      <h1 id="page-title">Where to check ChatGPT &amp; Codex usage (and decode limit errors)</h1>
+      <p class="lede">Exact steps to read your remaining 5-hour and weekly allowance across ChatGPT web, desktop, mobile and Codex CLI, plus what common limit messages actually mean.</p>
+      <p class="small">OpenAI UI labels checked <time datetime="2026-12-16">December 16, 2026</time>; page layout updated <time datetime="2026-12-20">December 20, 2026</time>. OpenAI controls exact UI labels and limits and can change them without notice.</p>
 
-      <h2>The quick way, in ChatGPT</h2>
-      <p>Open <strong>Settings → Usage</strong>. You’ll see your remaining allowance and the reset time. If you only check now and then, that’s all you need.</p>
+      <div class="quick-answer">
+        <p><strong>Quick answer:</strong> In ChatGPT web or desktop, open <strong>Settings → Usage</strong>. In Codex CLI, run <code>/status</code>. You will see both your 5-hour and weekly allowances (on Plus and Business Standard) or weekly only (on Pro and Business Premium). A 20% figure is remaining allowance, not remaining clock time.</p>
+      </div>
+
+      <h2>Where to check by surface</h2>
+      <p class="table-scroll-note">Swipe or scroll sideways to see all columns.</p>
+      <div class="table-wrap">
+        <table class="data-table">
+          <thead>
+            <tr>
+              <th>Surface</th>
+              <th>Exact path or command</th>
+              <th>What it shows</th>
+              <th>Local desktop integration</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td>ChatGPT web</td>
+              <td><strong>Settings → Usage</strong></td>
+              <td>Remaining allowance % and next reset time</td>
+              <td>No local endpoint; cannot feed UsageLoop directly</td>
+            </tr>
+            <tr>
+              <td>ChatGPT desktop app</td>
+              <td><strong>Settings → Usage</strong></td>
+              <td>Remaining allowance % and reset countdown</td>
+              <td>Yes (modern desktop app; not ChatGPT Classic)</td>
+            </tr>
+            <tr>
+              <td>ChatGPT mobile app</td>
+              <td><strong>Settings → Usage</strong></td>
+              <td>Remaining allowance % and reset time</td>
+              <td>No; shared chats still count toward the same account total</td>
+            </tr>
+            <tr>
+              <td>Codex CLI</td>
+              <td><code>/status</code></td>
+              <td>Session state and rate-limit windows when reported</td>
+              <td>Yes (reads local signed-in Codex runtime)</td>
+            </tr>
+            <tr>
+              <td>Windows tray / Linux desktop</td>
+              <td><a href="./#download">UsageLoop</a> (optional)</td>
+              <td>Both clocks, history chart, low-allowance alerts, mini view</td>
+              <td>Local read-only check; sends no prompt</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+
+      <h2>Common limit messages decoded</h2>
+      <p class="table-scroll-note">Swipe or scroll sideways to see all columns.</p>
+      <div class="table-wrap">
+        <table class="data-table">
+          <thead>
+            <tr>
+              <th>Message or symptom</th>
+              <th>What usually happened</th>
+              <th>Next action</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td>&ldquo;You&rsquo;ve hit your usage limit. Try again at [time].&rdquo;</td>
+              <td>Your 5-hour window reached 0% while weekly quota may still be available (or weekly hit 0% and the date is days away).</td>
+              <td>Check whether the reset timestamp is within 5 hours or days out. You can still use Instant text chat on supported plans.</td>
+            </tr>
+            <tr>
+              <td>Still blocked after the 5-hour reset passed</td>
+              <td>Either the weekly allowance is also exhausted, or a separate shared ChatGPT task already started consuming the new window.</td>
+              <td>Check the weekly bar in <strong>Settings → Usage</strong> or <code>/status</code>. A 5-hour reset never refills the weekly cap.</td>
+            </tr>
+            <tr>
+              <td>Reset time keeps sliding forward (~5h away)</td>
+              <td>No 5-hour window is running yet (unanchored). The clock starts with your next qualifying request.</td>
+              <td>Check <a href="codex-five-hour-window.html">how 5-hour windows start</a> or estimate timing in the <a href="codex-reset-calculator.html#workday">reset calculator</a>.</td>
+            </tr>
+            <tr>
+              <td>20% left, but blocked after one heavy task</td>
+              <td>A single large reasoning, Codex or image task consumed more tokens than the remaining percentage.</td>
+              <td>Percentage tracks token allowance, not message count or minutes remaining.</td>
+            </tr>
+            <tr>
+              <td>Banked reset redeemed, weekly date unchanged</td>
+              <td>If weekly allowance was already full, redeeming a reset restores the 5-hour window while leaving the weekly clock untouched.</td>
+              <td>See <a href="banked-resets.html">how banked resets interact with weekly clocks</a> before redeeming one.</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+
+      <h2>Windows and WSL note</h2>
+      <p>If you run Codex CLI inside WSL on Windows while also using the Windows ChatGPT desktop app, make sure you inspect the same signed-in account. UsageLoop checks the local Windows desktop runtime or Codex CLI directly and does not scrape browser cookies or conversation files. On Linux, extract the tarball and run <code>./install.sh</code> on a recent desktop such as Ubuntu 24.04.</p>
 
       <h2>Does 20% left mean one hour left?</h2>
-      <p>No. The percentage tells you how much allowance remains. The clock tells you when it refreshes. If you have 20% left at 10 AM and the reset is at 11 AM, you could use that 20% before 11 or leave it untouched. Neither number tells you how many messages you can send.</p>
+      <p>No. The percentage shows how much allowance remains. The clock tells you when it refreshes. Having 20% left at 10 AM with an 11 AM reset means you can spend that 20% before 11 AM or let it expire unused. Neither value converts to a fixed number of messages.</p>
 
-      <h2>Keep it on your desktop</h2>
-      <p>If you check before every bigger task, opening settings gets old. UsageLoop is a free app for Windows and Linux that keeps the same numbers in view.</p>
-      <ol>
-        <li>Install the <a href="https://chatgpt.com/download">ChatGPT desktop app</a> and sign in. The older ChatGPT Classic app, the website and the phone app can’t share your allowance with other programs.</li>
-        <li><a href="./#download">Install UsageLoop</a> and follow the short setup. You don’t need to use Codex or a command line.</li>
-        <li>Choose <strong>See my usage</strong>. You get the percentage left, a countdown to the reset and what you’ve used since an earlier check.</li>
-      </ol>
-      <p>From there you can open the mini view, turn on a low-allowance alert, or keep a history so you can see how your week is going. Those are all off until you choose them. Checking never sends a message or uses your allowance.</p>
-
-      <h2>Five-hour or weekly?</h2>
-      <p>Already have a five-hour reset time? <a href="codex-reset-calculator.html#active">Compare when your next windows could start</a> without signing in here.</p>
+      <h2>Related guides and tools</h2>
       <ul>
-        <li><strong>Plus and Business Standard</strong> have a five-hour limit and a weekly limit. Either one can stop you, so look at both.</li>
-        <li><strong>Pro and Business Premium</strong> only have a weekly limit. UsageLoop hides the five-hour card on those plans.</li>
+        <li><a href="chatgpt-codex-shared-usage.html">What counts toward shared ChatGPT and Codex usage?</a> (Instant vs reasoning, Voice, images, before/after measuring)</li>
+        <li><a href="codex-five-hour-window.html">When does the Codex 5-hour window start?</a> (anchored vs unanchored clocks and scheduling)</li>
+        <li><a href="banked-resets.html">Banked Codex resets and expiry dates</a> (4-way comparison against normal and scheduled resets)</li>
+        <li><a href="codex-reset-calculator.html#active">Codex 5-hour reset calculator</a> (zero-install schedule comparison)</li>
+        <li><a href="codexbar-alternative-windows.html">UsageLoop vs CodexBar, CodexBar-Win, CodexBarWin, UsageAtlas and cron</a></li>
       </ul>
 
-      <h2>Will I run out?</h2>
-      <p>When your recent checks show steady use, UsageLoop gives a range of times when your five-hour allowance could run out. When there isn’t enough to go on, it says so. The weekly card works out how much you could use each day and still reach the reset.</p>
-
-      <h2>What it can’t tell you</h2>
-      <p>OpenAI reports account totals. UsageLoop can’t say which chat, app or model used your allowance, and a percentage doesn’t convert to a number of messages. If you’re curious about one task, you can <a href="chatgpt-codex-shared-usage.html">measure the total before and after it</a>.</p>
-
-      <p class="boundary"><strong>UsageLoop can’t add allowance or bypass a limit.</strong> If your plan has a five-hour window, you can also <a href="codex-five-hour-window.html">schedule the first Codex request and let UsageLoop start the next window after each reset</a>.</p>
-      <p><a href="./#download">Get UsageLoop for Windows or Linux</a> · <a href="chatgpt-codex-shared-usage.html">What counts toward your allowance</a></p>
-      <p class="small">Source: <a href="https://help.openai.com/en/articles/20001625-understanding-chatgpt-and-codex-shared-usage-limits">OpenAI’s guide to shared usage</a>.</p>
+      <p class="boundary"><strong>UsageLoop cannot add quota or bypass limits.</strong> Checking usage is read-only and never sends a prompt. Optional scheduling sends a small Codex request only when you turn it on.</p>
+      <p class="small">Primary sources: <a href="https://help.openai.com/en/articles/20001625-understanding-chatgpt-and-codex-shared-usage-limits">OpenAI shared usage guide</a> and <a href="https://help.openai.com/en/articles/20001498-how-resets-work-in-codex">OpenAI Codex reset guide</a>.</p>
     </article>
   </main>
   <footer><p><a href="./">UsageLoop</a> is an independent open-source project. It isn’t affiliated with OpenAI or Google.</p><a href="https://github.com/benthompsondev/usageloop">Source on GitHub</a></footer>

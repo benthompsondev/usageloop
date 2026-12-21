@@ -23,6 +23,17 @@ sending. It can’t add quota, bypass a limit or move an active reset.
 
 ![UsageLoop weekly routine with a 6 AM weekday start, 9 AM weekend start, 11 AM reset and overnight pause](docs/screenshots/1.8.0/weekly.png)
 
+| At a glance (v1.8.0) | Details |
+| --- | --- |
+| Providers | ChatGPT & Codex (primary), optional Claude Code (monitor-only) & Google Antigravity (Gemini scheduling on Windows only) |
+| Platforms | Windows x64 (unsigned per-user installer), Linux x86_64 (`tar.gz`, Ubuntu 24.04 glibc baseline) |
+| Privacy | Local signed-in desktop apps/CLIs; no API keys, no telemetry, no chat log reading |
+| Languages | English, Simplified Chinese, Japanese, Spanish, French, Brazilian Portuguese |
+| License | MIT |
+
+[Compare CodexBar alternatives for Windows & Linux](https://benthompsondev.github.io/usageloop/codexbar-alternative-windows.html) ·
+[Where to check usage & decode limit errors](https://benthompsondev.github.io/usageloop/check-chatgpt-usage.html)
+
 ## How scheduled starts work
 
 A reset timer tells you when a window ends. On accounts we’ve tested, the

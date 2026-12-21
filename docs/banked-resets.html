@@ -3,34 +3,43 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>How to track Codex banked resets and expiry dates | UsageLoop</title>
-  <meta name="description" content="Check your banked Codex resets, find individual expiry dates and set desktop reminders. Learn how these differ from scheduled five-hour windows.">
+  <title>How Codex banked resets work, expire, and affect weekly clocks | UsageLoop</title>
+  <meta name="description" content="Compare banked Codex resets, normal 5-hour resets, weekly resets and scheduled starts. Learn individual expiry dates and when the weekly clock stays unchanged.">
   <link rel="canonical" href="https://benthompsondev.github.io/usageloop/banked-resets.html">
+  <link rel="alternate" hreflang="en" href="https://benthompsondev.github.io/usageloop/banked-resets.html">
+  <link rel="alternate" hreflang="x-default" href="https://benthompsondev.github.io/usageloop/banked-resets.html">
   <meta property="og:type" content="article">
-  <meta property="og:title" content="How to track Codex banked resets and expiry dates | UsageLoop">
-  <meta property="og:description" content="Check your banked Codex resets, find individual expiry dates and set desktop reminders. Learn how these differ from scheduled five-hour windows.">
+  <meta property="og:title" content="How Codex banked resets work, expire, and affect weekly clocks | UsageLoop">
+  <meta property="og:description" content="Compare banked Codex resets, normal 5-hour resets, weekly resets and scheduled starts. Learn individual expiry dates and when the weekly clock stays unchanged.">
   <meta property="og:url" content="https://benthompsondev.github.io/usageloop/banked-resets.html">
   <meta property="og:image" content="https://benthompsondev.github.io/usageloop/social-preview.png?v=windows-1">
   <meta property="og:image:alt" content="Schedule the first Codex window and automatically start the next after reset.">
   <meta name="twitter:card" content="summary_large_image">
-  <meta name="twitter:title" content="How to track Codex banked resets and expiry dates | UsageLoop">
-  <meta name="twitter:description" content="Check your banked Codex resets, find individual expiry dates and set desktop reminders. Learn how these differ from scheduled five-hour windows.">
+  <meta name="twitter:title" content="How Codex banked resets work, expire, and affect weekly clocks | UsageLoop">
+  <meta name="twitter:description" content="Compare banked resets, normal 5-hour resets, weekly resets and scheduled starts, including when weekly clocks stay unchanged.">
   <meta name="twitter:image" content="https://benthompsondev.github.io/usageloop/social-preview.png?v=windows-1">
   <meta name="twitter:image:alt" content="Schedule the first Codex window and automatically start the next after reset.">
   <script type="application/ld+json">
   {
     "@context": "https://schema.org",
     "@type": "WebPage",
-    "name": "How to track Codex banked resets and expiry dates | UsageLoop",
-    "description": "Check your banked Codex resets, find individual expiry dates and set desktop reminders. Learn how these differ from scheduled five-hour windows.",
+    "name": "How Codex banked resets work, expire, and affect weekly clocks | UsageLoop",
+    "description": "Compare banked Codex resets, normal 5-hour resets, weekly resets and scheduled starts. Learn individual expiry dates and when the weekly clock stays unchanged.",
     "url": "https://benthompsondev.github.io/usageloop/banked-resets.html",
-    "inLanguage": "en"
+    "inLanguage": "en",
+    "breadcrumb": {
+      "@type": "BreadcrumbList",
+      "itemListElement": [
+        {"@type": "ListItem", "position": 1, "name": "UsageLoop", "item": "https://benthompsondev.github.io/usageloop/"},
+        {"@type": "ListItem", "position": 2, "name": "Banked resets", "item": "https://benthompsondev.github.io/usageloop/banked-resets.html"}
+      ]
+    }
   }
   </script>
   <meta name="theme-color" content="#08131f">
   <link rel="icon" href="favicon.ico" sizes="any">
   <link rel="stylesheet" href="styles.css?v=windows-1">
-  <link rel="stylesheet" href="explainer.css?v=2026-10-29">
+  <link rel="stylesheet" href="explainer.css?v=2026-12-20">
 </head>
 <body>
   <a class="skip-link" href="#main">Skip to main content</a>
@@ -41,24 +50,92 @@
     </a>
     <nav aria-label="Page navigation">
       <a href="./">UsageLoop home</a>
-      <a href="./#timeline">Try the timeline</a>
+      <a href="codex-reset-calculator.html">Reset calculator</a>
       <a class="nav-primary" href="./#download">Download</a>
     </nav>
   </header>
   <main id="main" class="explainer">
     <article aria-labelledby="page-title">
+      <nav class="breadcrumb" aria-label="Breadcrumb">
+        <ol>
+          <li><a href="./">UsageLoop</a></li>
+          <li aria-current="page">Banked Codex resets</li>
+        </ol>
+      </nav>
       <p class="eyebrow">Codex usage limits</p>
-      <h1 id="page-title">When do my banked resets expire?</h1>
-      <p class="lede">Check each reset in Codex. Two resets in the same account can have different deadlines. UsageLoop shows the dates Codex reports and can remind you before they pass.</p>
-      <h2>Find your next deadline</h2>
+      <h1 id="page-title">How Codex banked resets work (and when they expire)</h1>
+      <p class="lede">A banked reset is a one-time account benefit OpenAI grants on eligible accounts. Two banked resets on the same account can carry different expiry dates, and redeeming one does not always reset every clock.</p>
+      <p class="small">OpenAI&rsquo;s reset guide checked <time datetime="2026-12-16">December 16, 2026</time>; page layout updated <time datetime="2026-12-20">December 20, 2026</time>. OpenAI controls eligibility, expiry and redemption rules.</p>
+
+      <h2>Four ways Codex resets work</h2>
+      <p class="table-scroll-note wide-note">Swipe or scroll sideways to see all columns.</p>
+      <div class="table-wrap wide">
+        <table class="data-table">
+          <thead>
+            <tr>
+              <th>Reset type</th>
+              <th>Restores 5-hour allowance?</th>
+              <th>Restores weekly allowance?</th>
+              <th>Triggered by</th>
+              <th>Uses a banked credit?</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td>Normal 5-hour reset</td>
+              <td>Yes, once the 5-hour timer ends</td>
+              <td>No</td>
+              <td>Automatic after 5 elapsed hours</td>
+              <td>No</td>
+            </tr>
+            <tr>
+              <td>Weekly reset</td>
+              <td>Only indirectly (weekly bar is no longer blocking)</td>
+              <td>Yes</td>
+              <td>Automatic at your weekly reset timestamp</td>
+              <td>No</td>
+            </tr>
+            <tr>
+              <td>Banked Codex reset</td>
+              <td>Yes (when below full)</td>
+              <td>Only if weekly allowance is eligible for restore; see caveat below</td>
+              <td>Manual redemption by you inside Codex</td>
+              <td>Yes (consumes 1 banked reset)</td>
+            </tr>
+            <tr>
+              <td>Scheduled start (UsageLoop)</td>
+              <td>No (never ends an active window early)</td>
+              <td>No</td>
+              <td>Small normal Codex request after an eligible reset</td>
+              <td>No (uses normal allowance)</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+
+      <h2>Why the weekly reset date can stay unchanged</h2>
+      <p>Per OpenAI&rsquo;s documentation on how resets work in Codex, a banked reset only restores an allowance that actually needs restoring. If your <strong>5-hour allowance</strong> is depleted while your <strong>weekly allowance is still full</strong>, redeeming a banked reset can restore the 5-hour allowance while leaving your weekly allowance and existing weekly reset date unchanged. Check both bars and the confirmation text in Codex before spending a banked reset.</p>
+
+      <h2>Track individual expiry dates before they lapse</h2>
+      <p>Two banked resets on the same account can have separate deadlines. Checking only the count hides whichever expires first.</p>
       <ol>
-        <li>Choose <strong>Refresh usage</strong> in UsageLoop. Open <strong>Banked resets</strong> to see individual expiry dates when available.</li>
-        <li>In <strong>Settings → Usage monitoring</strong>, turn on expiry reminders for the last seven days or the last day. Use <strong>Send a test alert</strong> to check desktop notifications.</li>
-        <li>Check the terms and current balance in Codex before you use a reset. UsageLoop never buys or redeems one for you.</li>
+        <li>In UsageLoop, choose <strong>Refresh usage</strong> and open <strong>Banked resets</strong> to see individual expiry dates when Codex reports them.</li>
+        <li>Open <strong>Settings → Usage monitoring</strong> to enable expiry reminders at seven days and one day remaining. Use <strong>Send a test alert</strong> to verify desktop notifications on Windows or Linux.</li>
+        <li>When you decide to use one, verify the current balance and terms inside Codex. UsageLoop never buys, triggers or redeems a banked reset for you.</li>
       </ol>
-      <h2>Do scheduled starts spend my banked resets?</h2>
-      <p>No. A banked reset is a one-time account benefit you choose to use. A <a href="codex-five-hour-window.html">scheduled start</a> uses a small request from your normal allowance to start an eligible five-hour window. Pick the first start time and UsageLoop can keep starting the next window after each reset.</p>
-      <p><a href="./#download">Download UsageLoop</a> · <a href="./#timeline">Compare window timing</a> · <a href="https://help.openai.com/en/articles/20001498-how-resets-work-in-codex">OpenAI’s guide to resets</a></p>
+
+      <h2>Does a scheduled start spend a banked reset?</h2>
+      <p>No. A <a href="codex-five-hour-window.html">scheduled start</a> is an ordinary small Codex request sent only after an eligible reset so the next five-hour countdown starts on your schedule. It consumes a tiny slice of your regular allowance, never touches banked resets, and never adds extra quota.</p>
+
+      <h2>Quick checklist before redeeming a banked reset</h2>
+      <ul>
+        <li>Are you blocked by the <strong>5-hour window</strong> (Wait ~hours) or the <strong>weekly cap</strong> (Wait ~days)? Check <a href="check-chatgpt-usage.html">where to inspect both bars</a>.</li>
+        <li>Does a banked reset expire sooner than your next heavy workday? If not, waiting for the normal reset preserves it.</li>
+        <li>If you just want morning resets ready by mid-day, compare schedules in the <a href="codex-reset-calculator.html">Codex 5-hour reset calculator</a> instead of burning a banked credit.</li>
+      </ul>
+
+      <p><a href="./#download">Download UsageLoop</a> · <a href="check-chatgpt-usage.html">Check usage &amp; error decoder</a> · <a href="codex-five-hour-window.html">5-hour window timing</a></p>
+      <p class="small">Primary source: <a href="https://help.openai.com/en/articles/20001498-how-resets-work-in-codex">OpenAI: How resets work in Codex</a>.</p>
     </article>
   </main>
   <footer><p><a href="./">UsageLoop</a> is an independent open-source project. It isn’t affiliated with OpenAI or Google.</p><a href="https://github.com/benthompsondev/usageloop">Source on GitHub</a></footer>

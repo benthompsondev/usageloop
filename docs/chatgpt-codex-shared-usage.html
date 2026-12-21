@@ -27,13 +27,20 @@
     "name": "What counts toward your ChatGPT and Codex allowance? | UsageLoop",
     "description": "ChatGPT and Codex share one allowance on Plus, Pro and Business. See what counts, what doesn’t, how five-hour and weekly limits work, and how to check yours.",
     "url": "https://benthompsondev.github.io/usageloop/chatgpt-codex-shared-usage.html",
-    "inLanguage": "en"
+    "inLanguage": "en",
+    "breadcrumb": {
+      "@type": "BreadcrumbList",
+      "itemListElement": [
+        {"@type": "ListItem", "position": 1, "name": "UsageLoop", "item": "https://benthompsondev.github.io/usageloop/"},
+        {"@type": "ListItem", "position": 2, "name": "Shared ChatGPT & Codex usage", "item": "https://benthompsondev.github.io/usageloop/chatgpt-codex-shared-usage.html"}
+      ]
+    }
   }
   </script>
   <meta name="theme-color" content="#08131f">
   <link rel="icon" href="favicon.ico" sizes="any">
   <link rel="stylesheet" href="styles.css?v=windows-1">
-  <link rel="stylesheet" href="explainer.css?v=2026-10-29">
+  <link rel="stylesheet" href="explainer.css?v=2026-12-20">
 </head>
 <body>
   <a class="skip-link" href="#main">Skip to main content</a>
@@ -51,23 +58,87 @@
   </header>
   <main id="main" class="explainer">
     <article aria-labelledby="page-title">
+      <nav class="breadcrumb" aria-label="Breadcrumb">
+        <ol>
+          <li><a href="./">UsageLoop</a></li>
+          <li aria-current="page">Shared ChatGPT &amp; Codex usage</li>
+        </ol>
+      </nav>
       <p class="eyebrow">Shared usage</p>
       <h1 id="page-title">What counts toward your ChatGPT and Codex allowance?</h1>
       <p class="lede">On Plus, Pro and Business, ChatGPT and Codex now use one allowance. Higher reasoning, advanced models, Voice, images and Codex count toward it. Text chats on Instant don’t.</p>
       <p class="small">Checked against OpenAI’s help pages on <time datetime="2026-12-16">December 16, 2026</time>. OpenAI sets these limits and can change them. The change was still reaching some Plus accounts that day.</p>
 
-      <h2>What counts</h2>
-      <ul>
-        <li>Higher reasoning levels and advanced models in ChatGPT</li>
-        <li>ChatGPT Voice</li>
-        <li>Images you make</li>
-        <li>Everything you do in Codex</li>
-      </ul>
-      <p>OpenAI measures this in tokens. Bigger tasks and more advanced models use more, so a percentage doesn’t translate to a set number of messages.</p>
+      <h2>What counts vs what doesn&rsquo;t</h2>
+      <div class="table-wrap">
+        <table class="data-table">
+          <thead>
+            <tr>
+              <th>Activity</th>
+              <th>Counts toward shared allowance?</th>
+              <th>Notes</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td>Higher reasoning levels &amp; advanced ChatGPT models</td>
+              <td>Yes</td>
+              <td>Token-based; heavier tasks draw more allowance</td>
+            </tr>
+            <tr>
+              <td>ChatGPT Voice</td>
+              <td>Yes</td>
+              <td>Shares the same account total</td>
+            </tr>
+            <tr>
+              <td>Image generation</td>
+              <td>Yes</td>
+              <td>Shares the same account total</td>
+            </tr>
+            <tr>
+              <td>All Codex CLI / desktop / web tasks</td>
+              <td>Yes</td>
+              <td>Same 5-hour &amp; weekly pool (weekly only on Pro / Business Premium)</td>
+            </tr>
+            <tr>
+              <td>Text chats on Instant (incl. web search &amp; file Q&amp;A)</td>
+              <td>No</td>
+              <td>Subject to abuse safeguards; turn off <strong>Higher Intelligence</strong> in <strong>Settings → General</strong> to prevent auto-escalation</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+      <p>OpenAI measures this in tokens. Bigger tasks and more advanced models use more, so a percentage doesn&rsquo;t translate to a set number of messages. ChatGPT can move from Instant to higher reasoning by itself, and that escalated part counts.</p>
 
-      <h2>What doesn’t count</h2>
-      <p>Text chats on Instant are unlimited, subject to OpenAI’s abuse safeguards. That includes web search and questions about uploaded files. You can keep using Instant after your allowance runs out.</p>
-      <p>ChatGPT can move from Instant to higher reasoning by itself, and that part counts. To stop it, turn off <strong>Higher Intelligence</strong> in ChatGPT under <strong>Settings → General</strong>.</p>
+      <h2>Before vs after the December 2026 shared-usage rollout</h2>
+      <div class="table-wrap">
+        <table class="data-table">
+          <thead>
+            <tr>
+              <th>Aspect</th>
+              <th>Before shared usage</th>
+              <th>After shared usage (Dec 2026 rollout)</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td>ChatGPT &amp; Codex pools</td>
+              <td>Separate message/rate limits</td>
+              <td>Single shared token allowance across Plus, Pro and Business</td>
+            </tr>
+            <tr>
+              <td>Impact of heavy ChatGPT chats on Codex</td>
+              <td>Did not consume Codex allowance</td>
+              <td>Higher reasoning, Voice and images draw from the same pool as Codex</td>
+            </tr>
+            <tr>
+              <td>Plan windows</td>
+              <td>Varied by surface</td>
+              <td>Plus &amp; Business Standard: 5-hour + weekly; Pro &amp; Business Premium: weekly only</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
 
       <h2>Five-hour and weekly limits</h2>
       <ul>
@@ -75,9 +146,8 @@
         <li><strong>Pro and Business Premium</strong> only have the weekly limit.</li>
       </ul>
 
-      <h2>How to check what you have left</h2>
-      <p>In ChatGPT, open <strong>Settings → Usage</strong>. It shows your remaining allowance and reset time.</p>
-      <p>UsageLoop shows the same totals on your desktop without opening ChatGPT. It adds a countdown, a mini view, low-allowance alerts, and a chart of how your allowance changed. It needs the ChatGPT desktop app or Codex signed in on the same computer.</p>
+      <h2>Where to check your balance</h2>
+      <p>For surface-by-surface instructions (web, desktop, mobile, Codex CLI, Windows tray) and error explanations, see <a href="check-chatgpt-usage.html">where to check ChatGPT &amp; Codex usage</a>.</p>
 
       <h2>How to see what something used</h2>
       <ol>

@@ -3,29 +3,31 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>UsageLoop | Schedule ChatGPT and Codex 5-hour windows</title>
-  <meta name="description" content="Schedule your shared ChatGPT and Codex five-hour window. UsageLoop can start the next one automatically after each reset, even while you’re away.">
+  <title>UsageLoop | AI usage tracker &amp; Codex 5-hour scheduler (Windows &amp; Linux)</title>
+  <meta name="description" content="Free local-first Windows and Linux app to track ChatGPT, Codex, Claude Code and Antigravity allowances and automatically schedule Codex 5-hour windows.">
   <link rel="canonical" href="https://benthompsondev.github.io/usageloop/">
+  <link rel="alternate" hreflang="en" href="https://benthompsondev.github.io/usageloop/">
+  <link rel="alternate" hreflang="x-default" href="https://benthompsondev.github.io/usageloop/">
   <meta name="theme-color" content="#08131f">
 
   <meta property="og:type" content="website">
   <meta property="og:site_name" content="UsageLoop">
-  <meta property="og:title" content="UsageLoop | Schedule ChatGPT and Codex 5-hour windows">
-  <meta property="og:description" content="Schedule your shared ChatGPT and Codex five-hour window. UsageLoop can start the next one automatically after each reset, even while you’re away.">
+  <meta property="og:title" content="UsageLoop | AI usage tracker &amp; Codex 5-hour scheduler (Windows &amp; Linux)">
+  <meta property="og:description" content="Free local-first Windows and Linux app to track ChatGPT, Codex, Claude Code and Antigravity allowances and automatically schedule Codex 5-hour windows.">
   <meta property="og:url" content="https://benthompsondev.github.io/usageloop/">
   <meta property="og:image" content="https://benthompsondev.github.io/usageloop/social-preview.png?v=windows-1">
   <meta property="og:image:width" content="1280">
   <meta property="og:image:height" content="640">
   <meta property="og:image:alt" content="UsageLoop starts Codex at 6 AM and can start the next window automatically after the 11 AM reset.">
   <meta name="twitter:card" content="summary_large_image">
-  <meta name="twitter:title" content="UsageLoop | Schedule ChatGPT and Codex 5-hour windows">
-  <meta name="twitter:description" content="Schedule your shared ChatGPT and Codex five-hour window. UsageLoop can start the next one automatically after each reset, even while you’re away.">
+  <meta name="twitter:title" content="UsageLoop | AI usage tracker &amp; Codex 5-hour scheduler (Windows &amp; Linux)">
+  <meta name="twitter:description" content="Free local-first Windows and Linux app to track ChatGPT, Codex, Claude Code and Antigravity allowances and automatically schedule Codex 5-hour windows.">
   <meta name="twitter:image" content="https://benthompsondev.github.io/usageloop/social-preview.png?v=windows-1">
 
   <meta name="twitter:image:alt" content="Schedule the first Codex window and automatically start the next after reset.">
 
   <link rel="icon" href="favicon.ico" sizes="any">
-  <link rel="stylesheet" href="styles.css?v=shared-2">
+  <link rel="stylesheet" href="styles.css?v=2026-12-20">
   <script src="timeline.js" defer></script>
   <script src="lightbox.js?v=lightbox" defer></script>
 
@@ -120,6 +122,48 @@
       <p><strong>Leave UsageLoop running</strong> on an awake computer. Starts depend on window and weekly allowance checks. It can’t add quota, bypass limits or move an active reset. <a href="codex-five-hour-window.html">Check your plan</a>.</p>
     </aside>
 
+    <section class="spec-strip" id="at-a-glance" aria-labelledby="at-a-glance-title">
+      <h2 id="at-a-glance-title">At a glance (v1.8.0)</h2>
+      <p class="spec-scroll-note">Swipe or scroll sideways to see all columns.</p>
+      <div class="spec-table-wrap">
+        <table class="spec-table">
+          <thead>
+            <tr>
+              <th>Provider</th>
+              <th>Monitoring</th>
+              <th>Scheduled starts</th>
+              <th>Platforms</th>
+              <th>Local requirement</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td>ChatGPT &amp; Codex</td>
+              <td>5-hour &amp; weekly limits, banked reset dates</td>
+              <td>Yes (off by default)</td>
+              <td>Windows x64, Linux x86_64</td>
+              <td>Signed-in ChatGPT desktop app or Codex CLI</td>
+            </tr>
+            <tr>
+              <td>Claude Code</td>
+              <td>5-hour &amp; weekly limits (optional, off by default)</td>
+              <td>No (monitoring only)</td>
+              <td>Windows x64, Linux x86_64</td>
+              <td>Installed and signed-in Claude Code CLI</td>
+            </tr>
+            <tr>
+              <td>Google Antigravity</td>
+              <td>Gemini &amp; partner model limits (optional)</td>
+              <td>Gemini on Windows only</td>
+              <td>Windows x64, Linux x86_64</td>
+              <td>Antigravity CLI 1.5.22+ (1.5.31+ for starts)</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+      <p class="small">MIT license. No API keys, no telemetry, no transcript reading. Comparing Windows tools? <a href="codexbar-alternative-windows.html">See how UsageLoop compares to CodexBar, CodexBar-Win, CodexBarWin, UsageAtlas and cron</a>. Troubleshooting a limit message? <a href="check-chatgpt-usage.html">Check where to view usage and decode common errors</a>.</p>
+    </section>
+
     <section class="section split" id="weekly" aria-labelledby="weekly-title">
       <div class="prose">
         <p class="eyebrow">Weekly routine</p>
@@ -139,7 +183,7 @@
         <p class="eyebrow">Usage dashboard</p>
         <h2 id="dashboard-title">What’s left across your plans?</h2>
         <p>See your ChatGPT and Codex limits and reset times. Google Antigravity and Claude are optional and off by default.</p>
-        <p>Get a low-allowance alert, check the tray or keep the <a href="screenshots/1.7.1/mini.png">mini view</a> on top. Usage checks don’t send prompts.</p>
+        <p>Get a low-allowance alert, check the tray or keep the <a href="screenshots/1.7.1/mini.png">floating mini view (desktop widget)</a> on top. Usage checks don’t send prompts.</p>
         <a href="#shared">What counts</a> · <a href="#history">Usage forecasts</a> · <a href="#antigravity">Other subscriptions</a>
       </div>
       <a class="product-shot" href="screenshots/1.8.0/dashboard.png" data-lightbox>
@@ -287,7 +331,7 @@
 
   <footer>
     <p>UsageLoop is an independent open-source project. It is not affiliated with, endorsed by, or sponsored by OpenAI, Google or Anthropic.</p>
-    <p>Built by <a href="https://benthompsondev.github.io/">Ben Thompson</a> · <a href="https://github.com/benthompsondev">GitHub profile</a> · <a href="https://github.com/sponsors/benthompsondev">Support on GitHub Sponsors</a> · <a href="https://github.com/benthompsondev/usageloop/blob/main/LICENSE">MIT License</a></p>
+    <p>Built by <a href="https://benthompsondev.github.io/">Ben Thompson</a> · <a href="codexbar-alternative-windows.html">Windows tool comparison</a> · <a href="https://github.com/benthompsondev">GitHub profile</a> · <a href="https://github.com/sponsors/benthompsondev">Support on GitHub Sponsors</a> · <a href="https://github.com/benthompsondev/usageloop/blob/main/LICENSE">MIT License</a></p>
   </footer>
 
   <dialog class="lightbox" aria-label="Screenshot viewer">
