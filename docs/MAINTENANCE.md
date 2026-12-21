@@ -155,7 +155,8 @@ network use is small: the updater talks to GitHub, and only when someone clicks 
 
 1. Pick a Python version that has a Windows installer on [python.org](https://www.python.org/downloads/windows/).
    Later security releases of older versions only come as source code.
-2. Put it in `.python-version`.
+2. Put it in `.python-version`. Copy `Doc/license.rst` from that version of
+   [CPython](https://github.com/python/cpython) to `packaging/licenses/Python-components.txt`.
 3. Make the package list again with [uv](https://docs.astral.sh/uv/). `build.in` is a
    temporary file:
 
@@ -172,7 +173,8 @@ network use is small: the updater talks to GitHub, and only when someone clicks 
 
    Copy the result under the comment at the top of `packaging/requirements.txt`.
 4. Open a pull request and look at the screenshots CI attaches. Qt updates move text around
-   more often than they break anything.
+   more often than they break anything. If Qt brings a newer ICU or `opengl32sw.dll`, update
+   `ICU.txt`, `Mesa.txt` and `LLVM.txt` in `packaging/licenses` too.
 5. Upgrade an existing install once by hand. The installer removes the Python runtime it
    replaces, and that step depends on the version number.
 
