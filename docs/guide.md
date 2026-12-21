@@ -25,7 +25,7 @@ computer awake with UsageLoop running. Each successful start uses a small real
 Codex request. **Schedule status** on the Dashboard shows
 [what happens next](#check-that-a-schedule-is-ready).
 
-![Weekly routine settings with weekday and weekend start times](screenshots/1.8.1/weekly.png)
+![Weekly routine settings with weekday and weekend start times](screenshots/1.8.2/weekly.png)
 
 - **Weekdays** and **Weekends** each hold one first-start time. Set the time,
   press **Apply Mon–Fri** or **Apply Sat–Sun**, and the button confirms with
@@ -408,15 +408,15 @@ alone would report Codex as missing on a machine that clearly has it.
 
 Download the archive and matching checksum:
 
-- [UsageLoop-1.8.1-linux-x86_64.tar.gz](https://github.com/benthompsondev/usageloop/releases/download/v1.8.1/UsageLoop-1.8.1-linux-x86_64.tar.gz)
-- [UsageLoop-1.8.1-linux-x86_64.tar.gz.sha256](https://github.com/benthompsondev/usageloop/releases/download/v1.8.1/UsageLoop-1.8.1-linux-x86_64.tar.gz.sha256)
+- [UsageLoop-1.8.2-linux-x86_64.tar.gz](https://github.com/benthompsondev/usageloop/releases/download/v1.8.2/UsageLoop-1.8.2-linux-x86_64.tar.gz)
+- [UsageLoop-1.8.2-linux-x86_64.tar.gz.sha256](https://github.com/benthompsondev/usageloop/releases/download/v1.8.2/UsageLoop-1.8.2-linux-x86_64.tar.gz.sha256)
 
 From the folder containing both downloads:
 
 ```bash
-sha256sum -c UsageLoop-1.8.1-linux-x86_64.tar.gz.sha256
-tar -xzf UsageLoop-1.8.1-linux-x86_64.tar.gz
-cd UsageLoop-1.8.1-linux-x86_64
+sha256sum -c UsageLoop-1.8.2-linux-x86_64.tar.gz.sha256
+tar -xzf UsageLoop-1.8.2-linux-x86_64.tar.gz
+cd UsageLoop-1.8.2-linux-x86_64
 ./UsageLoop/UsageLoop
 ```
 
@@ -501,7 +501,7 @@ five hours of continuous model work. The weekly limit still applies. OpenAI
 controls these limits, and account behavior can change; check the limits your
 Codex app actually shows.
 
-![UsageLoop dashboard with usage and schedules](screenshots/1.8.1/dashboard.png)
+![UsageLoop dashboard with usage and schedules](screenshots/1.8.2/dashboard.png)
 
 The dashboard shows:
 
