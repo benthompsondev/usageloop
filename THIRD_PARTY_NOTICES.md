@@ -14,6 +14,27 @@ UsageLoop uses Qt and PySide6 unmodified, as separate library files in the
 `_internal` folder. You can replace them with your own compatible build.
 Python's license page also lists the smaller libraries that come with it.
 
+### Linux system libraries
+
+The Linux download also carries shared libraries copied unchanged from the
+Ubuntu 24.04 packages on the build machine, so the app runs on desktops that
+don't have them. Each keeps its own license, and each is a separate file in
+`_internal` that you can replace with your own compatible build. Ubuntu
+publishes the source of every package at
+[packages.ubuntu.com](https://packages.ubuntu.com/noble/) (search by library).
+
+| Libraries | License |
+| --- | --- |
+| GTK 3, GDK, GDK-Pixbuf, ATK, AT-SPI, GLib, Pango, Cairo, Graphite2, libthai, libdatrie, FriBidi, libgcrypt, libgpg-error, libsystemd, libblkid, libmount, libselinux* | LGPL 2.0 or 2.1, or later (Cairo and Graphite2 also offer MPL; *libselinux: public domain) |
+| GCC runtime (libstdc++, libgcc_s) | GPL 3.0 with the GCC Runtime Library Exception |
+| X11 and XCB libraries, xkbcommon, libepoxy, libffi, Expat, HarfBuzz, Pixman, libbsd, libmd, Kerberos (krb5, k5crypto, com_err), keyutils*, libcap, libuuid | MIT or BSD style (*keyutils: LGPL 2.1) |
+| D-Bus | AFL 2.1 or GPL 2.0 |
+| ICU | Unicode License |
+| zlib, bzip2, libpng, libjpeg-turbo, xz, lz4, zstd, Brotli, PCRE2, libgbm (Mesa) | zlib, BSD or MIT style |
+
+From 1.8.2 the Linux download leaves out fontconfig and FreeType and uses the
+host's own copies, which every Linux desktop has.
+
 ## CCLimitPing
 
 Codex Window Sentinel's earlier interactive trigger strategy and bounded
