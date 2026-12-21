@@ -677,6 +677,71 @@ class Scheduling(unittest.TestCase):
         self.assertNotIn("the result is unclear", self.shown())
         self.assertIn("Next start: Tomorrow at 4:00 AM", self.shown())
 
+    def test_a_renewed_window_on_the_known_clock_ends_the_hold_when_the_five_hours_do(self):
+        """Google renews the window the unclear start opened. Seen before or after the hold
+        ends, that window fits the schedule's own clock, so the next look clears it."""
+        for seen in ("before", "after"):
+            with self.subTest(seen=seen):
+                self.google = Google(at(14, 12))
+                self.google.renews = True
+                self.history.path.unlink(missing_ok=True)
+                self.unclear_morning(accepts=True)
+                ends = self.panel.waiting_on.until
+                renewal = self.google.reset + self.google.fast
+                self.until(renewal - 60)
+                self.panel.recheck_at = renewal + 30 if seen == "before" else ends + 20
+                self.until(ends + 180)
+                self.assertNotIn("the result is unclear", self.shown())
+                self.assertIsNone(self.history.hold(TAG))
+                self.assertEqual(1, len(self.google.starts))
+
+    def test_a_window_renewed_while_an_unclear_start_held_things_up_still_gets_its_start(self):
+        """Left alone, Google takes that window back within the hour and the next four hours have none."""
+        for mode, look in ((CONTINUOUS, False), (CONTINUOUS, True), (WEEKLY, False), (WEEKLY, True)):
+            with self.subTest(mode=mode, look=look):
+                self.google = Google(at(15, 3, 30) if mode == CONTINUOUS else at(14, 12))
+                self.history.path.unlink(missing_ok=True)
+                if mode == CONTINUOUS:
+                    self.google.open(1)
+                    self.google.renews = True
+                    self.google.result, self.google.accepts = "headless_timeout", True
+                    self.open_app(mode=mode)
+                    self.until(at(15, 4, 45))
+                    self.google.result, self.google.accepts = "headless_success", False
+                else:
+                    self.google.renews = True
+                    self.unclear_morning(accepts=True, mode=mode)
+                renewal, ends = self.google.reset + self.google.fast, self.panel.waiting_on.until
+                if look:
+                    self.until(renewal - 60)
+                    self.panel.recheck_at = renewal + 120  # an hourly look sees the renewal first
+                self.until(renewal + HOUR)
+                self.assertEqual(2, len(self.google.starts), self.started())
+                self.assertLess(ends, self.google.starts[1], self.started())
+                self.assertLess(self.google.starts[1], ends + 5 * 60, self.started())
+                self.assertEqual(["failed_guarded", "verified"], self.states())
+                self.assertEqual((int(renewal - self.google.fast + 5 * HOUR), False),
+                                 (self.google.reset, self.google.full))  # Google's own end, now in use
+
+    def test_a_look_at_a_renewed_window_does_not_cost_the_chosen_start(self):
+        """The person's own window ended just before the chosen time and Google renewed it.
+        Checking in between must not turn that renewal into a reason to skip."""
+        for mode, look in ((DAILY, "review"), (DAILY, "sync"), (WEEKLY, "review")):
+            with self.subTest(mode=mode, look=look):
+                self.google = Google(at(14, 12))
+                self.history.path.unlink(missing_ok=True)
+                self.google.renews, self.google.reset = True, int(at(15, 3, 25))
+                self.open_app(mode=mode)
+                self.until(at(15, 2))
+                self.panel.run("review")  # the schedule sees the person's window
+                self.tick()
+                self.until(at(15, 3, 40))
+                self.panel.run(look)
+                self.tick()
+                self.until(at(15, 5))
+                self.assertEqual((["15 04:00"], ["verified"]), (self.started(), self.states()))
+                self.assertEqual((int(at(15, 8, 25)), False), (self.google.reset, self.google.full))
+
     def test_cancelling_after_the_request_went_out_still_gets_the_check_it_promises(self):
         self.google.now = at(15, 3)
         self.open_app(mode=DAILY)

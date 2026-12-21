@@ -266,6 +266,12 @@ class SchedulingTests(unittest.TestCase):
         next_reset = first + 18000
         original = self.cli.read_usage
         self.cli.read_usage = lambda: (Bucket("5h", 100, next_reset), Bucket("weekly", 99.985, 1800600000))
+        # Google takes an unused renewal back within the hour, so a look that early
+        # leaves the schedule's clock alone and a start can still use the window.
+        early = self.runner().run("sync")
+        self.assertEqual(("already_anchored", next_reset, False), (early.status, early.reset_at, early.sent))
+        self.assertEqual(first, self.history.latest_reset())
+        self.cli.now = first + 3660
         result = self.runner().run("sync")
         self.assertEqual(("provider_continued", next_reset, False), (result.status, result.reset_at, result.sent))
         self.assertEqual(next_reset, self.history.latest_reset())
@@ -290,7 +296,8 @@ class SchedulingTests(unittest.TestCase):
         self.assertEqual("unused_window", self.runner().run("review").status)
         self.assertEqual(prior, self.history.latest_reset())
         candidate = prior + 18000
-        self.assertEqual("provider_continued", self.runner().run("review").status)
+        self.assertEqual("already_anchored", self.runner().run("review").status)
+        self.assertEqual(prior, self.history.latest_reset())
         self.assertFalse(self.history.reviewed(self.history.trigger_attempts()[0], candidate))
         self.assertEqual("needs_review", self.runner().run("bootstrap").status)
         self.assertEqual(1, self.cli.sends)
@@ -377,6 +384,9 @@ class SchedulingTests(unittest.TestCase):
         self.runner().run("sync")
         self.cli.now = first + 18065
         self.cli.read_usage = lambda: (Bucket("5h", 100, first + 36000), Bucket("weekly", 91, 1800600000))
+        self.assertEqual("already_anchored", self.runner().run("sync").status)  # in its first hour
+        self.assertEqual(first, self.history.latest_reset())
+        self.cli.now = first + 18000 + 3700
         self.assertEqual("clock_recovered", self.runner().run("sync").status)
         self.assertEqual(first + 36000, self.history.latest_reset())
         self.assertEqual(["agy_clock_recovered", "agy_observed_activity"],
@@ -399,7 +409,7 @@ class SchedulingTests(unittest.TestCase):
         self.cli.now = self.cli.reset + 65
         self.runner().run("bootstrap", due=lambda: True)
         reset = self.cli.reset
-        self.cli.now = reset + 65
+        self.cli.now = reset + 3700  # a renewal still there after its first hour
         self.cli.read_usage = lambda: (Bucket("5h", 100, reset+18000), Bucket("weekly", 95, 1800600000))
         self.runner().run("sync")
         self.assertEqual(["agy_provider_continued", "scheduled", "manual"],

@@ -462,11 +462,13 @@ class AgyOperationRunner:
                 self._record(observations, classification)
                 return Outcome("not_eligible")
             if reset == prior:
+                # The window the schedule already follows, so it can end a hold like any running one.
+                self.history.release_holds(observations[0].observed_at)
                 return Outcome("already_anchored", reset)
             gap = reset - prior if prior else 0
             contradicts = bool(prior) and observations[0].observed_at < prior
-            if (mode in {"rollover", "bootstrap"} and not contradicts
-                    and reset > latest.observed_at + FIVE_HOUR_WINDOW_SECONDS - UNUSED_LIFE):
+            fresh = reset > latest.observed_at + FIVE_HOUR_WINDOW_SECONDS - UNUSED_LIFE
+            if mode in {"rollover", "bootstrap"} and not contradicts and fresh:
                 self._record(observations, classification)
                 self.history.release_holds(observations[0].observed_at)
                 return self._start(mode, boundary, due, first, latest, renewed=reset)
@@ -477,6 +479,11 @@ class AgyOperationRunner:
                 # to tie it to, it stays out of the schedule's own clock.
                 return Outcome("not_eligible" if contradicts else "unused_window")
             self._record(observations, classification)
+            self.history.release_holds(observations[0].observed_at)
+            if fresh:
+                # Google takes a window like this back within the hour unless it is used. Taking
+                # it as the schedule's clock now would move past the start still due in it.
+                return Outcome("already_anchored", reset)
             status = "provider_continued" if gap == FIVE_HOUR_WINDOW_SECONDS else "clock_recovered"
             self.history.record_clock("agy_" + status, reset, latest.observed_at, prior)
             return Outcome(status, reset)
