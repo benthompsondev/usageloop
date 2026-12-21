@@ -6,6 +6,8 @@ import sys
 root = Path(SPEC).resolve().parents[1]
 sys.path.insert(0, str(root / "src"))
 from sentinel.product import PRODUCT
+sys.path.insert(0, str(root / "packaging"))
+from bundle_licenses import license_files
 
 name = Path(PRODUCT.executable_name).stem
 
@@ -22,6 +24,14 @@ a = Analysis(
     noarchive=False,
     optimize=1,
 )
+# fontconfig reads the host's /etc/fonts, so it has to be the host's own build:
+# with Ubuntu's copy, 1.8.0 logged 90 configuration warnings on Arch. FreeType
+# goes with it so the host's matching pair is used, and older bundled libraries
+# only ever meet a newer one. Both are on every Linux desktop.
+HOST_LIBRARIES = ("libfontconfig.so", "libfreetype.so")
+a.binaries = [entry for entry in a.binaries
+              if not Path(entry[0]).name.startswith(HOST_LIBRARIES)]
+a.datas += license_files(a.binaries)
 pyz = PYZ(a.pure)
 
 exe = EXE(

@@ -4,7 +4,8 @@ from __future__ import annotations
 
 from typing import Callable
 
-from PySide6.QtCore import QObject, QRunnable, QThreadPool, Qt, Signal
+from PySide6.QtCore import QObject, QRunnable, QThreadPool, Qt, QUrl, Signal
+from PySide6.QtGui import QDesktopServices
 from PySide6.QtWidgets import (
     QApplication,
     QFrame,
@@ -19,6 +20,7 @@ from PySide6.QtWidgets import (
 from .i18n import tr
 
 from .host import platform_label
+from .install_ownership import Installation, detect_installation
 from .linux_update import (
     LinuxUpdateError,
     StagedUpdate,
@@ -36,6 +38,19 @@ from .updates import (
     UpdateError,
     VerifiedInstaller,
 )
+
+
+def package_update_text(manager: str | None) -> str:
+    """How to update a copy a package manager owns. The app never runs these."""
+    if manager == "aur":
+        return tr("This copy came from the AUR package usageloop-bin. Update it with your AUR "
+                  "helper, or rebuild the package. UsageLoop won’t install updates here, so you "
+                  "don’t end up with a second copy.")
+    if manager == "scoop":
+        return tr("Scoop installed this copy. Quit UsageLoop, then run “scoop update usageloop”. "
+                  "UsageLoop won’t install updates here, so you don’t end up with a second copy.")
+    return tr("A package manager installed this copy. Update it the same way you installed it. "
+              "UsageLoop won’t install updates here, so you don’t end up with a second copy.")
 
 
 class UpdateSignals(QObject):
@@ -74,6 +89,7 @@ class UpdatePanel(QFrame):
         parent: QWidget | None = None,
         platform_name: str | None = None,
         managed_install: bool | None = None,
+        installation: Installation | None = None,
     ):
         super().__init__(parent)
         self.setObjectName("surfaceCard")
@@ -93,6 +109,9 @@ class UpdatePanel(QFrame):
         self.managed_install = (
             is_managed_install() if managed_install is None else managed_install
         )
+        # A package manager's copy, or a Windows copy that setup didn't
+        # install, is never handed an installer: that adds a second copy.
+        self.installation = installation or detect_installation()
         self.artifact_noun = "installer" if self.is_windows else "update"
 
         layout = QVBoxLayout(self)
@@ -116,6 +135,8 @@ class UpdatePanel(QFrame):
         self.state_label = QLabel(tr("No update check has run."))
         self.state_label.setObjectName("updateState")
         self.state_label.setWordWrap(True)
+        # Update instructions can include a command to copy.
+        self.state_label.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
         layout.addWidget(self.state_label)
         self.notes_label = QLabel()
         self.notes_label.setTextFormat(Qt.TextFormat.PlainText)
@@ -139,8 +160,11 @@ class UpdatePanel(QFrame):
         layout.addWidget(self.notes_label)
 
     def _primary_action(self) -> None:
-        if self.state in {"idle", "latest", "error", "no_release"}:
+        if self.state in {"idle", "latest", "error", "no_release", "package"}:
             self.start_check()
+        elif self.state == "portable":
+            if self.release is not None:
+                QDesktopServices.openUrl(QUrl(self.release.page_url))
         elif self.state == "available":
             self.start_download()
         elif self.state == "downloaded":
@@ -173,7 +197,7 @@ class UpdatePanel(QFrame):
         self.action_button.setText(tr("Copied"))
 
     def start_check(self) -> None:
-        if self.state not in {"idle", "latest", "error", "no_release"}:
+        if self.state not in {"idle", "latest", "error", "no_release", "package", "portable"}:
             return
         self._set_busy("checking", tr("Checking GitHub…"))
         worker = UpdateWorker("check", self.updater.check)
@@ -281,9 +305,23 @@ class UpdatePanel(QFrame):
                 return
             release = result.release
             self.release = release
-            self._set_state(
-                "available", (tr('Version {0} is available.').format(release.version)), status="success"
-            )
+            available = tr('Version {0} is available.').format(release.version)
+            if self.installation.kind == "package":
+                self._set_state("package", available + "\n\n" + package_update_text(self.installation.manager),
+                                status="success")
+                self.action_button.setText(tr("Check again"))
+                self.dismiss_button.setVisible(True)
+                return
+            if self.is_windows and self.installation.kind == "portable":
+                self._set_state("portable", available + "\n\n" + tr(
+                    "Setup didn’t install this copy, so UsageLoop can’t update it in place. The "
+                    "installer on the release page adds a separate copy. If you use it, quit "
+                    "UsageLoop first and delete this copy afterwards. Your settings and history "
+                    "are kept."), status="success")
+                self.action_button.setText(tr("Open release page"))
+                self.dismiss_button.setVisible(True)
+                return
+            self._set_state("available", available, status="success")
             if release.notes:
                 self.notes_label.setText(
                     tr("What changed\n") + "\n".join(f'• {note}' for note in release.notes)
@@ -318,13 +356,16 @@ class UpdatePanel(QFrame):
                 )
                 self.action_button.setText(tr("Install and restart"))
             else:
-                # Not our installation to replace. Say exactly what to run.
+                # Not our installation to replace. Say exactly what to run,
+                # and that it installs a separate copy rather than this one.
                 self._set_state(
                     "manual",
                     tr("Update downloaded and its SHA-256 checksum matched the release. This "
-                    "copy is not the one install.sh manages, so finish it yourself:\n\n")
-                    + " ".join(install_command(result))
-                    + tr("\n\nQuit UsageLoop first. Your settings and history are kept."),
+                    "copy isn’t the one install.sh manages, so this command installs a "
+                    "separate copy in {0}:").format(default_install_prefix())
+                    + "\n\n" + " ".join(install_command(result)) + "\n\n"
+                    + tr("Quit UsageLoop first. Then remove this copy, and turn on launch at "
+                         "sign-in in the new one if you use it. Your settings and history are kept."),
                     status="success",
                 )
                 self.action_button.setText(tr("Copy command"))

@@ -9,7 +9,7 @@ from PySide6.QtWidgets import (
 
 from .i18n import format_datetime, tr
 
-from .history import HistoryStateError, SafeHistory
+from .history import HistoryStateError, SafeHistory, window_seen
 from .ui_components import HeaderTile, StatusPill, page_scroll, set_button_icon
 
 
@@ -40,6 +40,32 @@ START_OUTCOMES = {
         "The start could not be confirmed. UsageLoop will not retry this attempt because a request may have been sent.",
     ),
 }
+
+
+# A window running after the send is shown as seen, not as UsageLoop's start:
+# Codex's readings can't always tell this request from another client's.
+WINDOW_SEEN = (
+    "Seen", "info",
+    "A five-hour window was running after this request, but UsageLoop couldn’t confirm which request started it. This attempt won’t be retried.",
+)
+
+
+def start_outcome(attempt) -> tuple[str, str, str]:
+    """Pill, tone and translated detail for one saved Codex start."""
+    status, tone, detail = WINDOW_SEEN if window_seen(attempt) else START_OUTCOMES[attempt.state]
+    detail = tr(detail)
+    reset = attempt.window_reset_at
+    if reset is not None and attempt.state in {"verified", "failed_guarded"} and attempt.observed_state == "ANCHORED":
+        detail += " · " + tr("Resets at {0}").format(_reset_time(reset, attempt.updated_at))
+    return status, tone, detail
+
+
+def _reset_time(reset: float, at: float) -> str:
+    try:
+        when, then = datetime.fromtimestamp(reset), datetime.fromtimestamp(at)
+    except (OSError, OverflowError, ValueError):
+        return tr("Time unavailable")
+    return format_datetime(when, "%I:%M %p" if when.date() == then.date() else "%a, %b %d at %I:%M %p")
 
 
 def activity_time(timestamp: float) -> str:
@@ -134,7 +160,7 @@ class RecentStartsDialog(QDialog):
             name.setWordWrap(True)
             header.addWidget(name)
             header.addStretch()
-            status, tone, detail = START_OUTCOMES[attempt.state]
+            status, tone, detail = start_outcome(attempt)
             pill = StatusPill()
             pill.set_status(status, tone)
             header.addWidget(pill)

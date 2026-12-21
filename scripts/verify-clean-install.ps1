@@ -1,5 +1,5 @@
 param(
-    [ValidateSet('fresh', '0.9.1', '1.0.0', '1.0.1', '1.0.2', '1.1.2', '1.1.3', '1.1.4', '1.2.0', '1.3.0', '1.3.2', '1.3.3', '1.3.8', '1.3.9', '1.4.0', '1.4.1', '1.5.1', '1.5.2', '1.5.3', '1.6.0', '1.6.1', '1.6.2', '1.7.0', '1.7.1', '1.7.2', '1.8.0', 'rollback', 'recent-chain', 'legacy-chain', 'broken-registration')]
+    [ValidateSet('fresh', '0.9.1', '1.0.0', '1.0.1', '1.0.2', '1.1.2', '1.1.3', '1.1.4', '1.2.0', '1.3.0', '1.3.2', '1.3.3', '1.3.8', '1.3.9', '1.4.0', '1.4.1', '1.5.1', '1.5.2', '1.5.3', '1.6.0', '1.6.1', '1.6.2', '1.7.0', '1.7.1', '1.7.2', '1.8.0', '1.8.1', 'rollback', 'recent-chain', 'legacy-chain', 'broken-registration')]
     [string]$Scenario = 'fresh',
     [string[]]$PreviousInstallers = @(),
     [switch]$SkipDesktopActivation
@@ -28,7 +28,7 @@ $shortcutDir = Join-Path $env:APPDATA "Microsoft\Windows\Start Menu\Programs\$($
 $shortcut = Join-Path $shortcutDir "$($product.display_name).lnk"
 $legacyStartMenu = Join-Path $env:APPDATA "Microsoft\Windows\Start Menu\Programs\$($product.legacy_install_folder)"
 $fixtureMarker = 'windows_install_acceptance_fixture'
-$verifyEnabledAutomation = $Scenario -in @('1.3.9', '1.4.0', '1.4.1', '1.5.1', '1.5.2', '1.5.3', '1.6.0', '1.6.1', '1.6.2', '1.7.0', '1.7.1', '1.7.2', '1.8.0')
+$verifyEnabledAutomation = $Scenario -in @('1.3.9', '1.4.0', '1.4.1', '1.5.1', '1.5.2', '1.5.3', '1.6.0', '1.6.1', '1.6.2', '1.7.0', '1.7.1', '1.7.2', '1.8.0', '1.8.1')
 $evidenceDir = Join-Path $repoRoot 'artifacts\install-acceptance'
 
 # This destructive acceptance test belongs on an empty disposable Windows user.
@@ -61,7 +61,7 @@ function Invoke-Installer([string]$Path) {
     $installedExe = Join-Path $registration.InstallLocation.TrimEnd('\') $product.executable_name
     $exeVersion = (Get-Item -LiteralPath $installedExe).VersionInfo.ProductVersion.Trim()
     Write-Output "Installed $version : executable=$exeVersion; DisplayVersion=$($registration.DisplayVersion)"
-    if ($Scenario -in @('1.1.2', '1.1.3', '1.4.1', '1.5.1', '1.5.2', '1.5.3', '1.6.0', '1.6.1', '1.6.2', '1.7.0', '1.7.1', '1.7.2', '1.8.0', 'rollback', 'recent-chain') -and
+    if ($Scenario -in @('1.1.2', '1.1.3', '1.4.1', '1.5.1', '1.5.2', '1.5.3', '1.6.0', '1.6.1', '1.6.2', '1.7.0', '1.7.1', '1.7.2', '1.8.0', '1.8.1', 'rollback', 'recent-chain') -and
         ($exeVersion -ne $version -or $registration.DisplayVersion -ne $version)) {
         throw "Version registration mismatch after installing $version. See $log."
     }
@@ -322,6 +322,12 @@ if ($displayIcon.TrimEnd('\') -ne $canonicalExe.TrimEnd('\') -or -not (Test-Path
     throw "DisplayIcon is invalid: $($entry.DisplayIcon)"
 }
 $uninstallTarget = [regex]::Match($entry.UninstallString, '^"([^"]+)"').Groups[1].Value
+# The app reads this file as proof that Setup owns the copy. Without it the
+# in-app updater would stop offering updates.
+if (-not (Get-ChildItem -LiteralPath $canonicalDir -Filter 'unins*.dat' -File |
+    Where-Object Name -Match '^unins\d{3}\.dat$')) {
+    throw 'Setup left no uninstaller data beside the app, so the in-app updater would not recognize this copy.'
+}
 if (-not $uninstallTarget -or -not (Test-Path -LiteralPath $uninstallTarget)) {
     throw "Uninstall target is missing: $($entry.UninstallString)"
 }

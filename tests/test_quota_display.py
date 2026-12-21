@@ -95,7 +95,7 @@ class QuotaDisplayTests(unittest.TestCase):
         card = window.provider_cards["codex"]
         self.assertEqual(100, card.usage_bar.value())
         self.assertEqual("CLOCK RUNNING", card.status_label.text())
-        self.assertIn("never confirmed", card.detail_label.text())
+        self.assertIn("won’t send another start while this window runs", card.detail_label.text())
         self.assertEqual("GUARDED", window.controller.states["codex"].outcome_category)
         self.assertEqual("ANCHOR_NOT_VERIFIED", window.controller.states["codex"].last_action)
         self.assertTrue(card.action_button.isHidden())

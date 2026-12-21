@@ -18,6 +18,7 @@ from .product import PRODUCT
 from .providers import CodexProvider
 from .single_instance import ActivationChannel, InstanceCoordinator, SingleInstanceGuard
 from .startup import create_startup_manager, reconcile_startup_preference
+from .install_ownership import detect_installation, startup_executable
 
 
 def create_parser() -> argparse.ArgumentParser:
@@ -114,7 +115,7 @@ def main(argv: list[str] | None = None) -> int:
     def finish_startup(detections: dict[str, ProviderViewState]) -> None:
         nonlocal shell
         controller.start(detections)
-        startup = create_startup_manager(str(Path(sys.executable).resolve()))
+        startup = create_startup_manager(startup_executable(detect_installation()))
         try:
             normalized_startup = reconcile_startup_preference(
                 controller.settings.start_with_windows, startup

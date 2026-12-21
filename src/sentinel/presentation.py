@@ -117,13 +117,12 @@ def operational_presentation(
                 and state.reset_at is not None and state.reset_at > now):
             # A later read-only check can prove a running clock without proving
             # that the earlier request caused it. Never rewrite that attempt.
-            return make("active_window_guarded", tr("A five-hour window is running"),
-                        tr("Read-only checks confirmed this reset clock. The earlier start was never confirmed."),
+            return make("active_window_guarded", tr("Window active"),
+                        tr("UsageLoop detected an active window but couldn’t confirm which request started it."),
                         "info", tr("CLOCK RUNNING"), format_countdown(state.reset_at, now),
-                        tr("The earlier start was never confirmed. It isn’t sent again while this window runs."),
+                        tr("UsageLoop won’t send another start while this window runs."),
                         _active_window_next_action(settings, state.reset_at, now),
-                        tray=tr("Clock running · {0} left · Earlier start unconfirmed").format(
-                            format_countdown(state.reset_at, now)))
+                        tray=tr("Window active · {0} left").format(format_countdown(state.reset_at, now)))
         return make("guarded", tr("Start outcome is unconfirmed"),
                     tr("Codex may have received the last start, but the result is unclear. UsageLoop won’t send another until that window would be over."),
                     "warning", tr("WAITING"), tr("Start not confirmed"), state.detail,

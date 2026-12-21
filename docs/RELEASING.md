@@ -117,6 +117,30 @@ sha256sum dist/UsageLoop-*-linux-x86_64.tar.gz
 Both runs must print the same hash. A different commit gives a different hash,
 which is expected.
 
+### What the Linux build checks
+
+`build-linux.sh` runs `scripts/check_linux_bundle.py` on the bundle and stops if
+any library carries a search path outside the bundle, or if fontconfig or FreeType
+got bundled. It also prints facts it doesn't judge:
+
+- **glibc floor.** 2.38, set by the Ubuntu 24.04 libraries PyInstaller copies in
+  (GTK, GLib, libstdc++, OpenSSL and others) and by the build's Python. Building
+  on an older Ubuntu would lower it, at the cost of older libraries in the bundle.
+- **PIE and RELRO.** The `UsageLoop` launcher is PyInstaller's prebuilt
+  bootloader: not position independent, partial RELRO. The Python interpreter,
+  Qt and every other library are shared objects and load at random addresses as
+  usual. In 1.8.1, 106 of 214 files didn't have full RELRO: the launcher, all 50
+  from the build's Python, 44 Ubuntu libraries and 11 from the PySide6 wheel.
+  These are build flags of upstream binaries, not bugs found in them. Changing
+  them means building the bootloader, Python and Qt from source, which this
+  project doesn't do.
+
+The same script reads a published archive:
+
+```bash
+python scripts/check_linux_bundle.py UsageLoop-<version>-linux-x86_64.tar.gz
+```
+
 Then, on a machine with Codex installed and signed in:
 
 1. Extract the archive and run `./UsageLoop/UsageLoop` directly.
