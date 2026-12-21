@@ -462,6 +462,8 @@ class AgyOperationRunner:
                 self._record(observations, classification)
                 return Outcome("not_eligible")
             if reset == prior:
+                # The window the schedule already follows, so it can end a hold like any running one.
+                self.history.release_holds(observations[0].observed_at)
                 return Outcome("already_anchored", reset)
             gap = reset - prior if prior else 0
             contradicts = bool(prior) and observations[0].observed_at < prior
@@ -479,6 +481,7 @@ class AgyOperationRunner:
             self._record(observations, classification)
             status = "provider_continued" if gap == FIVE_HOUR_WINDOW_SECONDS else "clock_recovered"
             self.history.record_clock("agy_" + status, reset, latest.observed_at, prior)
+            self.history.release_holds(observations[0].observed_at)
             return Outcome(status, reset)
         self._record(observations, classification)
         if classification.state == "ANCHORED" and classification.confidence == "high":

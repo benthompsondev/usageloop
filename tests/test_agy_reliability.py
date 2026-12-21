@@ -677,6 +677,24 @@ class Scheduling(unittest.TestCase):
         self.assertNotIn("the result is unclear", self.shown())
         self.assertIn("Next start: Tomorrow at 4:00 AM", self.shown())
 
+    def test_a_renewed_window_on_the_known_clock_ends_the_hold_when_the_five_hours_do(self):
+        """Google renews the window the unclear start opened. Seen before or after the hold
+        ends, that window fits the schedule's own clock, so the next look clears it."""
+        for seen in ("before", "after"):
+            with self.subTest(seen=seen):
+                self.google = Google(at(14, 12))
+                self.google.renews = True
+                self.history.path.unlink(missing_ok=True)
+                self.unclear_morning(accepts=True)
+                ends = self.panel.waiting_on.until
+                renewal = self.google.reset + self.google.fast
+                self.until(renewal - 60)
+                self.panel.recheck_at = renewal + 30 if seen == "before" else ends + 20
+                self.until(ends + 180)
+                self.assertNotIn("the result is unclear", self.shown())
+                self.assertIsNone(self.history.hold(TAG))
+                self.assertEqual(1, len(self.google.starts))
+
     def test_cancelling_after_the_request_went_out_still_gets_the_check_it_promises(self):
         self.google.now = at(15, 3)
         self.open_app(mode=DAILY)
