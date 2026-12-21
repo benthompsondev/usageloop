@@ -60,6 +60,27 @@ rm -f "dist/$archive_name" "dist/$archive_name.sha256"
 # the archive: Qt rounds a few edge pixels differently on different processors.
 "$python_bin" -m PyInstaller --noconfirm --clean packaging/UsageLoop-linux.spec
 
+# The build's Python is compiled with a library search path into its own
+# install folder on the build machine (/opt/hostedtoolcache/... in CI). On a
+# user's machine that folder shouldn't exist, but if it did, its libraries
+# would be searched before the bundled ones. Keep only paths inside the bundle.
+if ! command -v patchelf >/dev/null; then
+  echo "patchelf is required to build the Linux bundle (apt install patchelf)." >&2
+  exit 1
+fi
+while IFS= read -r -d '' file; do
+  search_path="$(patchelf --print-rpath "$file" 2>/dev/null)" || continue
+  [[ -n "$search_path" ]] || continue
+  kept="$(tr ':' '\n' <<<"$search_path" | grep '^\$ORIGIN' | paste -sd: - || true)"
+  [[ "$kept" == "$search_path" ]] && continue
+  if [[ -n "$kept" ]]; then
+    patchelf --set-rpath "$kept" "$file"
+  else
+    patchelf --remove-rpath "$file"
+  fi
+done < <(find dist/UsageLoop -type f \( -name '*.so*' -o -path 'dist/UsageLoop/UsageLoop' \) -print0 | sort -z)
+"$python_bin" scripts/check_linux_bundle.py dist/UsageLoop
+
 bundle_root="dist/linux/$bundle_name"
 mkdir -p "$bundle_root"
 cp -a "dist/UsageLoop" "$bundle_root/UsageLoop"

@@ -6,7 +6,8 @@ five-hour window if you want.
 Requirements
 ------------
 - A recent x86_64 Linux desktop with X11 or Wayland, such as Ubuntu 24.04.
-  The bundled Python needs a newer glibc than Debian 12 provides.
+  The bundled Python needs a newer glibc than Debian 12 provides. Fonts
+  come from the system's fontconfig, which every desktop has.
 - Codex already installed and signed in: either the ChatGPT desktop app in
   Codex mode or the Codex CLI. UsageLoop finds both on its own, and does not
   need `codex` on PATH.

@@ -22,6 +22,14 @@ a = Analysis(
     noarchive=False,
     optimize=1,
 )
+# fontconfig reads the host's /etc/fonts, so it has to be the host's own build:
+# Ubuntu's copy can't parse newer configuration syntax and fills the log with
+# warnings on rolling distributions. FreeType goes with it so the host's
+# matching pair is used, and older bundled libraries only ever meet a newer one.
+# Both are on every Linux desktop; Qt can't start without them.
+HOST_LIBRARIES = ("libfontconfig.so", "libfreetype.so")
+a.binaries = [entry for entry in a.binaries
+              if not Path(entry[0]).name.startswith(HOST_LIBRARIES)]
 pyz = PYZ(a.pure)
 
 exe = EXE(
