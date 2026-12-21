@@ -25,7 +25,7 @@ computer awake with UsageLoop running. Each successful start uses a small real
 Codex request. **Schedule status** on the Dashboard shows
 [what happens next](#check-that-a-schedule-is-ready).
 
-![Weekly routine settings with weekday and weekend start times](screenshots/1.8.0/weekly.png)
+![Weekly routine settings with weekday and weekend start times](screenshots/1.8.1/weekly.png)
 
 - **Weekdays** and **Weekends** each hold one first-start time. Set the time,
   press **Apply Mon–Fri** or **Apply Sat–Sun**, and the button confirms with
@@ -496,7 +496,7 @@ five hours of continuous model work. The weekly limit still applies. OpenAI
 controls these limits, and account behavior can change; check the limits your
 Codex app actually shows.
 
-![UsageLoop dashboard with usage and schedules](screenshots/1.8.0/dashboard.png)
+![UsageLoop dashboard with usage and schedules](screenshots/1.8.1/dashboard.png)
 
 The dashboard shows:
 

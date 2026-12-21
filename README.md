@@ -21,7 +21,7 @@ sends one small real Codex request from your existing allowance. Leave the app
 running on an awake computer. It checks the clock and weekly limit before
 sending. It can’t add quota, bypass a limit or move an active reset.
 
-![UsageLoop weekly routine with a 6 AM weekday start, 9 AM weekend start, 11 AM reset and overnight pause](docs/screenshots/1.8.0/weekly.png)
+![UsageLoop weekly routine with a 6 AM weekday start, 9 AM weekend start, 11 AM reset and overnight pause](docs/screenshots/1.8.1/weekly.png)
 
 | At a glance (v1.8.1) | Details |
 | --- | --- |
@@ -56,7 +56,7 @@ check **Start history**.
 **Only seeing a weekly limit?** You can track it, but there’s no five-hour
 window to schedule. [Check which limits apply to your plan](https://help.openai.com/en/articles/20001625-understanding-chatgpt-and-codex-shared-usage-limits).
 
-![UsageLoop Dashboard with ChatGPT and Codex, Antigravity and Claude side by side, each with its remaining allowance, reset countdown and weekly limit](docs/screenshots/1.8.0/dashboard.png)
+![UsageLoop Dashboard with ChatGPT and Codex, Antigravity and Claude side by side, each with its remaining allowance, reset countdown and weekly limit](docs/screenshots/1.8.1/dashboard.png)
 
 *UsageLoop on Windows with sample data. Antigravity and Claude are optional.*
 
