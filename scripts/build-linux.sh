@@ -61,9 +61,9 @@ rm -f "dist/$archive_name" "dist/$archive_name.sha256"
 "$python_bin" -m PyInstaller --noconfirm --clean packaging/UsageLoop-linux.spec
 
 # The build's Python is compiled with a library search path into its own
-# install folder on the build machine (/opt/hostedtoolcache/... in CI). On a
-# user's machine that folder shouldn't exist, but if it did, its libraries
-# would be searched before the bundled ones. Keep only paths inside the bundle.
+# install folder on the build machine (/opt/hostedtoolcache/... in CI). Nothing
+# there belongs to UsageLoop on a user's machine, so keep only paths inside the
+# bundle.
 if ! command -v patchelf >/dev/null; then
   echo "patchelf is required to build the Linux bundle (apt install patchelf)." >&2
   exit 1
