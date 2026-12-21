@@ -52,7 +52,8 @@ printf '{"manager": "aur", "launch": "/usr/bin/usageloop"}\n' \
 ## Scoop
 
 Scoop keeps each version in its own folder and points `current` at the newest
-one. Write the marker in `post_install`, so it lands in the version folder:
+one. Write the marker in `post_install`. It goes through that link into the version
+folder:
 
 ```json
 "post_install": [
@@ -62,7 +63,7 @@ one. Write the marker in `post_install`, so it lands in the version folder:
 ]
 ```
 
-`$dir` is the version folder, so its parent holds `current`. A byte-order mark
+`$dir` is `current` by then, so its parent is the folder that holds every version. A byte-order mark
 from Windows PowerShell is fine.
 
 With `launch` pointing at `current\UsageLoop.exe`, a user who turns on launch at
