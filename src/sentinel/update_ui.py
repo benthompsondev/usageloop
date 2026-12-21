@@ -314,9 +314,10 @@ class UpdatePanel(QFrame):
                 return
             if self.is_windows and self.installation.kind == "portable":
                 self._set_state("portable", available + "\n\n" + tr(
-                    "Setup didn’t install this copy, so UsageLoop won’t run the installer here. "
-                    "It would add a second copy. Download the new version from the release page "
-                    "and replace this copy."), status="success")
+                    "Setup didn’t install this copy, so UsageLoop can’t update it in place. The "
+                    "installer on the release page adds a separate copy. If you use it, quit "
+                    "UsageLoop first and delete this copy afterwards. Your settings and history "
+                    "are kept."), status="success")
                 self.action_button.setText(tr("Open release page"))
                 self.dismiss_button.setVisible(True)
                 return

@@ -71,8 +71,8 @@ already have an entry naming a version folder get it rewritten the next time
 UsageLoop starts from `current`.
 
 Scoop's extraction of Setup doesn't create `unins000.dat`, so even without the
-marker 1.8.2 treats that copy as one Setup didn't install. It offers the release
-page instead of running Setup. The marker gives Scoop users the right command.
+marker 1.8.2 treats that copy as one Setup didn't install and never runs Setup
+from it. The marker gives Scoop users the right command.
 
 ## How UsageLoop decides who owns a copy
 
@@ -82,9 +82,9 @@ page instead of running Setup. The marker gives Scoop users the right command.
 3. Windows: `unins000.dat` (or another `unins###.dat`) next to the executable
    means Setup installed it. Setup writes that file and extraction tools don't.
 4. Linux: running from the `install.sh` folder means `install.sh` owns it.
-5. Anything else is a copy nothing owns. On Windows the app points to the release
-   page. On Linux it shows the `install.sh` command and says plainly that it
-   installs a separate copy.
+5. Anything else is a copy nothing owns. On Windows the app links the release page,
+   on Linux it shows the `install.sh` command. Both say plainly that this installs
+   a separate copy and that the old one should be deleted.
 
 ## Moving from a manual install to a package
 
@@ -94,10 +94,11 @@ Nothing moves on its own: UsageLoop never removes another installation.
   beside the app. The packaged copy picks them up as they are.
 - Linux: run `./install.sh --uninstall` from the old archive, or delete
   `~/.local/share/usageloop` and `~/.local/share/applications/usageloop.desktop`.
-  If launch at sign-in was on, turn it off and on again in the packaged copy, or
-  delete `~/.config/autostart/usageloop.desktop`.
-- Windows: uninstall the Setup copy from Settings > Apps. Turn launch at sign-in
-  on again from the Scoop copy so the startup entry names it.
+  Don't skip the second one: it has the same name as the package's menu entry and
+  hides it, so the menu keeps opening the old copy.
+- Windows: uninstall the Setup copy from Settings > Apps.
+- Then open the packaged copy once. If launch at sign-in was on, it points the
+  startup entry at itself.
 
 ## Things to keep stable
 

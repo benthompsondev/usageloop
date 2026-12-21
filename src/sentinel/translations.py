@@ -608,7 +608,7 @@ ZH_CN = {
     "This copy came from the AUR package usageloop-bin. Update it with your AUR helper, or rebuild the package. UsageLoop won’t install updates here, so you don’t end up with a second copy.": "此副本来自 AUR 软件包 usageloop-bin。请使用 AUR 助手更新或重新构建该软件包。UsageLoop 不会在这里安装更新，以免出现第二个副本。",
     "Scoop installed this copy. Quit UsageLoop, then run “scoop update usageloop”. UsageLoop won’t install updates here, so you don’t end up with a second copy.": "此副本由 Scoop 安装。请退出 UsageLoop，然后运行 “scoop update usageloop”。UsageLoop 不会在这里安装更新，以免出现第二个副本。",
     "A package manager installed this copy. Update it the same way you installed it. UsageLoop won’t install updates here, so you don’t end up with a second copy.": "此副本由软件包管理器安装。请用安装时的方式更新。UsageLoop 不会在这里安装更新，以免出现第二个副本。",
-    "Setup didn’t install this copy, so UsageLoop won’t run the installer here. It would add a second copy. Download the new version from the release page and replace this copy.": "此副本不是由安装程序安装的，因此 UsageLoop 不会在这里运行安装程序，否则会多出第二个副本。请从发布页面下载新版本并替换此副本。",
+    "Setup didn’t install this copy, so UsageLoop can’t update it in place. The installer on the release page adds a separate copy. If you use it, quit UsageLoop first and delete this copy afterwards. Your settings and history are kept.": "此副本不是由安装程序安装的，因此 UsageLoop 无法就地更新它。发布页面上的安装程序会另外安装一个独立的副本。如果使用它，请先退出 UsageLoop，安装后再删除此副本。设置和历史记录将保留。",
     "Open release page": "打开发布页面",
     "Update downloaded, its SHA-256 checksum matched the release, and it unpacked cleanly. Installing will close UsageLoop and reopen it.": "更新已下载，SHA-256 校验值一致，且已成功解压。安装时将关闭并重新打开 UsageLoop。",
     "Updates": "更新",

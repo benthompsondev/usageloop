@@ -176,6 +176,8 @@ class OwnershipUpdatePanelTests(unittest.TestCase):
     def test_windows_copy_setup_did_not_install_opens_the_release_page(self):
         panel, updater = self.panel(Installation("portable"), "Windows")
         self.assertEqual("portable", panel.state)
+        # The release page only has Setup, so it must not promise a replacement.
+        self.assertIn("adds a separate copy", panel.state_label.text())
         with patch("sentinel.update_ui.QDesktopServices.openUrl") as opened:
             panel.action_button.click()
         self.assertEqual("https://github.com/benthompsondev/usageloop/releases/tag/v9.9.9",

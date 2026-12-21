@@ -322,6 +322,12 @@ if ($displayIcon.TrimEnd('\') -ne $canonicalExe.TrimEnd('\') -or -not (Test-Path
     throw "DisplayIcon is invalid: $($entry.DisplayIcon)"
 }
 $uninstallTarget = [regex]::Match($entry.UninstallString, '^"([^"]+)"').Groups[1].Value
+# The app reads this file as proof that Setup owns the copy. Without it the
+# in-app updater would stop offering updates.
+if (-not (Get-ChildItem -LiteralPath $canonicalDir -Filter 'unins*.dat' -File |
+    Where-Object Name -Match '^unins\d{3}\.dat$')) {
+    throw 'Setup left no uninstaller data beside the app, so the in-app updater would not recognize this copy.'
+}
 if (-not $uninstallTarget -or -not (Test-Path -LiteralPath $uninstallTarget)) {
     throw "Uninstall target is missing: $($entry.UninstallString)"
 }
