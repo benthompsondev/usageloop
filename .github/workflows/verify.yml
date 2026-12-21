@@ -90,6 +90,9 @@ jobs:
           set -euo pipefail
           root="$(find dist/linux -maxdepth 1 -mindepth 1 -type d | head -1)"
           "$root/UsageLoop/UsageLoop" --help | grep -- --background
+          licenses="$root/UsageLoop/_internal/licenses"
+          test -s "$licenses/LGPL-3.0.txt" && test -s "$licenses/ubuntu/common-licenses/LGPL-2.1"
+          ls "$licenses" "$licenses/ubuntu"
           export XDG_DATA_HOME="$RUNNER_TEMP/data"
           export XDG_CONFIG_HOME="$RUNNER_TEMP/config"
           (cd "$root" && ./install.sh)

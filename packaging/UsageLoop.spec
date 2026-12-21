@@ -6,6 +6,8 @@ import sys
 root = Path(SPEC).resolve().parents[1]
 sys.path.insert(0, str(root / "src"))
 from sentinel.product import PRODUCT
+sys.path.insert(0, str(root / "packaging"))
+from bundle_licenses import license_files
 
 # scripts/build-preview.ps1 passes --preview. Release builds pass nothing.
 preview = "--preview" in sys.argv
@@ -39,6 +41,7 @@ a.binaries = [
     entry for entry in a.binaries
     if Path(entry[0]).name.lower() not in _system_icu_names | _unused_tls_names
 ]
+a.datas += license_files(a.binaries)
 pyz = PYZ(a.pure)
 
 exe = EXE(
