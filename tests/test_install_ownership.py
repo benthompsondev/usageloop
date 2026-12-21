@@ -5,7 +5,7 @@ import json
 import tempfile
 import unittest
 from pathlib import Path
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 from PySide6.QtWidgets import QApplication
 
@@ -169,7 +169,10 @@ class OwnershipUpdatePanelTests(unittest.TestCase):
                     self.assertIn("Version 9.9.9 is available.", panel.state_label.text())
                     self.assertIn(words, panel.state_label.text())
                     self.assertIn("second copy", panel.state_label.text())
+                    panel.thread_pool = Mock()
                     panel.action_button.click()  # Checks again, nothing else.
+                    self.assertEqual("checking", panel.state)
+                    self.assertEqual("check", panel.thread_pool.start.call_args.args[0].action)
                     self.assertEqual(0, updater.downloads)
                     self.assertEqual(0, updater.launches)
 
