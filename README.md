@@ -23,7 +23,7 @@ sending. It can’t add quota, bypass a limit or move an active reset.
 
 ![UsageLoop weekly routine with a 6 AM weekday start, 9 AM weekend start, 11 AM reset and overnight pause](docs/screenshots/1.8.0/weekly.png)
 
-| At a glance (v1.8.0) | Details |
+| At a glance (v1.8.1) | Details |
 | --- | --- |
 | Providers | ChatGPT & Codex (primary), optional Claude Code (monitor-only) & Google Antigravity (Gemini scheduling on Windows only) |
 | Platforms | Windows x64 (unsigned per-user installer), Linux x86_64 (`tar.gz`, Ubuntu 24.04 glibc baseline) |
@@ -173,8 +173,8 @@ and translations.
 
 [windows]: https://github.com/benthompsondev/usageloop/releases/latest/download/UsageLoop-Setup.exe
 [windows-sha]: https://github.com/benthompsondev/usageloop/releases/latest/download/UsageLoop-Setup.exe.sha256
-[linux]: https://github.com/benthompsondev/usageloop/releases/download/v1.8.0/UsageLoop-1.8.0-linux-x86_64.tar.gz
-[linux-sha]: https://github.com/benthompsondev/usageloop/releases/download/v1.8.0/UsageLoop-1.8.0-linux-x86_64.tar.gz.sha256
+[linux]: https://github.com/benthompsondev/usageloop/releases/download/v1.8.1/UsageLoop-1.8.1-linux-x86_64.tar.gz
+[linux-sha]: https://github.com/benthompsondev/usageloop/releases/download/v1.8.1/UsageLoop-1.8.1-linux-x86_64.tar.gz.sha256
 [release]: https://github.com/benthompsondev/usageloop/releases/latest
 [site]: https://benthompsondev.github.io/usageloop/
 [bug]: https://github.com/benthompsondev/usageloop/issues/new?template=bug_report.yml

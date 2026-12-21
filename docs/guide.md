@@ -403,15 +403,15 @@ alone would report Codex as missing on a machine that clearly has it.
 
 Download the archive and matching checksum:
 
-- [UsageLoop-1.8.0-linux-x86_64.tar.gz](https://github.com/benthompsondev/usageloop/releases/download/v1.8.0/UsageLoop-1.8.0-linux-x86_64.tar.gz)
-- [UsageLoop-1.8.0-linux-x86_64.tar.gz.sha256](https://github.com/benthompsondev/usageloop/releases/download/v1.8.0/UsageLoop-1.8.0-linux-x86_64.tar.gz.sha256)
+- [UsageLoop-1.8.1-linux-x86_64.tar.gz](https://github.com/benthompsondev/usageloop/releases/download/v1.8.1/UsageLoop-1.8.1-linux-x86_64.tar.gz)
+- [UsageLoop-1.8.1-linux-x86_64.tar.gz.sha256](https://github.com/benthompsondev/usageloop/releases/download/v1.8.1/UsageLoop-1.8.1-linux-x86_64.tar.gz.sha256)
 
 From the folder containing both downloads:
 
 ```bash
-sha256sum -c UsageLoop-1.8.0-linux-x86_64.tar.gz.sha256
-tar -xzf UsageLoop-1.8.0-linux-x86_64.tar.gz
-cd UsageLoop-1.8.0-linux-x86_64
+sha256sum -c UsageLoop-1.8.1-linux-x86_64.tar.gz.sha256
+tar -xzf UsageLoop-1.8.1-linux-x86_64.tar.gz
+cd UsageLoop-1.8.1-linux-x86_64
 ./UsageLoop/UsageLoop
 ```
 
