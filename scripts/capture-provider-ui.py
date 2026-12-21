@@ -30,6 +30,7 @@ spec = importlib.util.spec_from_file_location("capture_ui", ROOT / "scripts" / "
 capture = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(capture)
 
+from sentinel.install_ownership import Installation
 from sentinel.agy import Bucket  # noqa: E402
 from sentinel.agy_runtime import StartRecord  # noqa: E402
 from sentinel.agy_schedule import AgySchedule  # noqa: E402
@@ -216,6 +217,19 @@ def main() -> int:
     def page(index):
         return lambda preview, window: window.show_page(index)
 
+    def update_found(installation, platform="Windows"):
+        """About, after a check found 9.9.9, for a copy the app doesn't own."""
+        def step(preview, window):
+            from sentinel.updates import ReleaseAsset, ReleaseInfo, UpdateCheckResult
+            panel = window.update_panel
+            panel.installation, panel.platform_name = installation, platform
+            panel.is_windows = platform == "Windows"
+            asset = ReleaseAsset("UsageLoop-Setup.exe", "https://github.com/example")
+            panel._operation_completed("check", UpdateCheckResult("update_available", ReleaseInfo(
+                "9.9.9", (), "https://github.com/benthompsondev/usageloop/releases/tag/v9.9.9", asset, asset)))
+            window.show_page(2)
+        return step
+
     scenes = {
         "one": lambda folder: Preview(folder, now, agy=False, claude=False),
         "two": lambda folder: Preview(folder, now, agy=True, claude=False),
@@ -226,6 +240,9 @@ def main() -> int:
         "weekly": change(lambda p, w: None, weekly_only=True), "schedules-off": change(lambda p, w: None, schedules=False, automation=False),
         "status": change(check), "status-trouble": change(trouble), "welcome": change(welcome, agy=False),
         "history": change(starts), "settings": change(page(1)), "about": change(page(2)),
+        "about-aur": change(update_found(Installation("package", "aur"), "Linux")),
+        "about-scoop": change(update_found(Installation("package", "scoop"))),
+        "about-unowned": change(update_found(Installation("portable"))),
     }
     # The pictures must not depend on how this PC is set to sleep.
     with patch("sentinel.schedule_check.sleep_minutes", side_effect=lambda: sleeps), patch(
