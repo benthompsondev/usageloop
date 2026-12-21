@@ -11,7 +11,9 @@ their own files, and UsageLoop's MIT License applies to the rest.
 | PyInstaller's launcher | [GPL 2.0 with an exception for apps it packages](https://pyinstaller.org/en/stable/license.html) | [pyinstaller.org](https://pyinstaller.org/) |
 
 UsageLoop uses Qt and PySide6 unmodified, as separate library files in the
-`_internal` folder. You can replace them with your own compatible build.
+`_internal` folder. You can replace them with your own compatible build. On Linux
+they come with ICU, under the
+[Unicode License](https://www.unicode.org/license.txt).
 Python's license page also lists the smaller libraries that come with it.
 
 ### Linux system libraries
@@ -29,7 +31,6 @@ publishes the source of every package at
 | GCC runtime (libstdc++, libgcc_s) | GPL 3.0 with the GCC Runtime Library Exception |
 | X11 and XCB libraries, xkbcommon, libepoxy, libffi, Expat, HarfBuzz, Pixman, libbsd, libmd, Kerberos (krb5, k5crypto, com_err), keyutils*, libcap, libuuid | MIT or BSD style (*keyutils: LGPL 2.1) |
 | D-Bus | AFL 2.1 or GPL 2.0 |
-| ICU | Unicode License |
 | zlib, bzip2, libpng, libjpeg-turbo, xz, lz4, zstd, Brotli, PCRE2, libgbm (Mesa) | zlib, BSD or MIT style |
 
 From 1.8.2 the Linux download leaves out fontconfig and FreeType and uses the

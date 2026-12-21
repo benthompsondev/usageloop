@@ -129,9 +129,10 @@ got bundled. It also prints facts it doesn't judge:
 - **PIE and RELRO.** The `UsageLoop` launcher is PyInstaller's prebuilt
   bootloader: not position independent, partial RELRO. The Python interpreter,
   Qt and every other library are shared objects and load at random addresses as
-  usual. About half the libraries, mostly from the PySide6 wheel, don't have full
-  RELRO. These are build flags of upstream binaries, not bugs found in them.
-  Changing them means building the bootloader or Qt from source, which this
+  usual. In 1.8.1, 106 of 214 files didn't have full RELRO: the launcher, all 50
+  from the build's Python, 44 Ubuntu libraries and 11 from the PySide6 wheel.
+  These are build flags of upstream binaries, not bugs found in them. Changing
+  them means building the bootloader, Python and Qt from source, which this
   project doesn't do.
 
 The same script reads a published archive:

@@ -174,6 +174,36 @@ jobs:
             dist/*.tar.gz.sha256
           if-no-files-found: error
 
+  arch-linux-package:
+    # The bundle uses the host's fontconfig and FreeType, so open it where those
+    # are newer than the build machine's.
+    needs: build-linux-package
+    runs-on: ubuntu-24.04
+    container: archlinux:latest
+    steps:
+      - name: Install what a desktop already has
+        run: |
+          pacman -Syu --noconfirm fontconfig freetype2 ttf-dejavu noto-fonts-cjk \
+            libglvnd libxcb wayland libdrm hicolor-icon-theme \
+            xorg-server-xvfb xorg-xauth python
+          pacman -Q glibc fontconfig freetype2
+      - uses: actions/download-artifact@v8
+        with:
+          name: linux-package
+          path: package
+      - name: Open the packaged pages with Arch's font libraries
+        shell: bash
+        run: |
+          set -euo pipefail
+          tar -xzf package/*.tar.gz
+          app="$(echo UsageLoop-*-linux-x86_64/UsageLoop/UsageLoop)"
+          useradd -m sample
+          mkdir evidence && chown sample evidence
+          su sample -c "QT_QPA_PLATFORM=xcb xvfb-run -a -s '-screen 0 1600x1000x24' '$PWD/$app' --ui-acceptance '$PWD/evidence'" 2>&1 | tee app.log
+          python -c 'import json; r=json.load(open("evidence/acceptance.json")); assert r["passed"] and r["qt_platform"] == "xcb"; assert r["languages"][-1]["japanese_glyphs"] > 0'
+          if grep -i fontconfig app.log; then echo 'fontconfig complained.'; exit 1; fi
+          echo 'Opened on Arch with no fontconfig messages.'
+
   repeat-linux-package:
     # Two builds on one machine share a processor, so they can't show a difference
     # that depends on it. This one starts from nothing on a machine of its own.
