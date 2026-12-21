@@ -10,7 +10,7 @@ from typing import Callable
 from .app_state import ProviderViewState, preserve_verified_boundary
 from .classifier import classify
 from .diagnostics import ConnectionStatus
-from .history import SafeHistory
+from .history import SafeHistory, window_seen
 from .monitoring import MonitoringSnapshot, TokenActivity
 from .quota import select_five_hour, select_weekly
 from .transport import (
@@ -293,6 +293,8 @@ def _latest_trigger_action(history: SafeHistory) -> str | None:
     attempts = history.trigger_attempts()
     if not attempts:
         return None
+    if window_seen(attempts[-1]):
+        return "Window seen after start; start not attributed; no retry"
     return {
         "reserved": "Preparing the next window",
         "launch_attempted": "Starting the next window",

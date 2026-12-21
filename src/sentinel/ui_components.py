@@ -21,7 +21,7 @@ from PySide6.QtWidgets import (
 from .i18n import format_datetime, tr, ui_locale
 
 from .app_state import AppSettings, ProviderViewState, format_countdown, next_start
-from .history import SafeHistory, HistoryStateError
+from .history import SafeHistory, HistoryStateError, window_seen
 from .providers import LIGHTWEIGHT_MODEL_UNAVAILABLE_DETAIL
 from .presentation import OperationalPresentation
 from .schedule import (
@@ -1031,6 +1031,13 @@ def automatic_start_history_copy(history: SafeHistory | None, *, now: float) -> 
     if not attempts:
         return tr("Last automatic start: None yet")
     attempt = attempts[-1]
+    when = _schedule_time(attempt.updated_at, now=now)
+    if window_seen(attempt):
+        reset = attempt.window_reset_at
+        outcome = (tr("Window active") + " · " + tr("Resets at {0}").format(
+            format_datetime(_local_datetime(reset, None), "%I:%M %p"))
+            if reset is not None and reset > now else tr("Window seen"))
+        return tr('Last automatic start: {0} · {1}').format(when, outcome)
     outcome = {
         "reserved": tr("Preparing"),
         "launch_attempted": tr("Starting"),
@@ -1039,7 +1046,6 @@ def automatic_start_history_copy(history: SafeHistory | None, *, now: float) -> 
         "failed_recoverable": tr("Stopped before sending"),
         "failed_guarded": tr("Not verified"),
     }[attempt.state]
-    when = _schedule_time(attempt.updated_at, now=now)
     return (tr('Last automatic start: {0} · {1}').format(when, outcome))
 
 

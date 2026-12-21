@@ -73,12 +73,17 @@ class Preview:
     """The real window over a temporary state folder."""
 
     def __init__(self, directory: Path, now: float, *, agy: bool, claude: bool, automation: bool = True,
-                 schedules: bool = True, weekly_only: bool = False, platform: str = "Windows"):
+                 schedules: bool = True, weekly_only: bool = False, platform: str = "Windows",
+                 seen: bool = False):
         self.now = now
         state = ProviderViewState(
             "codex", "Codex", True, True, "Ready", "Fixed reset verified.", "codex-runtime", "0.96.0",
             None if weekly_only else int(now + 102 * 60), now - 60, "Anchor verified", 28, now - 60, 17,
             int(now + 4 * DAY + 6 * HOUR + 600))
+        if seen:
+            # The latest start found a running window it could not attribute.
+            state = replace(state, last_action="ANCHOR_NOT_VERIFIED", outcome_category="GUARDED",
+                            quota_state="ANCHORED")
         provider = capture.PreviewProvider(state)
         provider.history = SafeHistory(directory / "history.jsonl")
         today = int(datetime.fromtimestamp(now).replace(hour=4, minute=0, second=0).timestamp() - now)
@@ -87,6 +92,12 @@ class Preview:
                 mode="rollover", idempotency_key=f"preview:{abs(offset)}", boundary_reset_at=None,
                 model="gpt-5.6-luna", reasoning_effort="low", now=now + offset)
             provider.history.transition_trigger(attempt.attempt_id, "launch_attempted", now=now + offset + 1)
+            if seen and offset == today:
+                provider.history.transition_trigger(attempt.attempt_id, "request_possibly_sent", now=now + offset + 2)
+                provider.history.transition_trigger(
+                    attempt.attempt_id, "failed_guarded", outcome="anchor_not_verified",
+                    observed_state="ANCHORED", window_reset_at=int(now + 102 * 60), now=now + offset + 30)
+                continue
             provider.history.transition_trigger(attempt.attempt_id, outcome, now=now + offset + 30)
         self.controller = ApplicationController([provider], AppStateStore(directory / "state.json"))
         self.controller.start()
@@ -226,6 +237,8 @@ def main() -> int:
         "weekly": change(lambda p, w: None, weekly_only=True), "schedules-off": change(lambda p, w: None, schedules=False, automation=False),
         "status": change(check), "status-trouble": change(trouble), "welcome": change(welcome, agy=False),
         "history": change(starts), "settings": change(page(1)), "about": change(page(2)),
+        "codex-seen": change(view("codex"), seen=True),
+        "codex-seen-history": change(lambda p, w: w.show_start_history(), seen=True),
     }
     # The pictures must not depend on how this PC is set to sleep.
     with patch("sentinel.schedule_check.sleep_minutes", side_effect=lambda: sleeps), patch(

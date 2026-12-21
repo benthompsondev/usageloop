@@ -384,6 +384,10 @@ class ChainCoordinator:
                 terminal_outcome=trigger_result.terminal_outcome,
             )
 
+        # A fixed window after the send shows that a window is running. Only
+        # the stricter timing check below may attribute it to this request.
+        window_reset = (_running_window_reset(observations, verification)
+                        if verified.state == "ANCHORED" and _strong_evidence(verified) else None)
         if (verified.state == "ANCHORED" and _strong_evidence(verified)
                 and _fresh_target_anchor(observations, verification,
                                          trigger_result.submitted_at)):
@@ -392,6 +396,7 @@ class ChainCoordinator:
                 "verified",
                 outcome="anchor_verified",
                 observed_state=verified.state,
+                window_reset_at=window_reset,
                 now=verified_at,
             )
             return self._result(
@@ -411,6 +416,7 @@ class ChainCoordinator:
             "failed_guarded",
             outcome="anchor_not_verified",
             observed_state=verified.state,
+            window_reset_at=window_reset,
             now=verified_at,
         )
         return self._result(
@@ -525,6 +531,29 @@ def _strong_evidence(classification: Classification) -> bool:
         and evidence.get("sample_count", 0) >= 4
         and evidence.get("elapsed_seconds", 0) >= 30
     )
+
+
+def _running_window_reset(
+    preflight: Sequence[QuotaSnapshot], verification: Sequence[QuotaSnapshot],
+) -> int | None:
+    """The latest fixed reset in the pre-send bucket, for display only.
+
+    This says a window was running when Codex was read. It says nothing about
+    which client started it.
+    """
+    if not preflight or not verification:
+        return None
+    before = select_five_hour(max(preflight, key=lambda item: item.observed_at)).window
+    windows = [select_five_hour(item).window for item in verification]
+    if before is None or any(window is None for window in windows):
+        return None
+    identity = (before.limit_id, before.slot, before.duration_minutes)
+    if any((window.limit_id, window.slot, window.duration_minutes) != identity
+           for window in windows if window is not None):
+        return None
+    latest = max(verification, key=lambda item: item.observed_at)
+    reset = select_five_hour(latest).window.resets_at
+    return reset if isinstance(reset, int) and reset > latest.observed_at else None
 
 
 def _fresh_target_anchor(

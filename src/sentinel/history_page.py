@@ -8,7 +8,7 @@ from typing import Callable
 from PySide6.QtCore import Qt
 from PySide6.QtWidgets import QButtonGroup, QFrame, QHBoxLayout, QPushButton, QSizePolicy, QVBoxLayout, QWidget
 
-from .activity import START_OUTCOMES, activity_time
+from .activity import activity_time, start_outcome
 from .i18n import tr
 from .agy_controls import skipped_text
 from .provider_view import checked_time, named_label
@@ -36,10 +36,10 @@ def codex_rows(history) -> list[StartRow]:
         return []
     rows = []
     for attempt in history.trigger_attempts():
-        status, tone, detail = START_OUTCOMES[attempt.state]
+        status, tone, detail = start_outcome(attempt)
         rows.append(StartRow(attempt.created_at, "codex",
                              tr("Automatic start" if attempt.mode == "rollover" else "Manual first start"),
-                             tr(detail), status, tone))
+                             detail, status, tone))
     return rows
 
 

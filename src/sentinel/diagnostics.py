@@ -444,6 +444,7 @@ def _check_status(state: ProviderViewState) -> tuple[str, bool]:
         or state.last_action in {
             "ANCHOR_NOT_VERIFIED", "VERIFICATION_UNAVAILABLE",
             "Start outcome unclear; no retry", "Start not verified; no retry",
+            "Window seen after start; start not attributed; no retry",
         }
     )
     if state.compatibility_failure_origin == "pre_send":
@@ -452,6 +453,9 @@ def _check_status(state: ProviderViewState) -> tuple[str, bool]:
         message = "Start unconfirmed; send status unknown"
     elif state.compatibility_failure_category:
         message = "Compatibility check failed"
+    elif state.last_action == "Window seen after start; start not attributed; no retry":
+        return ("A five-hour window was running after the last start, but the readings could not "
+                "show which request started it. This attempt will not be retried."), True
     elif unconfirmed:
         return "Start unconfirmed; this attempt will not be retried.", True
     elif state.last_action == "TRIGGER_NOT_SENT":

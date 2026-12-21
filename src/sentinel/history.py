@@ -91,6 +91,17 @@ class TriggerAttempt:
     updated_at: float
     model: str | None = None
     reasoning_effort: str | None = None
+    # From the latest state row. A window seen after a send is evidence that a
+    # window was running, never proof of which request started it.
+    outcome: str | None = None
+    observed_state: str | None = None
+    window_reset_at: int | None = None
+
+
+def window_seen(attempt: TriggerAttempt) -> bool:
+    """A guarded start after which Codex showed a running window."""
+    return (attempt.state == "failed_guarded" and attempt.outcome == "anchor_not_verified"
+            and attempt.observed_state == "ANCHORED")
 
 
 class SafeHistory:
@@ -339,6 +350,7 @@ class SafeHistory:
         *,
         outcome: str | None = None,
         observed_state: str | None = None,
+        window_reset_at: int | None = None,
         now: float,
     ) -> None:
         if not _SAFE_ATTEMPT_ID.fullmatch(attempt_id):
@@ -363,6 +375,8 @@ class SafeHistory:
             row["observed_state"] = (
                 observed_state if observed_state in _OBSERVED_STATES else "UNKNOWN"
             )
+        if _valid_reset(window_reset_at):
+            row["window_reset_at"] = window_reset_at
         self._append(row)
 
     def trigger_attempts(self) -> list[TriggerAttempt]:
@@ -576,7 +590,20 @@ def _apply_trigger_row(attempts: dict[str, TriggerAttempt], row: dict[str, Any])
     current = attempts.get(attempt_id)
     if current is None or state not in _ALLOWED_ATTEMPT_TRANSITIONS[current.state]:
         raise HistoryIntegrityError()
-    attempts[attempt_id] = replace(current, state=state, updated_at=float(occurred_at))
+    outcome = row.get("outcome")
+    observed = row.get("observed_state")
+    reset = row.get("window_reset_at")
+    attempts[attempt_id] = replace(
+        current, state=state, updated_at=float(occurred_at),
+        outcome=outcome if isinstance(outcome, str) and _SAFE_CATEGORY.fullmatch(outcome) else None,
+        observed_state=observed if observed in _OBSERVED_STATES else None,
+        window_reset_at=reset if _valid_reset(reset) else None,
+    )
+
+
+def _valid_reset(value: Any) -> bool:
+    return (isinstance(value, int) and not isinstance(value, bool)
+            and 1_000_000_000 <= value <= 10_000_000_000)
 
 
 def _optional_safe_text(value: Any, pattern: re.Pattern) -> str | None:

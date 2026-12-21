@@ -89,6 +89,11 @@ first start, and whether Codex confirmed the new reset clock.
 **Not confirmed** means the request may have arrived, but UsageLoop couldn’t tell.
 It won’t send another until any window from that request would be over, about five
 hours. Then it checks again and your schedule carries on.
+**Seen** means Codex showed a running window right after the request, but the
+readings couldn’t show which request started it. That can happen when this PC’s
+clock runs a few seconds ahead of OpenAI’s, or when another app started a window
+at about the same time. UsageLoop shows when that window resets, sends nothing
+else while it runs, and your schedule carries on from it.
 **Not sent** means no start request reached Codex.
 **Refresh history** only rereads local records; it does not sync usage or send a
 request. Your existing history is available after upgrading.

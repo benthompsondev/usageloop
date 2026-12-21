@@ -94,6 +94,7 @@ None of them contain account details. Nobody needs to send their files.
 | --- | --- |
 | It didn't start at my time | Asleep, signed out or closed. **Start history** and **Schedule status** say which. Next, a window was already running. |
 | Not confirmed | The reply got lost. The next start waits until that window would be over, about five hours. |
+| Seen instead of Confirmed | A window was running after the start, but the timing couldn't tie it to UsageLoop. Often the PC clock is a few seconds ahead of OpenAI's. Nothing to fix. The schedule carries on from that window. |
 | Started once, then stopped | Their version is older than 1.8.0. One lost request used to end the schedule. |
 | Percentages differ from ChatGPT | An old reading, or two accounts. Ask them to refresh both. |
 | No window running, but I'm using Gemini | One reading can't always tell. A second one settles it. |
