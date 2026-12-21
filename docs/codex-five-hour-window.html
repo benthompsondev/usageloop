@@ -27,13 +27,20 @@
     "name": "Codex 5-hour window starts, resets and scheduling | UsageLoop",
     "description": "See when the Codex reset timer starts, how to schedule an early first request and how automatic starts work while you’re away.",
     "url": "https://benthompsondev.github.io/usageloop/codex-five-hour-window.html",
-    "inLanguage": "en"
+    "inLanguage": "en",
+    "breadcrumb": {
+      "@type": "BreadcrumbList",
+      "itemListElement": [
+        {"@type": "ListItem", "position": 1, "name": "UsageLoop", "item": "https://benthompsondev.github.io/usageloop/"},
+        {"@type": "ListItem", "position": 2, "name": "Codex 5-hour window", "item": "https://benthompsondev.github.io/usageloop/codex-five-hour-window.html"}
+      ]
+    }
   }
   </script>
   <meta name="theme-color" content="#08131f">
   <link rel="icon" href="favicon.ico" sizes="any">
   <link rel="stylesheet" href="styles.css?v=windows-1">
-  <link rel="stylesheet" href="explainer.css?v=2026-10-29">
+  <link rel="stylesheet" href="explainer.css?v=2026-12-20">
 </head>
 <body>
   <a class="skip-link" href="#main">Skip to main content</a>
@@ -51,10 +58,16 @@
   </header>
   <main id="main" class="explainer">
     <article aria-labelledby="page-title">
+      <nav class="breadcrumb" aria-label="Breadcrumb">
+        <ol>
+          <li><a href="./">UsageLoop</a></li>
+          <li aria-current="page">Codex 5-hour window</li>
+        </ol>
+      </nav>
       <p class="eyebrow">Codex window timing</p>
       <h1 id="page-title">When does the Codex 5-hour window start?</h1>
       <p class="lede">On accounts we’ve tested, a new five-hour countdown can wait for the first qualifying request after a reset. UsageLoop can send that request at a time you choose, then start each eligible window automatically during your routine.</p>
-      <p class="small">Updated <time datetime="2026-12-16">December 16, 2026</time>. Based on observations recorded while developing UsageLoop. These observations are not an OpenAI guarantee; account limits and behavior can change.</p>
+      <p class="small">Updated <time datetime="2026-12-20">December 20, 2026</time>. Based on observations recorded while developing UsageLoop. These observations are not an OpenAI guarantee; account limits and behavior can change.</p>
       <p class="boundary"><strong>Starting earlier does not add quota or bypass a limit.</strong> The start is a normal Codex request and uses subscription allowance. If your account shows no five-hour window, this scheduling approach does not apply.</p>
 
       <p><a href="codex-reset-calculator.html">Try the five-hour reset calculator</a> to compare your working hours with an earlier start or work back from a target reset.</p>
@@ -98,6 +111,74 @@
         <li><strong>Not confirmed</strong> means the app couldn’t verify the start. A request may have gone through. UsageLoop waits until that window must be over, then checks again. Don’t send another request just to test it.</li>
       </ul>
       <p>No entry? Check whether the computer was awake, UsageLoop was open and another window was already running at the scheduled time. <a href="https://github.com/benthompsondev/usageloop/issues/new?template=setup_feedback.yml">Tell me how setup went</a>. It’s public, so leave out account details and conversations.</p>
+
+      <h2>Why am I still blocked after my Codex 5-hour reset?</h2>
+      <p>Three causes account for almost every &ldquo;still blocked after reset&rdquo; case:</p>
+      <ol>
+        <li><strong>The weekly allowance is at 0%:</strong> A 5-hour reset never refills the weekly cap. Check both bars in <strong>Settings → Usage</strong> or <code>/status</code>.</li>
+        <li><strong>Shared ChatGPT usage already started the new window:</strong> On shared-usage plans, a higher-reasoning ChatGPT message, Voice session or image generation on web or mobile counts against the same pool.</li>
+        <li><strong>Stale display or clock lag:</strong> Run a manual refresh in Codex or UsageLoop. If a scheduled request reply was lost, UsageLoop v1.8.0 holds off until the possible window ends rather than firing a duplicate request.</li>
+      </ol>
+
+      <h2>Plan matrix &amp; reset summary</h2>
+      <div class="table-wrap">
+        <table class="data-table">
+          <thead>
+            <tr>
+              <th>Plan</th>
+              <th>5-hour limit?</th>
+              <th>Weekly limit?</th>
+              <th>Scheduling applies?</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td>Plus &amp; Business Standard</td>
+              <td>Yes</td>
+              <td>Yes</td>
+              <td>Yes (starts 5-hour window only)</td>
+            </tr>
+            <tr>
+              <td>Pro &amp; Business Premium</td>
+              <td>No</td>
+              <td>Yes</td>
+              <td>No (monitoring only)</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+      <div class="table-wrap">
+        <table class="data-table">
+          <thead>
+            <tr>
+              <th>Mechanism</th>
+              <th>Resets 5-hour?</th>
+              <th>Resets weekly?</th>
+              <th>Who triggers it?</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td>Normal 5-hour reset</td>
+              <td>Yes</td>
+              <td>No</td>
+              <td>Automatic after 5 elapsed hours</td>
+            </tr>
+            <tr>
+              <td>Banked reset</td>
+              <td>Yes (if depleted)</td>
+              <td>Only if eligible (full weekly bar stays unchanged)</td>
+              <td>Manual inside Codex</td>
+            </tr>
+            <tr>
+              <td>UsageLoop scheduled start</td>
+              <td>No (starts next eligible window)</td>
+              <td>No</td>
+              <td>Optional schedule in UsageLoop</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
 
       <h2>The weekly limit is separate</h2>
       <p>A five-hour reset doesn’t refill your weekly allowance. Some plans only have a weekly limit. You can track it in UsageLoop, but there’s no five-hour window to schedule. On plans with shared usage, work in ChatGPT can also use your allowance. The activity chart only shows Codex tokens. See <a href="https://help.openai.com/en/articles/20001625-understanding-chatgpt-and-codex-shared-usage-limits">OpenAI’s guide to shared limits</a>.</p>

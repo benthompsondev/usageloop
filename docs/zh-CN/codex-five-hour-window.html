@@ -33,7 +33,7 @@
   <meta name="theme-color" content="#08131f">
   <link rel="icon" href="../favicon.ico" sizes="any">
   <link rel="stylesheet" href="../styles.css?v=windows-1">
-  <link rel="stylesheet" href="../explainer.css?v=2026-10-29">
+  <link rel="stylesheet" href="../explainer.css?v=2026-12-20">
 </head>
 <body>
   <a class="skip-link" href="#main">跳到正文</a>
@@ -90,11 +90,11 @@
       <h2>每周额度是另一项限制</h2>
       <p>五小时窗口重置不会补充每周额度。部分套餐只有每周额度。UsageLoop 可以显示该额度，但没有可安排的五小时窗口。如果你的套餐共享额度，使用 ChatGPT 也可能消耗额度。活动图表只显示 Codex 的令牌用量。详见 <a href="https://help.openai.com/en/articles/20001625-understanding-chatgpt-and-codex-shared-usage-limits">OpenAI 共享额度说明</a>。</p>
 
-      <h2>定时启动不等于使用储备重置次数</h2>
-      <p>UsageLoop 不会使用 Codex 的 banked resets（储备重置次数），也不会购买额度。它只会在符合条件时，发送一个小型请求来启动下一个正常窗口。它无法提前结束正在运行的窗口，也无法补充每周额度。关于 banked resets 这一独立账号功能，请参阅 <a href="https://help.openai.com/en/articles/20001498-how-banked-codex-resets-work">OpenAI 的说明</a>。</p>
+      <h2>定时启动不等于使用储备重置次数（预存重置）</h2>
+      <p>UsageLoop 不会使用 Codex 的 banked resets（储备重置次数，也常被称为预存重置），也不会购买额度。它只会在符合条件时，发送一个小型请求来启动下一个正常窗口。它无法提前结束正在运行的窗口，也无法补充每周额度。关于 banked resets 这一独立账号功能，请参阅 <a href="https://help.openai.com/en/articles/20001498-how-banked-codex-resets-work">OpenAI 的说明</a>。</p>
 
       <h2>什么时候定时命令就足够了？</h2>
-      <p>通过 cron 或 Windows 任务计划程序运行一个小型 Codex 命令，可能已经能满足需要。UsageLoop 额外提供发送前的窗口与每周额度检查、避免向可能已开启的窗口重复发送请求，以及可查看的结果记录。它支持 Windows 和 Linux，需要 Codex 已登录，并且电脑处于唤醒状态、应用正在运行。电脑关机或睡眠时，它无法发送请求。</p>
+      <p>通过 cron 或 Windows 任务计划程序运行一个小型 Codex 命令，可能已经能满足需要。UsageLoop 作为 Windows 任务栏/托盘监控应用（也支持 Linux 桌面），额外提供发送前的窗口与每周额度检查、避免向可能已开启的窗口重复发送请求，以及可查看的结果记录。它需要 Codex 已登录，并且电脑处于唤醒状态、应用正在运行。电脑关机或睡眠时，它无法发送请求。</p>
       <p>可以查看 <a href="../#download">UsageLoop 下载与安装要求</a>。如果现有命令已满足需要，就不必再安装应用。</p>
       <p class="small">你的账号表现不同？可以<a href="https://github.com/benthompsondev/usageloop/issues/new?template=bug_report.yml">反馈观察到的窗口状态及“启动记录”结果</a>。请勿包含凭据、提示词或对话内容。</p>
     </article>
