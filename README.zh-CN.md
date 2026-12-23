@@ -14,7 +14,7 @@
 
 UsageLoop 是适用于 Windows 和 Linux 的免费开源桌面应用。电脑需要保持唤醒，UsageLoop 也要保持运行。每次启动前都会检查窗口状态和每周额度，通过后才会发送一条简短的真实请求，消耗现有额度。它不能增加额度、绕过限制或改变当前窗口的重置时间。
 
-![Codex 每周计划，工作日早上 6 点启动，周末早上 9 点启动，并显示下次重置和夜间暂停时间](docs/screenshots/1.8.1/weekly-zh.png)
+![Codex 每周计划，工作日早上 6 点启动，周末早上 9 点启动，并显示下次重置和夜间暂停时间](docs/screenshots/1.8.2/weekly-zh.png)
 
 ## 设置启动计划
 
@@ -26,7 +26,7 @@ UsageLoop 是适用于 Windows 和 Linux 的免费开源桌面应用。电脑需
 
 **只看到每周额度？** 仍可跟踪用量，但没有可安排的五小时窗口。[查看套餐限制（英文）](https://help.openai.com/en/articles/20001625-understanding-chatgpt-and-codex-shared-usage-limits)
 
-![UsageLoop 简体中文概览，并排显示 ChatGPT 与 Codex、Antigravity 和 Claude 的剩余额度、重置倒计时和每周额度，使用模拟数据](docs/screenshots/1.8.1/dashboard-zh.png)
+![UsageLoop 简体中文概览，并排显示 ChatGPT 与 Codex、Antigravity 和 Claude 的剩余额度、重置倒计时和每周额度，使用模拟数据](docs/screenshots/1.8.2/dashboard-zh.png)
 
 在[共用额度的套餐](https://benthompsondev.github.io/usageloop/zh-CN/chatgpt-codex-shared-usage.html)中，推理对话和 Codex 任务会消耗同一份额度。Google Antigravity 和 Claude 可按需开启。
 
@@ -83,7 +83,7 @@ UsageLoop 通过本机的 ChatGPT 应用或 Codex 查询额度，无需 API 密�
 
 [windows]: https://github.com/benthompsondev/usageloop/releases/latest/download/UsageLoop-Setup.exe
 [windows-sha]: https://github.com/benthompsondev/usageloop/releases/latest/download/UsageLoop-Setup.exe.sha256
-[linux]: https://github.com/benthompsondev/usageloop/releases/download/v1.8.1/UsageLoop-1.8.1-linux-x86_64.tar.gz
-[linux-sha]: https://github.com/benthompsondev/usageloop/releases/download/v1.8.1/UsageLoop-1.8.1-linux-x86_64.tar.gz.sha256
+[linux]: https://github.com/benthompsondev/usageloop/releases/download/v1.8.2/UsageLoop-1.8.2-linux-x86_64.tar.gz
+[linux-sha]: https://github.com/benthompsondev/usageloop/releases/download/v1.8.2/UsageLoop-1.8.2-linux-x86_64.tar.gz.sha256
 [release]: https://github.com/benthompsondev/usageloop/releases/latest
 [bug]: https://github.com/benthompsondev/usageloop/issues/new?template=bug_report.yml

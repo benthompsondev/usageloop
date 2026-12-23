@@ -78,14 +78,14 @@
       <ol>
         <li>打开 Codex 的用量页面，确认账号是否提供 5 小时限制。在 CLI 中，<code>/status</code> 会显示会话状态，并在可用时显示限额信息。OpenAI 的<a href="https://learn.chatgpt.com/docs/pricing">用量文档</a>提供当前用量面板的入口。</li>
         <li>在 UsageLoop 中，使用<strong>刷新用量</strong>刷新用量观测。同步是只读操作，不会发送模型请求。如果刷新失败，保留的是上次已知信息，并不代表它已更新。</li>
-        <li>分别查看当前倒计时和<strong>启动记录</strong>。正在运行的倒计时描述当前窗口；某次启动被标为已确认，则是 UsageLoop 对该次尝试所作的保守判断。</li>
+        <li>分别查看当前倒计时和<strong>启动记录</strong>。正在运行的倒计时描述当前窗口；某次启动被标为<strong>已确认</strong>，则是 UsageLoop 对该次尝试所作的保守判断。<strong>已检测到</strong>表示启动之后有窗口正在运行，但 UsageLoop 无法确认是哪个请求启动了它，例如电脑时钟比 OpenAI 快几秒时。无需处理，该次启动不会重试，计划会从这个窗口继续。</li>
       </ol>
       <p><strong>窗口正在运行，并不能证明它是由 UsageLoop 启动的。</strong>另一个 Codex 会话也可能启动窗口。如果较早的一次启动仍未确认，UsageLoop 会保留该结果，并等到那个窗口必定结束之后再重新检查。不要仅仅为了得到“已确认”标签，就重复发送结果不确定的启动请求。可参阅<a href="https://github.com/benthompsondev/usageloop/blob/main/docs/1.4.0-review-follow-up.md#why-the-clock-formula-was-not-changed">确认限制及受控反例（英文）</a>。</p>
 
       <h2 id="schedule">设置启动计划</h2>
       <p>在<strong>设置 → Codex 计划</strong>中选择<strong>每周计划</strong>，分别设置工作日和周末的启动时间，或按天自定义。距离次日首次启动还有五小时时，自动启动会暂停。选择<strong>连续启动</strong>可取消夜间暂停，选择<strong>每天一次</strong>则每天只安排一次启动。</p>
       <p>开启<strong>自动衔接五小时窗口</strong>，让电脑保持唤醒并运行 UsageLoop。第一个窗口会在你选择的时间启动。概览中的<strong>计划状态</strong>会显示下次启动时间，以及是否有问题需要处理。想提前启动，可以在 Codex <strong>…</strong> 菜单中选择<strong>立即启动窗口…</strong>并确认，马上发送一次真实请求。可在<strong>启动记录</strong>中查看结果。</p>
-      <a href="../screenshots/1.8.1/weekly-zh.png"><img src="../screenshots/1.8.1/weekly-zh.png" width="958" height="568" loading="lazy" alt="每周计划，工作日早上六点启动，周末早上九点启动"></a>
+      <a href="../screenshots/1.8.2/weekly-zh.png"><img src="../screenshots/1.8.2/weekly-zh.png" width="958" height="568" loading="lazy" alt="每周计划，工作日早上六点启动，周末早上九点启动"></a>
 
       <h2>每周额度是另一项限制</h2>
       <p>五小时窗口重置不会补充每周额度。部分套餐只有每周额度。UsageLoop 可以显示该额度，但没有可安排的五小时窗口。如果你的套餐共享额度，使用 ChatGPT 也可能消耗额度。活动图表只显示 Codex 的令牌用量。详见 <a href="https://help.openai.com/en/articles/20001625-understanding-chatgpt-and-codex-shared-usage-limits">OpenAI 共享额度说明</a>。</p>
