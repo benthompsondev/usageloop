@@ -30,6 +30,13 @@ $legacyStartMenu = Join-Path $env:APPDATA "Microsoft\Windows\Start Menu\Programs
 $fixtureMarker = 'windows_install_acceptance_fixture'
 $verifyEnabledAutomation = $Scenario -in @('1.3.9', '1.4.0', '1.4.1', '1.5.1', '1.5.2', '1.5.3', '1.6.0', '1.6.1', '1.6.2', '1.7.0', '1.7.1', '1.7.2', '1.8.0', '1.8.1')
 $evidenceDir = Join-Path $repoRoot 'artifacts\install-acceptance'
+. (Join-Path $PSScriptRoot 'launch-evidence.ps1')
+$launchContext = @{
+    EvidenceDir = $evidenceDir
+    Scenario    = $Scenario
+    GuardName   = $product.single_instance_name
+    StateDir    = $stateDir
+}
 
 # This destructive acceptance test belongs on an empty disposable Windows user.
 if ((Test-Path -LiteralPath $canonicalDir) -or
@@ -74,13 +81,12 @@ function Assert-OnePythonRuntime {
     Write-Output "One Python runtime installed: $($runtimes.Name)"
 }
 
-function Test-StaysOpen {
+function Test-StaysOpen([string]$Path, [string]$Stage, [string]$Message, [int]$Seconds) {
     $env:QT_QPA_PLATFORM = 'offscreen'
-    $app = Start-Process -FilePath $canonicalExe -PassThru
-    Start-Sleep -Seconds 6
-    if ($app.HasExited) { throw 'UsageLoop did not stay running.' }
-    Stop-Process -Id $app.Id -Force
-    $app.WaitForExit()
+    $app = Start-ObservedApp $Path
+    Assert-AppStaysOpen $app $Stage $Message -Seconds $Seconds @launchContext
+    Stop-Process -Id $app.Process.Id -Force
+    $app.Process.WaitForExit()
 }
 
 function Seed-LegacyInnoState {
@@ -249,11 +255,11 @@ Assert-OnePythonRuntime
 
 if ($Scenario -eq 'rollback') {
     # Someone runs this version, goes back to the one before, then updates again.
-    Test-StaysOpen
+    Test-StaysOpen $canonicalExe 'before-rollback' 'UsageLoop did not stay running.' 6
     Invoke-Installer $PreviousInstallers[-1]
     $wentBackTo = (Get-Item -LiteralPath $canonicalExe).VersionInfo.ProductVersion.Trim()
     if ($wentBackTo -eq $product.version) { throw 'The older version was not installed.' }
-    Test-StaysOpen
+    Test-StaysOpen $canonicalExe 'after-rollback' 'The older version did not stay running.' 6
     $kept = (Get-Content -LiteralPath $stateFile -Raw | ConvertFrom-Json).settings
     if ($kept.schedule_mode -ne 'daily' -or $kept.daily_start_hour -ne 6 -or $kept.daily_start_minute -ne 45 -or
         $kept.start_with_windows -ne $true -or $kept.automation_enabled -ne $false) {
@@ -360,7 +366,9 @@ if ($Scenario -eq 'fresh' -or $verifyEnabledAutomation) {
         Stop-Process -Id $acceptance.Id -Force
         throw 'Packaged UI acceptance timed out.'
     }
-    if ($acceptance.ExitCode -ne 0) { throw 'Packaged UI acceptance failed. See acceptance.json.' }
+    if ($acceptance.ExitCode -ne 0) {
+        throw "Packaged UI acceptance failed with exit code $(Format-ExitCode $acceptance.ExitCode). See acceptance.json."
+    }
     $uiResult = Get-Content -LiteralPath (Join-Path $uiEvidence 'acceptance.json') -Raw | ConvertFrom-Json
     if (-not $uiResult.passed -or $uiResult.languages.Count -ne 6) { throw 'Incomplete packaged UI acceptance.' }
     Write-Output "Actual installed MainWindow accepted in all six languages ($($uiResult.qt_platform))."
@@ -374,17 +382,8 @@ if ($verifyEnabledAutomation) {
     Write-Output 'Disabled the synthetic automation fixture before normal app launch.'
 }
 
-$env:QT_QPA_PLATFORM = 'offscreen'
-$first = Start-Process -FilePath $shortcut -PassThru
-Start-Sleep -Seconds 3
-if ($first.HasExited) { throw 'UsageLoop did not stay running when launched from its shortcut.' }
-Stop-Process -Id $first.Id -Force
-$first.WaitForExit()
-$second = Start-Process -FilePath $shortcut -PassThru
-Start-Sleep -Seconds 3
-if ($second.HasExited) { throw 'UsageLoop could not be reopened from the Start Menu shortcut.' }
-Stop-Process -Id $second.Id -Force
-$second.WaitForExit()
+Test-StaysOpen $shortcut 'first-shortcut-launch' 'UsageLoop did not stay running when launched from its shortcut.' 3
+Test-StaysOpen $shortcut 'second-shortcut-launch' 'UsageLoop could not be reopened from the Start Menu shortcut.' 3
 
 if (-not $SkipDesktopActivation) {
     & (Join-Path $PSScriptRoot 'verify-packaged-activation.ps1') -Executable $canonicalExe
