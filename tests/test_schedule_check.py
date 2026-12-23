@@ -251,6 +251,18 @@ class CheckTests(CheckCase):
         self.assertEqual(QTime(9, 45), window.welcome.start_time.time())
         self.assertTrue(window.welcome.startup_note.isHidden())
 
+    def test_a_refused_change_puts_both_switches_back(self):
+        window = self.show(startup=OFF)
+        window.show_welcome()
+        self.addCleanup(window.welcome.close)
+        with patch.object(self.startup, "set_enabled", side_effect=PermissionError), \
+                patch("sentinel.desktop.QMessageBox.warning") as warned:
+            window.welcome.startup.setChecked(True)
+        warned.assert_called_once()
+        self.assertFalse(window.startup_toggle.isChecked())
+        self.assertFalse(window.welcome.startup.isChecked())
+        self.assertFalse(window.controller.settings.start_with_windows)
+
     def test_the_startup_note_fits_in_every_language(self):
         self.app.setStyleSheet(desktop_stylesheet())
         self.addCleanup(self.app.setStyleSheet, "")

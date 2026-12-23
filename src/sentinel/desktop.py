@@ -2593,6 +2593,7 @@ class MainWindow(QMainWindow):
             self.startup_toggle.blockSignals(True)
             self.startup_toggle.setChecked(not enabled)
             self.startup_toggle.blockSignals(False)
+            self._present_startup()  # Setup has the same switch.
             QMessageBox.warning(
                 self,
                 tr("Startup setting not changed"),
