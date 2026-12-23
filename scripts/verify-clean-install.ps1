@@ -21,6 +21,7 @@ $stateDir = Join-Path $env:LOCALAPPDATA $product.app_data_folder
 $stateFile = Join-Path $stateDir 'app-state.json'
 $historyFile = Join-Path $stateDir 'sentinel.jsonl'
 $runKey = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Run'
+$startupApprovedKey = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved\Run'
 $languageKey = 'HKCU:\Software\UsageLoop\UsageLoop'
 $appId = $product.app_id.Trim('{}')
 $uninstallKey = "HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\{$appId}_is1"
@@ -81,22 +82,8 @@ function Assert-OnePythonRuntime {
     Write-Output "One Python runtime installed: $($runtimes.Name)"
 }
 
-# Upgrade scenarios register UsageLoop to start at sign-in, and a new runner can
-# still be signing in. Windows then opens a hidden copy, and the launch under
-# test hands over to that one and closes, as it should.
-function Stop-SignInCopy {
-    Get-AppProcesses ([IO.Path]::GetFileNameWithoutExtension($canonicalExe)) |
-        Where-Object { $_.parent_name -eq 'explorer' -and $_.command -like '*--background*' } |
-        ForEach-Object {
-            Write-Output "Closed the copy Windows started at sign-in (process $($_.pid))."
-            Stop-Process -Id $_.pid -Force
-            Wait-Process -Id $_.pid -ErrorAction SilentlyContinue
-        }
-}
-
 function Test-StaysOpen([string]$Path, [string]$Stage, [string]$Message, [int]$Seconds) {
     $env:QT_QPA_PLATFORM = 'offscreen'
-    Stop-SignInCopy
     $app = Start-ObservedApp $Path
     Assert-AppStaysOpen $app $Stage $Message -Seconds $Seconds @launchContext
     Stop-Process -Id $app.Process.Id -Force
@@ -219,6 +206,13 @@ if ($verifyEnabledAutomation) {
 if ($Scenario -eq '0.9.1' -or $Scenario -eq 'legacy-chain') {
     Seed-LegacyInnoState
 }
+
+# A new CI machine can still be signing in when this runs. Windows would then
+# open the copy registered below in the middle of the test, where it blocks
+# Setup or takes over from the launch being checked. This is Task Manager's
+# "Disabled" setting: the startup entry stays, but Windows leaves it alone.
+New-Item -Path $startupApprovedKey -Force | Out-Null
+New-ItemProperty -LiteralPath $startupApprovedKey -Name UsageLoop -Value ([byte[]](@(3) + @(0) * 11)) -PropertyType Binary -Force | Out-Null
 
 foreach ($previous in $PreviousInstallers) {
     Invoke-Installer $previous
