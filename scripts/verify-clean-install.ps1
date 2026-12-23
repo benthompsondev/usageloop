@@ -81,8 +81,22 @@ function Assert-OnePythonRuntime {
     Write-Output "One Python runtime installed: $($runtimes.Name)"
 }
 
+# Upgrade scenarios register UsageLoop to start at sign-in, and a new runner can
+# still be signing in. Windows then opens a hidden copy, and the launch under
+# test hands over to that one and closes, as it should.
+function Stop-SignInCopy {
+    Get-AppProcesses ([IO.Path]::GetFileNameWithoutExtension($canonicalExe)) |
+        Where-Object { $_.parent_name -eq 'explorer' -and $_.command -like '*--background*' } |
+        ForEach-Object {
+            Write-Output "Closed the copy Windows started at sign-in (process $($_.pid))."
+            Stop-Process -Id $_.pid -Force
+            Wait-Process -Id $_.pid -ErrorAction SilentlyContinue
+        }
+}
+
 function Test-StaysOpen([string]$Path, [string]$Stage, [string]$Message, [int]$Seconds) {
     $env:QT_QPA_PLATFORM = 'offscreen'
+    Stop-SignInCopy
     $app = Start-ObservedApp $Path
     Assert-AppStaysOpen $app $Stage $Message -Seconds $Seconds @launchContext
     Stop-Process -Id $app.Process.Id -Force
