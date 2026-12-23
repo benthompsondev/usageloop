@@ -13,6 +13,8 @@ from .host import platform_label
 from .i18n import tr
 from .monitoring import MonitoringSettings
 from .product import PRODUCT
+from .schedule_check import StartupNote
+from .startup import StartupState
 from .ui_components import HeaderTile, StatusPill, TimeEntry, ToggleSwitch, set_button_icon
 from .usage_snapshot import HISTORY_PRIVACY, REFRESH_MINUTES, _scroll_page, _wrap
 from .windows_codex import chatgpt_app_target
@@ -141,6 +143,8 @@ class WelcomeDialog(QDialog):
         self.schedule_step.body.addLayout(row)
         self.startup = ToggleSwitch(tr("Start {0} with {1}").format(PRODUCT.display_name, platform_label()))
         self.schedule_step.body.addWidget(self.startup)
+        self.startup_note = StartupNote()
+        self.schedule_step.body.addWidget(self.startup_note)
         self.schedule.toggled.connect(lambda on: self.schedule_changed.emit(on, self.start_time.time()))
         self.start_time.timeChanged.connect(
             lambda chosen: self.schedule_changed.emit(True, chosen) if self.schedule.isChecked() else None)
@@ -197,11 +201,15 @@ class WelcomeDialog(QDialog):
         self.schedule_step.setVisible(offered)
         self.extras_step.badge.setText("4" if offered else "3")
 
-    def set_schedule(self, enabled: bool, start: QTime, with_pc: bool) -> None:
-        with QSignalBlocker(self.schedule), QSignalBlocker(self.start_time), QSignalBlocker(self.startup):
+    def set_schedule(self, enabled: bool, start: QTime) -> None:
+        with QSignalBlocker(self.schedule), QSignalBlocker(self.start_time):
             self.schedule.setChecked(enabled)
             self.start_time.setTime(start)
+
+    def set_startup(self, with_pc: bool, startup: StartupState) -> None:
+        with QSignalBlocker(self.startup):
             self.startup.setChecked(with_pc)
+        self.startup_note.present(startup)
 
     def _emit_preferences(self) -> None:
         current = self.settings

@@ -27,6 +27,7 @@ from sentinel.protocol import AuthenticationUnavailableError
 from sentinel.provider_runtime import CodexOperationRunner
 from sentinel.providers import CodexProvider
 from sentinel.schedule import CONTINUOUS, DAILY, WEEKLY
+from sentinel.startup import StartupState
 from sentinel.transport import AppServerUnavailableError, TransportTimeoutError
 
 
@@ -148,6 +149,9 @@ class SameThread:
 class Startup:
     def is_enabled(self) -> bool:
         return False
+
+    def state(self) -> StartupState:
+        return StartupState.OFF
 
     def set_enabled(self, _enabled: bool) -> None:
         pass

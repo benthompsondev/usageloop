@@ -18,12 +18,17 @@ from sentinel import i18n, schedule_check
 from sentinel.app_state import AppStateStore
 from sentinel.desktop import MainWindow
 from sentinel.monitoring import MonitoringSettings
+from sentinel.packaged_acceptance import cut_words
 from sentinel.schedule import CONTINUOUS, DAILY, WEEKLY
-from sentinel.schedule_check import Item, PcSettings, ScheduleCheckDialog, headline, pc_items, sleep_minutes
+from sentinel.schedule_check import Item, PcSettings, ScheduleCheckDialog, StartupNote, headline, pc_items, sleep_minutes
+from sentinel.startup import StartupState
 from sentinel.ui_theme import desktop_stylesheet
 from sentinel.welcome import WelcomeDialog
 from leftovers import close_leftover_windows
 import test_codex_weeks as weeks
+
+
+ON, OFF, BLOCKED, UNKNOWN = StartupState
 
 
 def setUpModule() -> None:
@@ -35,23 +40,26 @@ class PcTests(unittest.TestCase):
         now = 1_000_000.0
         ready = Item("success", "Ready", starts_at=now + 3600)
         waiting, stuck = Item("info", "Waiting"), Item("warning", "Stuck")
-        good, closed = pc_items(True, 0, "Windows"), pc_items(False, 0, "Windows")
+        good, closed, blocked, unsure = (pc_items(state, 0, "Windows") for state in (ON, OFF, BLOCKED, UNKNOWN))
         for schedules, pc, sleep, expected in (
                 ((ready,), good, 0, ("success", "Ready for the next start")),
                 ((ready, waiting), good, 0, ("info", "Waiting")),
                 ((ready, waiting), closed, 0, ("warning", "UsageLoop won’t open after a restart")),
                 ((waiting, stuck), closed, 0, ("warning", "Stuck")),
+                ((ready, waiting), blocked, 0, ("warning", "UsageLoop won’t open after a restart")),
+                ((ready,), unsure, 0, ("info", "UsageLoop may not open after a restart")),
+                ((ready, waiting), unsure, 0, ("info", "Waiting")),
                 # Asleep before the start is worth a word. A start in ten minutes is not at risk.
-                ((ready,), pc_items(True, 30, "Windows"), 30, ("info", "This PC may be asleep then")),
-                ((ready,), pc_items(True, 90, "Windows"), 90, ("success", "Ready for the next start")),
-                ((ready,), pc_items(True, None, "Linux"), None, ("success", "Ready for the next start"))):
+                ((ready,), pc_items(ON, 30, "Windows"), 30, ("info", "This PC may be asleep then")),
+                ((ready,), pc_items(ON, 90, "Windows"), 90, ("success", "Ready for the next start")),
+                ((ready,), pc_items(ON, None, "Linux"), None, ("success", "Ready for the next start"))):
             with self.subTest(expected=expected, sleep=sleep):
                 self.assertEqual(expected, headline(schedules, pc, sleep, now))
 
     def test_a_pc_that_cannot_say_when_it_sleeps_gets_no_claim_about_it(self):
-        self.assertEqual(1, len(pc_items(True, None, "Linux")))
-        self.assertEqual(["success", "success"], [item.tone for item in pc_items(True, 0, "Windows")])
-        self.assertEqual(["startup", "power"], [item.fix for item in pc_items(False, 15, "Windows")])
+        self.assertEqual(1, len(pc_items(ON, None, "Linux")))
+        self.assertEqual(["success", "success"], [item.tone for item in pc_items(ON, 0, "Windows")])
+        self.assertEqual(["startup", "power"], [item.fix for item in pc_items(OFF, 15, "Windows")])
 
     def test_the_welcome_is_never_cut_off_in_any_language(self):
         app = QApplication.instance() or QApplication([])
@@ -78,9 +86,9 @@ class PcTests(unittest.TestCase):
 
     def test_pc_settings_are_read_rarely_and_again_after_a_fix(self):
         reads = []
-        pc = PcSettings(SimpleNamespace(is_enabled=lambda: reads.append(1) or True))
+        pc = PcSettings(SimpleNamespace(state=lambda: reads.append(1) or ON))
         with patch.object(schedule_check, "sleep_minutes", return_value=5):
-            self.assertEqual([(True, 5)] * 3, [pc.read() for _ in range(3)])
+            self.assertEqual([(ON, 5)] * 3, [pc.read() for _ in range(3)])
             self.assertEqual(1, len(reads))
             pc.forget()
             pc.read()
@@ -96,7 +104,7 @@ class CheckCase(weeks.SimulatedApp):
         self.sleep = 0
         self.alerts = []
 
-    def show(self, *, mode: str | None = None, startup: bool = True) -> MainWindow:
+    def show(self, *, mode: str | None = None, startup: StartupState = ON) -> MainWindow:
         self.open_app()
         window = self.window
         window.startup_manager = self.startup = Startup(startup)
@@ -165,15 +173,97 @@ class CheckTests(CheckCase):
         self.assertEqual([], self.codex.requests)
 
     def test_a_closed_app_after_a_restart_is_one_click_to_fix(self):
-        window = self.show(mode=WEEKLY, startup=False)
+        self.show(mode=WEEKLY, startup=OFF)
         self.assertEqual("UsageLoop won’t open after a restart", self.line())
-        dialog = self.opened()
-        with patch.object(window, "startup_toggle", SimpleNamespace(setChecked=self.startup.set_enabled)):
-            next(b for b in dialog.findChildren(QPushButton) if b.text() == "Turn on").click()
-        window.pc_settings.forget()
-        self.draw()
+        self.opened()
+        self.press("Turn on")
+        self.assertEqual([True], self.startup.changes)
         self.assertEqual("Ready for the next start", self.line())
         self.assertNotIn("Turn on", self.fixes())
+
+    def press(self, fix: str) -> None:
+        self.fixes()
+        next(b for b in self.window.schedule_check.findChildren(QPushButton) if b.text() == fix).click()
+        self.draw()
+
+    def test_an_entry_removed_while_the_app_runs_can_be_turned_on_again(self):
+        window = self.show(mode=WEEKLY)
+        self.assertTrue(window.startup_toggle.isChecked())
+        self.startup.found = OFF
+        window.pc_settings.forget()
+        self.draw()
+        self.assertFalse(window.startup_toggle.isChecked())
+        self.opened()
+        self.press("Turn on")
+        self.assertEqual([True], self.startup.changes)
+        self.assertTrue(window.startup_toggle.isChecked())
+
+    def test_turned_off_in_windows_is_said_everywhere_and_left_alone(self):
+        window = self.show(mode=WEEKLY, startup=BLOCKED)
+        self.assertTrue(window.controller.set_start_with_windows(True))
+        self.assertEqual("UsageLoop won’t open after a restart", self.line())
+        self.opened()
+        self.assertIn("turned off in Windows’ startup settings", self.words())
+        self.assertEqual(["Startup settings", "Close"], self.fixes())
+        self.assertFalse(window.startup_note.isHidden())
+        self.assertIn("turned off in Windows’ startup settings", window.startup_note.words.text())
+        with patch.object(schedule_check.QDesktopServices, "openUrl") as opened:
+            self.press("Startup settings")
+            window.startup_note.button.click()
+        self.assertEqual(["ms-settings:startupapps"] * 2, [call.args[0].toString() for call in opened.call_args_list])
+        # The switch still shows what was chosen here, and nothing was changed on anyone's behalf.
+        self.assertTrue(window.startup_toggle.isChecked())
+        self.assertTrue(window.controller.settings.start_with_windows)
+        self.assertEqual([], self.startup.changes)
+        # Back from Windows Settings, where it was turned on.
+        self.startup.found = ON
+        window._app_state_changed(Qt.ApplicationState.ApplicationActive)
+        self.assertTrue(window.startup_note.isHidden())
+        self.draw()
+        self.assertEqual("Ready for the next start", self.line())
+
+    def test_when_windows_cannot_be_read_it_says_so_without_a_warning(self):
+        window = self.show(mode=WEEKLY, startup=UNKNOWN)
+        self.assertEqual("UsageLoop may not open after a restart", self.line())
+        self.assertIn("can’t tell", window.startup_note.words.text())
+        self.opened()
+        self.assertEqual(["Startup settings", "Close"], self.fixes())
+
+    def test_turning_it_on_here_while_windows_has_it_off_says_so_at_once(self):
+        window = self.show(startup=OFF)
+        self.assertTrue(window.startup_note.isHidden())
+        self.startup.when_on = BLOCKED
+        window.startup_toggle.setChecked(True)
+        self.draw()
+        self.assertFalse(window.startup_note.isHidden())
+        self.assertTrue(window.startup_toggle.isChecked())
+
+    def test_the_setup_window_says_it_too_and_keeps_the_time_being_chosen(self):
+        window = self.show(startup=BLOCKED)
+        window.show_welcome()
+        self.addCleanup(window.welcome.close)
+        self.assertTrue(window.welcome.startup.isChecked())
+        self.assertFalse(window.welcome.startup_note.isHidden())
+        window.welcome.start_time.setTime(QTime(9, 45))
+        self.startup.found = ON
+        window.pc_settings.forget()
+        self.draw()
+        self.assertEqual(QTime(9, 45), window.welcome.start_time.time())
+        self.assertTrue(window.welcome.startup_note.isHidden())
+
+    def test_the_startup_note_fits_in_every_language(self):
+        self.app.setStyleSheet(desktop_stylesheet())
+        self.addCleanup(self.app.setStyleSheet, "")
+        for language in ("en", "es", "fr", "ja", "pt_BR", "zh_CN"):
+            for state in (BLOCKED, UNKNOWN):
+                with self.subTest(language=language, state=state), patch.object(i18n, "_language", language):
+                    note = StartupNote()
+                    note.present(state)
+                    note.resize(300, note.heightForWidth(300))
+                    note.show()
+                    self.app.processEvents()
+                    self.assertEqual([], cut_words(note))
+                    note.close()
 
     def test_a_pc_that_may_be_asleep_is_said_but_never_changed(self):
         self.sleep = 30
@@ -208,7 +298,7 @@ class CheckTests(CheckCase):
         self.assertEqual([], self.codex.requests)
 
     def test_the_line_opens_from_the_keyboard_and_keeps_its_place(self):
-        window = self.show(mode=WEEKLY, startup=False)
+        window = self.show(mode=WEEKLY, startup=OFF)
         line = window.schedule_card.check_line
         self.assertEqual(Qt.FocusPolicy.StrongFocus, line.focusPolicy())
         self.assertEqual("Schedule status · UsageLoop won’t open after a restart", line.accessibleName())
@@ -228,14 +318,22 @@ class CheckTests(CheckCase):
 
 
 class Startup:
-    def __init__(self, enabled: bool):
-        self.enabled = enabled
+    """Startup as it's registered, and what Windows makes of it."""
+
+    def __init__(self, found: StartupState):
+        self.found = found
+        self.when_on = ON
+        self.changes = []
 
     def is_enabled(self) -> bool:
-        return self.enabled
+        return self.found is not OFF
+
+    def state(self) -> StartupState:
+        return self.found
 
     def set_enabled(self, enabled: bool) -> None:
-        self.enabled = enabled
+        self.changes.append(enabled)
+        self.found = self.when_on if enabled else OFF
 
 
 class WelcomeScheduleTests(CheckCase):

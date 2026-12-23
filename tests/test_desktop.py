@@ -43,6 +43,7 @@ from sentinel.providers import CompatibilityResult
 from sentinel.monitoring import BankedReset, MonitoringSettings, MonitoringSnapshot, normalize_activity
 from sentinel.quota import QuotaSnapshot, QuotaWindow
 from sentinel.protocol import AuthenticationUnavailableError
+from sentinel.startup import StartupState
 from sentinel.transport import TransportTimeoutError
 from sentinel.ui_components import (
     CHAIN_OUTCOME_COPY,
@@ -131,6 +132,9 @@ class FakeStartup:
 
     def is_enabled(self):
         return self.enabled
+
+    def state(self):
+        return StartupState.ON if self.enabled else StartupState.OFF
 
     def set_enabled(self, enabled):
         self.enabled = enabled
