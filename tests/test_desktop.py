@@ -3,6 +3,7 @@ os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
 from pathlib import Path
 import subprocess
+import sys
 import tempfile
 import unittest
 from unittest.mock import patch
@@ -13,8 +14,8 @@ from PySide6.QtCore import QTime, Qt
 from PySide6.QtGui import QAccessible, QColor, QDesktopServices, QImage
 from PySide6.QtTest import QTest
 from PySide6.QtWidgets import (
-    QApplication,
     QAbstractSpinBox,
+    QApplication,
     QComboBox,
     QDateTimeEdit,
     QLabel,
@@ -23,6 +24,7 @@ from PySide6.QtWidgets import (
     QStackedWidget,
     QStyle,
     QStyleOptionSpinBox,
+    QSystemTrayIcon,
 )
 
 from sentinel.app_controller import ApplicationController
@@ -1871,6 +1873,138 @@ class DesktopTests(unittest.TestCase):
         window.show()
         shell.quit()
         self.assertTrue(window.force_close)
+        self.assertFalse(window.isVisible())
+
+    def make_shell_without_tray(self, wait_ms=60_000):
+        window, _provider = self.make_window(
+            ProviderViewState.waiting("codex", "Codex", installed=True)
+        )
+        application = QApplication.instance()
+        self.addCleanup(application.setQuitOnLastWindowClosed, application.quitOnLastWindowClosed())
+        with (patch.object(QSystemTrayIcon, "isSystemTrayAvailable", return_value=False),
+              patch.object(DesktopShell, "TRAY_WAIT_MS", wait_ms)):
+            shell = DesktopShell(window)
+        self.addCleanup(lambda: shell.tray.hide())
+        self.addCleanup(shell.tray_watch.stop)
+        return window, shell
+
+    def find_tray(self, shell):
+        with patch.object(QSystemTrayIcon, "isSystemTrayAvailable", return_value=True):
+            shell.look_for_tray()
+
+    def assert_lives_in_tray(self, window, shell):
+        self.assertTrue(shell.tray.isVisible())
+        self.assertFalse(shell.tray_watch.isActive())
+        self.assertFalse(QApplication.quitOnLastWindowClosed())
+        shell.refresh_menu()
+        self.assertTrue(shell.tray.contextMenu().actions())
+        shell.restore_window()
+        window.close()
+        self.assertFalse(window.isVisible())
+        self.assertFalse(window.force_close)
+
+    def test_with_a_tray_there_is_no_wait(self):
+        """Windows always takes this path, because Qt always reports a tray there."""
+        window, _provider = self.make_window(
+            ProviderViewState.waiting("codex", "Codex", installed=True)
+        )
+        application = QApplication.instance()
+        self.addCleanup(application.setQuitOnLastWindowClosed, application.quitOnLastWindowClosed())
+        with (patch.object(QSystemTrayIcon, "isSystemTrayAvailable", return_value=True),
+              patch.object(DesktopShell, "TRAY_WAIT_MS", 1)):
+            shell = DesktopShell(window)
+        self.addCleanup(shell.tray.hide)
+        QTest.qWait(20)
+        self.assertFalse(window.isVisible())
+        self.assert_lives_in_tray(window, shell)
+
+    @unittest.skipUnless(os.name == "nt", "Windows only")
+    def test_windows_always_reports_a_tray(self):
+        """The wait for a tray relies on this. It needs Qt's real Windows platform."""
+        environment = {**os.environ, "QT_QPA_PLATFORM": "windows"}
+        found = subprocess.run(
+            [sys.executable, "-c",
+             "from PySide6.QtWidgets import QApplication, QSystemTrayIcon as T; "
+             "a = QApplication([]); print(T.isSystemTrayAvailable())"],
+            env=environment, capture_output=True, text=True, timeout=60,
+        )
+        self.assertEqual("True", found.stdout.strip(), found.stderr)
+
+    def test_a_tray_that_appears_after_sign_in_keeps_the_app_running(self):
+        window, shell = self.make_shell_without_tray(wait_ms=1)
+        first = shell.tray
+        self.find_tray(shell)
+        QTest.qWait(20)
+
+        self.assertFalse(window.isVisible())
+        self.assertIsNot(first, shell.tray)
+        self.assert_lives_in_tray(window, shell)
+
+    def test_without_a_tray_the_window_appears_and_closing_it_still_quits(self):
+        window, shell = self.make_shell_without_tray(wait_ms=1)
+        self.assertFalse(window.isVisible())
+        QTest.qWait(20)
+
+        self.assertTrue(window.isVisible())
+        self.assertFalse(window.hide_on_close)
+        self.assertTrue(QApplication.quitOnLastWindowClosed())
+        # Someone can still turn a tray on later, so it keeps looking, but rarely.
+        self.assertTrue(shell.tray_watch.isActive())
+        self.assertEqual(30_000, shell.tray_watch.interval())
+
+    def test_a_tray_that_appears_after_the_window_did_takes_over(self):
+        window, shell = self.make_shell_without_tray(wait_ms=1)
+        QTest.qWait(20)
+        self.assertTrue(window.isVisible())
+        self.find_tray(shell)
+
+        self.assertTrue(window.isVisible())
+        self.assert_lives_in_tray(window, shell)
+
+    def test_closing_the_window_during_the_wait_does_not_quit_before_the_tray_appears(self):
+        window, shell = self.make_shell_without_tray()
+        shell.restore_window()
+        window.close()
+        self.assertFalse(window.isVisible())
+        self.assertFalse(QApplication.quitOnLastWindowClosed())
+        # Opening UsageLoop again still brings back the same window.
+        shell.restore_window()
+        self.assertTrue(window.isVisible())
+        window.close()
+        self.find_tray(shell)
+
+        self.assert_lives_in_tray(window, shell)
+
+    def test_closing_the_window_during_the_wait_quits_once_no_tray_appears(self):
+        window, shell = self.make_shell_without_tray()
+        shell.restore_window()
+        window.close()
+        with patch.object(QApplication, "quit") as quit_application:
+            shell._stop_waiting()
+
+        quit_application.assert_called_once_with()
+        self.assertTrue(window.force_close)
+        self.assertFalse(window.isVisible())
+
+    def test_a_window_opened_during_the_wait_stays_when_no_tray_appears(self):
+        window, shell = self.make_shell_without_tray()
+        shell.restore_window()
+        with patch.object(window, "offer_welcome") as offer_welcome:
+            shell._stop_waiting()
+
+        offer_welcome.assert_not_called()
+        self.assertTrue(window.isVisible())
+        self.assertFalse(window.hide_on_close)
+        self.assertTrue(QApplication.quitOnLastWindowClosed())
+
+    def test_schedules_are_checked_while_the_window_waits_for_a_tray(self):
+        window, _shell = self.make_shell_without_tray()
+        self.assertFalse(window.isVisible())
+        self.assertTrue(window.automation_timer.isActive())
+        with patch.object(window, "_start_detection") as check_schedule:
+            window.automation_timer.timeout.emit()
+
+        check_schedule.assert_called_once()
         self.assertFalse(window.isVisible())
 
     def test_tray_tooltip_refresh_uses_only_cached_state(self):

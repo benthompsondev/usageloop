@@ -208,6 +208,8 @@ class MainWindow(QMainWindow):
         self._evaluation_time: float | None = None
         self.thread_pool = QThreadPool.globalInstance()
         self.hide_on_close = False
+        #: Someone closed the window and it went to the tray.
+        self.closed_to_tray = False
         self.force_close = False
         self.current_tray_tooltip = PRODUCT.display_name
         self.usage_snapshot: UsageSnapshotDialog | None = None
@@ -2826,6 +2828,7 @@ class MainWindow(QMainWindow):
 
     def closeEvent(self, event: QCloseEvent) -> None:
         if self.hide_on_close and not self.force_close:
+            self.closed_to_tray = True
             self.hide()
             event.ignore()
             return
@@ -2837,13 +2840,12 @@ class MainWindow(QMainWindow):
 
 
 class DesktopShell:
+    #: How long to wait for a tray before treating this desktop as one without.
+    TRAY_WAIT_MS = 15_000
+
     def __init__(self, window: MainWindow):
         self.window = window
-        self.tray = QSystemTrayIcon(make_app_icon(), window)
-        self.tray.setToolTip(tr(window.current_tray_tooltip))
-        self.window.tray_tooltip_changed.connect(self.tray.setToolTip)
-        self.window.notification_requested.connect(self.tray.showMessage)
-        menu = QMenu()
+        self.menu = menu = QMenu()
         self.status_action = menu.addAction(window.current_tray_tooltip)
         self.status_action.setEnabled(False)
         self.usage_status_action = menu.addAction("")
@@ -2870,23 +2872,73 @@ class DesktopShell:
         menu.addSeparator()
         quit_action = menu.addAction(tr('Quit {0}').format(PRODUCT.display_name))
         quit_action.triggered.connect(self.quit)
-        self.tray.setContextMenu(menu)
         menu.aboutToShow.connect(self.refresh_menu)
         self.window.presentation_changed.connect(self.refresh_menu)
         self.refresh_menu()
-        self.tray.activated.connect(self._tray_activated)
-        # A GNOME session without a status-notifier extension has no tray at
-        # all. Showing an icon nothing can render would leave Pause, Recent
-        # starts, and Quit unreachable, so the window becomes the only surface
-        # and closing it exits instead of hiding into nothing.
+        self.tray = self._make_tray()
+        # At sign-in on Linux, UsageLoop can start before the desktop's tray does,
+        # so closing the window doesn't quit until the wait below is over. Qt
+        # always reports a tray on Windows and adds the icon itself once the
+        # taskbar is there, so none of the waiting applies to it.
         self.tray_available = QSystemTrayIcon.isSystemTrayAvailable()
         self.window.monitor_notifications_available = self.tray_available and QSystemTrayIcon.supportsMessages()
-        self.window.hide_on_close = self.tray_available
+        self.window.hide_on_close = True
+        QApplication.setQuitOnLastWindowClosed(False)
+        self.tray_watch = QTimer(window)
+        self.tray_watch.timeout.connect(self.look_for_tray)
         application = QApplication.instance()
         if application is not None:
-            application.aboutToQuit.connect(self.tray.hide)
+            application.aboutToQuit.connect(self._hide_tray)
         if self.tray_available:
             self.tray.show()
+        else:
+            self.tray_watch.start(1_000)
+            QTimer.singleShot(self.TRAY_WAIT_MS, window, self._stop_waiting)
+
+    def _make_tray(self) -> QSystemTrayIcon:
+        tray = QSystemTrayIcon(make_app_icon(), self.window)
+        tray.setToolTip(tr(self.window.current_tray_tooltip))
+        tray.setContextMenu(self.menu)
+        tray.activated.connect(self._tray_activated)
+        self.window.tray_tooltip_changed.connect(tray.setToolTip)
+        self.window.notification_requested.connect(tray.showMessage)
+        return tray
+
+    def _hide_tray(self) -> None:
+        self.tray.hide()
+
+    def look_for_tray(self) -> None:
+        """Move into a tray that appeared after UsageLoop started."""
+        if self.tray_available or not QSystemTrayIcon.isSystemTrayAvailable():
+            return
+        self.tray_watch.stop()
+        # Qt picks the kind of tray when the icon is made, so the first one can't be reused.
+        self.tray.deleteLater()
+        self.tray = self._make_tray()
+        self.tray_available = True
+        self.window.monitor_notifications_available = QSystemTrayIcon.supportsMessages()
+        self.window.hide_on_close = True
+        QApplication.setQuitOnLastWindowClosed(False)
+        self.tray.show()
+
+    def _stop_waiting(self) -> None:
+        """Never leave UsageLoop running with no way to reach it.
+
+        A GNOME session without a status-notifier extension has no tray at all.
+        The window is then the only way in, and closing it quits.
+        """
+        if self.tray_available:
+            return
+        self.tray_watch.setInterval(30_000)  # Someone can still turn a tray on.
+        self.window.hide_on_close = False
+        QApplication.setQuitOnLastWindowClosed(True)
+        if self.window.isVisible():
+            return
+        if self.window.closed_to_tray:
+            self.quit()
+            return
+        self.window.show()
+        self.window.offer_welcome()
 
     def refresh_menu(self, *, now: float | None = None) -> None:
         current = time.time() if now is None else now
@@ -2936,7 +2988,7 @@ class DesktopShell:
 
     def quit(self) -> None:
         self.window.force_close = True
-        self.tray.hide()
+        self._hide_tray()
         self.window.close()
         application = QApplication.instance()
         if application is not None:
