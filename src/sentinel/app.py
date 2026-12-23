@@ -7,7 +7,7 @@ from pathlib import Path
 import sys
 
 from PySide6.QtCore import QThreadPool, QTimer, Qt
-from PySide6.QtWidgets import QApplication, QSystemTrayIcon, QWidget
+from PySide6.QtWidgets import QApplication, QWidget
 
 from .app_controller import ApplicationController
 from .app_state import AppStateStore, ProviderViewState
@@ -133,13 +133,14 @@ def main(argv: list[str] | None = None) -> int:
             startup,
         )
         shell = DesktopShell(window)
-        tray_available = QSystemTrayIcon.isSystemTrayAvailable()
-        application.setQuitOnLastWindowClosed(not tray_available)
+        application.setQuitOnLastWindowClosed(not shell.tray_available)
         application._sentinel_window = window  # type: ignore[attr-defined]
         application._sentinel_shell = shell  # type: ignore[attr-defined]
-        if foreground_requested or not tray_available:
+        if foreground_requested:
             window.show()
             window.offer_welcome()
+        elif not shell.tray_available:
+            shell.show_if_no_tray()
 
     def on_detected(_provider_id: str, detections: dict[str, ProviderViewState]) -> None:
         nonlocal startup_error
