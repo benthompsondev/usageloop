@@ -32,7 +32,8 @@ sending. It can’t add quota, bypass a limit or move an active reset.
 | License | MIT |
 
 [Compare CodexBar alternatives for Windows & Linux](https://benthompsondev.github.io/usageloop/codexbar-alternative-windows.html) ·
-[Where to check usage & decode limit errors](https://benthompsondev.github.io/usageloop/check-chatgpt-usage.html)
+[Where to check usage & decode limit errors](https://benthompsondev.github.io/usageloop/check-chatgpt-usage.html) ·
+[Cron drift simulator & DIY commands](https://benthompsondev.github.io/usageloop/codex-cron-simulator.html)
 
 ## How scheduled starts work
 
