@@ -50,7 +50,7 @@ class LaunchEvidenceTests(unittest.TestCase):
         self.assertEqual(0, result.returncode, result.stderr)
         self.assertIsNone(evidence)
 
-    def test_each_kind_of_early_exit_fails_and_leaves_private_free_evidence(self) -> None:
+    def test_each_kind_of_early_exit_fails_and_leaves_evidence_without_private_data(self) -> None:
         for command, running, code, reading in (
             ("exit 0", False, "00000000", "The app closed itself"),
             ("exit 0", True, "00000000", "Another copy was running"),
@@ -64,7 +64,8 @@ class LaunchEvidenceTests(unittest.TestCase):
                 saved = json.loads(evidence)
                 self.assertEqual(code, saved["exit_code_hex"])
                 self.assertIn(reading, saved["reading"])
-                self.assertEqual(running, bool(saved["running_after"]))
+                self.assertEqual(int(running), len(saved["already_running"]))
+                self.assertEqual(int(running), len(saved["running_after"]))
                 self.assertEqual("app-state.json", saved["state_files"][0]["name"])
                 self.assertNotIn("private settings", evidence)
                 self.assertNotIn(Path(os.environ["USERPROFILE"]).name.lower(), evidence.lower())

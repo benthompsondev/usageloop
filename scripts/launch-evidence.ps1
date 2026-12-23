@@ -68,7 +68,7 @@ function Start-ObservedApp {
     param([string]$FilePath, [string[]]$ArgumentList = @())
     $name = [IO.Path]::GetFileNameWithoutExtension($FilePath)
     # Kept cheap on purpose: a slow query here could hide a launch race.
-    $before = @((Get-Process -Name $name -ErrorAction SilentlyContinue).Id)
+    $before = @(Get-Process -Name $name -ErrorAction SilentlyContinue | ForEach-Object Id)
     $since = Get-Date
     $options = @{ FilePath = $FilePath; PassThru = $true }
     if ($ArgumentList) { $options.ArgumentList = $ArgumentList }
