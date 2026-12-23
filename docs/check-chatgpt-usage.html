@@ -155,6 +155,16 @@
               <td>If weekly allowance was already full, redeeming a reset restores the 5-hour window while leaving the weekly clock untouched.</td>
               <td>See <a href="banked-resets.html">how banked resets interact with weekly clocks</a> before redeeming one.</td>
             </tr>
+            <tr>
+              <td>Start history shows <strong>Seen</strong> instead of <strong>Confirmed</strong></td>
+              <td>A 5-hour window is running after a scheduled start, but timing (often a PC clock a few seconds ahead of OpenAI&rsquo;s, or another app starting a window) kept UsageLoop from proving which request opened it.</td>
+              <td>Nothing is broken. Don&rsquo;t resend manually; UsageLoop won&rsquo;t send that start again and follows the active reset clock.</td>
+            </tr>
+            <tr>
+              <td>Start history shows <strong>Not confirmed</strong> after a timeout</td>
+              <td>The start request may have reached OpenAI, but the confirmation reply didn&rsquo;t come back.</td>
+              <td>Wait until the possible 5-hour window must have ended before trying again so you don&rsquo;t send a duplicate request.</td>
+            </tr>
           </tbody>
         </table>
       </div>
