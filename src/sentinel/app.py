@@ -133,14 +133,11 @@ def main(argv: list[str] | None = None) -> int:
             startup,
         )
         shell = DesktopShell(window)
-        application.setQuitOnLastWindowClosed(not shell.tray_available)
         application._sentinel_window = window  # type: ignore[attr-defined]
         application._sentinel_shell = shell  # type: ignore[attr-defined]
         if foreground_requested:
             window.show()
             window.offer_welcome()
-        elif not shell.tray_available:
-            shell.show_if_no_tray()
 
     def on_detected(_provider_id: str, detections: dict[str, ProviderViewState]) -> None:
         nonlocal startup_error
