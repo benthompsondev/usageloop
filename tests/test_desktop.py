@@ -1881,7 +1881,8 @@ class DesktopTests(unittest.TestCase):
         application = QApplication.instance()
         self.addCleanup(application.setQuitOnLastWindowClosed, application.quitOnLastWindowClosed())
         application.setQuitOnLastWindowClosed(True)
-        with patch.object(QSystemTrayIcon, "isSystemTrayAvailable", return_value=False):
+        with (patch.object(QSystemTrayIcon, "isSystemTrayAvailable", return_value=False),
+              patch.object(DesktopShell, "TRAY_WAIT_MS", 1)):
             shell = DesktopShell(window)
         self.addCleanup(lambda: shell.tray.hide())
         self.addCleanup(shell.tray_watch.stop)
@@ -1918,8 +1919,9 @@ class DesktopTests(unittest.TestCase):
         self.assertTrue(window.isVisible())
         self.assertFalse(window.hide_on_close)
         self.assertTrue(QApplication.quitOnLastWindowClosed())
-        # Someone can still turn a tray on later.
+        # Someone can still turn a tray on later, so it keeps looking, but rarely.
         self.assertTrue(shell.tray_watch.isActive())
+        self.assertEqual(30_000, shell.tray_watch.interval())
 
     def test_tray_tooltip_refresh_uses_only_cached_state(self):
         state = ProviderViewState.waiting(

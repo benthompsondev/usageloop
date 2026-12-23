@@ -2890,6 +2890,8 @@ class DesktopShell:
             self.tray.show()
         else:
             self.tray_watch.start(1_000)
+            # After that there is probably no tray on this desktop, so look rarely.
+            QTimer.singleShot(self.TRAY_WAIT_MS, window, lambda: self.tray_watch.setInterval(30_000))
 
     def _make_tray(self) -> QSystemTrayIcon:
         tray = QSystemTrayIcon(make_app_icon(), self.window)
@@ -2924,8 +2926,6 @@ class DesktopShell:
     def _show_without_tray(self) -> None:
         if self.tray_available:
             return
-        # Probably no tray on this desktop. Keep looking, but rarely.
-        self.tray_watch.start(30_000)
         self.window.show()
         self.window.offer_welcome()
 
