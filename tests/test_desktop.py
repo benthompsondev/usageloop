@@ -1990,6 +1990,22 @@ class DesktopTests(unittest.TestCase):
         self.assertTrue(window.force_close)
         self.assertFalse(window.isVisible())
 
+    def test_a_tray_that_appears_just_before_the_wait_ends_is_not_missed(self):
+        for closed in (True, False):
+            with self.subTest(closed=closed):
+                window, shell = self.make_shell_without_tray()
+                if closed:
+                    shell.restore_window()
+                    window.close()
+                # Up since the last one-second look, and nobody has noticed yet.
+                with (patch.object(QSystemTrayIcon, "isSystemTrayAvailable", return_value=True),
+                      patch.object(QApplication, "quit") as quit_application):
+                    shell._stop_waiting()
+
+                quit_application.assert_not_called()
+                self.assertFalse(window.isVisible())
+                self.assert_lives_in_tray(window, shell)
+
     def test_a_window_opened_during_the_wait_stays_when_no_tray_appears(self):
         window, shell = self.make_shell_without_tray()
         shell.restore_window()

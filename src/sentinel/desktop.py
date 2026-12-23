@@ -2953,6 +2953,7 @@ class DesktopShell:
         A GNOME session without a status-notifier extension has no tray at all.
         The window is then the only way in, and closing it quits.
         """
+        self.look_for_tray()  # One may have appeared since the last look.
         if self.tray_available:
             return
         self.tray_watch.setInterval(30_000)  # Someone can still turn a tray on.
