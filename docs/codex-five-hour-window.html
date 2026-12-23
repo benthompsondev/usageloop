@@ -3,29 +3,29 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Codex 5-hour window starts, resets and scheduling | UsageLoop</title>
-  <meta name="description" content="See when the Codex reset timer starts, how to schedule an early first request and how automatic starts work while you’re away.">
+  <title>Codex 5-hour window: start time, resets &amp; blocks | UsageLoop</title>
+  <meta name="description" content="On tested accounts, the Codex 5-hour clock waits for the first qualifying request after a reset. See why you stay blocked and how to calculate or schedule starts.">
   <link rel="canonical" href="https://benthompsondev.github.io/usageloop/codex-five-hour-window.html">
   <link rel="alternate" hreflang="en" href="https://benthompsondev.github.io/usageloop/codex-five-hour-window.html">
   <link rel="alternate" hreflang="zh-CN" href="https://benthompsondev.github.io/usageloop/zh-CN/codex-five-hour-window.html">
   <link rel="alternate" hreflang="x-default" href="https://benthompsondev.github.io/usageloop/codex-five-hour-window.html">
   <meta property="og:type" content="article">
-  <meta property="og:title" content="Codex 5-hour window starts, resets and scheduling | UsageLoop">
-  <meta property="og:description" content="See when the Codex reset timer starts, how to schedule an early first request and how automatic starts work while you’re away.">
+  <meta property="og:title" content="Codex 5-hour window: start time, resets &amp; blocks | UsageLoop">
+  <meta property="og:description" content="On tested accounts, the Codex 5-hour clock waits for the first qualifying request after a reset. See why you stay blocked and how to calculate or schedule starts.">
   <meta property="og:url" content="https://benthompsondev.github.io/usageloop/codex-five-hour-window.html">
   <meta property="og:image" content="https://benthompsondev.github.io/usageloop/social-preview.png?v=windows-1">
   <meta property="og:image:alt" content="Schedule the first Codex window and automatically start the next after reset.">
   <meta name="twitter:card" content="summary_large_image">
-  <meta name="twitter:title" content="Codex 5-hour window starts, resets and scheduling | UsageLoop">
-  <meta name="twitter:description" content="See when the Codex reset timer starts, how to schedule an early first request and how automatic starts work while you’re away.">
+  <meta name="twitter:title" content="Codex 5-hour window: start time, resets &amp; blocks | UsageLoop">
+  <meta name="twitter:description" content="On tested accounts, the Codex 5-hour clock waits for the first qualifying request after a reset. See why you stay blocked and how to calculate or schedule starts.">
   <meta name="twitter:image" content="https://benthompsondev.github.io/usageloop/social-preview.png?v=windows-1">
   <meta name="twitter:image:alt" content="Schedule the first Codex window and automatically start the next after reset.">
   <script type="application/ld+json">
   {
     "@context": "https://schema.org",
     "@type": "WebPage",
-    "name": "Codex 5-hour window starts, resets and scheduling | UsageLoop",
-    "description": "See when the Codex reset timer starts, how to schedule an early first request and how automatic starts work while you’re away.",
+    "name": "Codex 5-hour window: start time, resets & blocks | UsageLoop",
+    "description": "On tested accounts, the Codex 5-hour clock waits for the first qualifying request after a reset. See why you stay blocked and how to calculate or schedule starts.",
     "url": "https://benthompsondev.github.io/usageloop/codex-five-hour-window.html",
     "inLanguage": "en",
     "breadcrumb": {
@@ -185,11 +185,11 @@
       <p>A five-hour reset doesn’t refill your weekly allowance. Some plans only have a weekly limit. You can track it in UsageLoop, but there’s no five-hour window to schedule. On plans with shared usage, work in ChatGPT can also use your allowance. The activity chart only shows Codex tokens. See <a href="https://help.openai.com/en/articles/20001625-understanding-chatgpt-and-codex-shared-usage-limits">OpenAI’s guide to shared limits</a>.</p>
 
       <h2>Scheduled starts are not banked resets</h2>
-      <p>UsageLoop does not redeem banked Codex resets or buy credits. It sends a small request only when the next normal window is eligible to start. It cannot end an active window early or replenish weekly quota. See <a href="banked-resets.html">how to track expiry dates</a> or read <a href="https://help.openai.com/en/articles/20001498-how-banked-codex-resets-work">OpenAI's banked-reset explanation</a>.</p>
+      <p>UsageLoop does not redeem banked Codex resets or buy credits. It sends a small request only when the next normal window is eligible to start. It cannot end an active window early or replenish weekly quota. See <a href="banked-resets.html">how to track expiry dates</a> or read <a href="https://help.openai.com/en/articles/20001498-how-resets-work-in-codex">OpenAI’s Codex reset guide</a>.</p>
 
       <h2>When a scheduled command is enough</h2>
       <p>A small Codex command in cron or Windows Task Scheduler may already do what you need. UsageLoop adds pre-send window and weekly-allowance checks, no second request into a window that might be open, and a visible record of the result. It runs on Windows and Linux, requires Codex already signed in, and needs the computer awake with the app running. It cannot send while the computer is off or asleep.</p>
-      <p><a href="./#download">See UsageLoop's downloads and installation requirements</a>, or keep your existing command if it already meets your needs.</p>
+      <p><a href="./#download">See UsageLoop's downloads and installation requirements</a>, compare <a href="codexbar-alternative-windows.html">CodexBar alternatives for Windows and Linux</a>, try the <a href="codex-reset-calculator.html">reset calculator</a> (<a href="zh-CN/codex-reset-calculator.html" lang="zh-CN">简体中文</a>), or keep your existing command if it already meets your needs.</p>
       <p class="small">Something differs on your account? <a href="https://github.com/benthompsondev/usageloop/issues/new?template=bug_report.yml">Report the observed clock state and Start history outcome</a>. Leave out credentials, prompts and conversations.</p>
     </article>
   </main>
