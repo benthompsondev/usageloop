@@ -135,6 +135,7 @@ $env:USAGELOOP_SOAK = "200"
    so CI upgrades from it. Point `rollback` at it too.
 4. Open a pull request. **verify** builds both packages, installs them on clean machines and
    upgrades from older versions. Use the files from that run, not a local build.
+   If an installed copy closes early, `launch-failure-*.json` in that job's artifact says why.
 5. Tag the merged commit, upload the four files without renaming them and publish.
 6. **Check published installers** downloads them again and installs them. Wait for it.
 7. Update the Linux links in both READMEs, the guide and the website.
