@@ -333,13 +333,13 @@ class StartupNote(QFrame):
         row.setContentsMargins(0, 0, 0, 0)
         row.setSpacing(10)
         self.icon = icon_label("info", TOKENS.warning, 18)
-        row.addWidget(self.icon, 0, Qt.AlignmentFlag.AlignTop)
+        row.addWidget(self.icon, 0, Qt.AlignmentFlag.AlignVCenter)
         self.words = _wrap("")
         row.addWidget(self.words, 1)
         self.button = QPushButton(tr("Startup settings"))
         self.button.setObjectName("secondaryButton")
         self.button.clicked.connect(lambda: open_startup_settings())
-        row.addWidget(self.button, 0, Qt.AlignmentFlag.AlignTop)
+        row.addWidget(self.button, 0, Qt.AlignmentFlag.AlignVCenter)
         self.hide()
 
     def present(self, startup: StartupState) -> None:
