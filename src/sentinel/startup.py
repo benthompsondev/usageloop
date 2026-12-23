@@ -83,10 +83,12 @@ class WindowsStartupManager:
         for an app that isn't packaged. At real sign-ins on Windows Server 2022
         and 2025, an odd first byte kept the entry closed and an even one let it
         open, and Windows Settings showed the same. Settings writes 0 and 1, Task
-        Manager 2 and 3. Anything else gets no claim. It's the user's answer, so
-        we only ever read it.
+        Manager 2 and 3, each as 12 bytes: the flag, three zeros and a time.
+        Anything else, cut short or damaged included, gets no claim. It's the
+        user's answer, so we only ever read it.
         """
-        if kind != self.registry.REG_BINARY or not value or value[0] > 9:
+        if (kind != self.registry.REG_BINARY or not value or len(value) != 12
+                or value[0] > 9 or any(value[1:4])):
             return StartupState.UNKNOWN
         return StartupState.BLOCKED if value[0] % 2 else StartupState.ON
 

@@ -161,6 +161,10 @@ class WindowsApprovalTests(unittest.TestCase):
                 ((flag(7), binary), StartupState.BLOCKED), ((off_with_a_time, binary), StartupState.BLOCKED),
                 # Forms Windows isn't known to write get no claim either way.
                 ((flag(0x12), binary), StartupState.UNKNOWN), ((flag(0xFF), binary), StartupState.UNKNOWN),
+                *(((cut, binary), StartupState.UNKNOWN) for cut in (
+                    flag(2)[:1], flag(3)[:1], flag(2)[:4], flag(3)[:11], flag(2) + b"\0")),
+                ((b"\x02\x01" + bytes(10), binary), StartupState.UNKNOWN),
+                ((b"\x03\0\0\x80" + bytes(8), binary), StartupState.UNKNOWN),
                 ((b"", binary), StartupState.UNKNOWN), ((None, binary), StartupState.UNKNOWN),
                 ((3, 4), StartupState.UNKNOWN), (("off", FakeRegistry.REG_SZ), StartupState.UNKNOWN),
                 (PermissionError("denied"), StartupState.UNKNOWN)):
@@ -220,6 +224,8 @@ class WindowsApprovalTests(unittest.TestCase):
             for value, kind, expected in (
                     (flag(1), winreg.REG_BINARY, StartupState.BLOCKED), (flag(3), winreg.REG_BINARY, StartupState.BLOCKED),
                     (flag(0), winreg.REG_BINARY, StartupState.ON), (flag(2), winreg.REG_BINARY, StartupState.ON),
+                    (flag(2)[:1], winreg.REG_BINARY, StartupState.UNKNOWN),
+                    (flag(3)[:4], winreg.REG_BINARY, StartupState.UNKNOWN),
                     (b"", winreg.REG_BINARY, StartupState.UNKNOWN), (3, winreg.REG_DWORD, StartupState.UNKNOWN),
                     ("x", winreg.REG_SZ, StartupState.UNKNOWN)):
                 with self.subTest(value=value):
