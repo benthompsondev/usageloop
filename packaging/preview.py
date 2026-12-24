@@ -4,9 +4,20 @@ The preview has its own name, data folder, startup entry, language setting and
 single-instance lock, so it can run next to an installed copy. It never starts a
 Codex or Gemini window: the installed copy may hold the same schedule, and two
 copies could each send a request at the same moment.
+
+It is also the only build that offers Claude schedules. Released apps don't, so
+there is no second copy to clash with. Nothing starts until someone saves one.
 """
 
 from dataclasses import replace
+import sys
+
+SIMULATE = "--simulate" in sys.argv
+if SIMULATE:
+    import simulation
+
+    sys.argv.remove("--simulate")
+    simulation.install()  # Before anything else reads the clock.
 
 from sentinel import product
 
@@ -23,6 +34,7 @@ from PySide6.QtWidgets import QMessageBox  # noqa: E402
 from sentinel import i18n  # noqa: E402
 from sentinel.agy_controls import AgyControls  # noqa: E402
 from sentinel.app import main  # noqa: E402
+from sentinel.claude_controls import ClaudeControls  # noqa: E402
 from sentinel.desktop import MainWindow  # noqa: E402
 
 SENDS = {"bootstrap", "rollover"}
@@ -59,7 +71,8 @@ def hold_starts() -> None:
 
 
 i18n.QSettings = PreviewSettings
+ClaudeControls.offered = True
 hold_starts()
 
 if __name__ == "__main__":
-    raise SystemExit(main())
+    raise SystemExit(simulation.run() if SIMULATE else main())
