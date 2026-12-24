@@ -142,7 +142,7 @@
 
       <h2>Where UsageLoop fits</h2>
       <ul>
-        <li><strong>Optional 5-hour window scheduling with pre-send checks:</strong> Before sending a scheduled Codex start, UsageLoop checks whether a window is already running, checks that weekly allowance remains, and waits at least a minute after a reset. If a reply is lost in transit, v1.8.2 waits until any window from that send must be over before checking again instead of retrying blindly.</li>
+        <li><strong>Optional 5-hour window scheduling with pre-send checks:</strong> Before sending a scheduled Codex start, UsageLoop checks whether a window is already running, checks that weekly allowance remains, and waits at least a minute after a reset. If a reply is lost in transit, v1.8.3 waits until any window from that send must be over before checking again instead of retrying blindly.</li>
         <li><strong>Read-only monitoring without reading transcripts or cookies:</strong> Reads account totals from local signed-in ChatGPT desktop app, Codex CLI, Claude Code CLI or Antigravity CLI. Tracks banked reset expiry dates and shows a floating mini view (desktop widget).</li>
         <li><strong>Six interface languages:</strong> English, Simplified Chinese, Japanese, Spanish, French and Brazilian Portuguese.</li>
       </ul>
@@ -154,11 +154,11 @@
         <li><strong>You want historical token and cost breakdowns from local logs:</strong> Use <a href="https://github.com/ccusage/ccusage">ccusage</a> or UsageAtlas. UsageLoop intentionally does not read conversation transcripts and shows Claude Code plan limits only.</li>
         <li><strong>You want a native Windows WinUI 3 app backed by WSL 2 or mobile companion apps:</strong> Look at CodexBarWin (WSL 2 + .NET 10) or SessionWatcher (paid, iPhone/Watch).</li>
         <li><strong>You just want one fixed morning ping on an always-on machine:</strong> A cron job or Windows Task Scheduler task avoids installing another desktop app (try the <a href="codex-cron-simulator.html">cron drift simulator &amp; command generator</a>).</li>
-        <li><strong>You need a code-signed Windows installer today:</strong> UsageLoop&rsquo;s v1.8.2 Windows installer is unsigned (SHA-256 checksums are published beside each release asset).</li>
+        <li><strong>You need a code-signed Windows installer today:</strong> UsageLoop&rsquo;s v1.8.3 Windows installer is unsigned (SHA-256 checksums are published beside each release asset).</li>
       </ul>
 
       <h2>Next steps</h2>
-      <p>Compare window timings without installing anything in the <a href="codex-reset-calculator.html">Codex 5-hour reset calculator</a>, review <a href="check-chatgpt-usage.html">where to check usage and decode limit messages</a>, or <a href="./#download">download UsageLoop v1.8.2</a> for Windows or Linux.</p>
+      <p>Compare window timings without installing anything in the <a href="codex-reset-calculator.html">Codex 5-hour reset calculator</a>, review <a href="check-chatgpt-usage.html">where to check usage and decode limit messages</a>, or <a href="./#download">download UsageLoop v1.8.3</a> for Windows or Linux.</p>
       <p class="small">Maintainer note: If a detail about another project above changes, please open a factual correction issue on the <a href="https://github.com/benthompsondev/usageloop/issues">UsageLoop GitHub repository</a>.</p>
     </article>
   </main>

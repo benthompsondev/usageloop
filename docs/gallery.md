@@ -5,11 +5,11 @@ Use the [README](../README.md) to download the Windows or Linux build.
 
 ## Weekly routine
 
-![Weekly routine controls for weekday and weekend start times](screenshots/1.8.2/weekly.png)
+![Weekly routine controls for weekday and weekend start times](screenshots/1.8.3/weekly.png)
 
 ## Dashboard
 
-![ChatGPT and Codex, Antigravity and Claude side by side, with the Codex and Gemini schedules underneath](screenshots/1.8.2/dashboard.png)
+![ChatGPT and Codex, Antigravity and Claude side by side, with the Codex and Gemini schedules underneath](screenshots/1.8.3/dashboard.png)
 
 Only track ChatGPT and Codex? You get the full-width view:
 
