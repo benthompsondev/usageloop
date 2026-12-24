@@ -73,7 +73,8 @@ open **Schedule status**. For each schedule you’ve turned on it shows:
 **This PC** covers the two things UsageLoop can’t do by itself. It has to open again
 after a restart, and the PC has to be awake. If your PC goes to sleep by itself,
 **Power settings** opens the Windows page where you can change that.
-UsageLoop never changes it for you.
+If UsageLoop is turned off in Windows’ own startup settings, **Startup settings** opens
+that page. UsageLoop never changes either one for you.
 
 The times are the plan, not a promise. UsageLoop still checks the clock and your weekly
 allowance right before it sends anything.
@@ -571,6 +572,13 @@ Windows startup runs UsageLoop in your signed-in desktop session. If the PC
 sleeps, powers off, or you sign out, no start runs during that time. When
 UsageLoop runs again, it checks the current schedule and safety gates. It does
 not install a Windows service or store your Windows password.
+
+Windows has its own switch for each startup app, in Settings under **Apps > Startup** and
+in Task Manager under **Startup apps**. If UsageLoop is turned off there, it won’t open
+when you sign in, even with **Start UsageLoop with Windows** turned on. UsageLoop tells
+you when that’s the case, and restarts, updates and repairs leave your choice alone. Only
+you can turn it back on, in Windows. If UsageLoop can’t read that switch, it says so instead
+of guessing.
 
 Update checks contact GitHub only after a button click and never affect quota.
 

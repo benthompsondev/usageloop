@@ -11,6 +11,7 @@ from PySide6.QtCore import (
     QEvent,
     QObject,
     QRunnable,
+    QSignalBlocker,
     QSize,
     QTime,
     Qt,
@@ -104,8 +105,10 @@ from .ui_components import (
 from .ui_icons import make_icon
 from .ui_theme import PROVIDERS, TOKENS, desktop_stylesheet
 from .schedule_check import (
-    PcSettings, ScheduleCheckDialog, codex_item, headline as check_headline, open_power_settings, pc_items, provider_item,
+    PcSettings, ScheduleCheckDialog, StartupNote, codex_item, headline as check_headline, open_power_settings,
+    open_startup_settings, pc_items, provider_item,
 )
+from .startup import StartupState
 from .welcome import WelcomeDialog
 from .update_ui import UpdatePanel
 from .updates import GitHubReleaseUpdater
@@ -266,6 +269,7 @@ class MainWindow(QMainWindow):
         )
         self.schedule_card.pause_button.clicked.connect(self.toggle_temporary_pause)
         self.startup_toggle.toggled.connect(self._startup_toggled)
+        QApplication.instance().applicationStateChanged.connect(self._app_state_changed)
         self.schedule_mode.currentIndexChanged.connect(self._schedule_mode_changed)
         self.daily_time.timeChanged.connect(self._daily_time_changed)
         for day_index, editor in enumerate(self.weekly_day_times):
@@ -1147,6 +1151,8 @@ class MainWindow(QMainWindow):
         self.startup_toggle.setChecked(bool(self.startup_manager.is_enabled()))
         row_layout.addWidget(self.startup_toggle)
         startup_layout.addWidget(startup_row)
+        self.startup_note = StartupNote()
+        startup_layout.addWidget(self.startup_note)
 
         technical_card, technical_layout = make_surface_card(
             tr("Codex connection"),
@@ -1650,6 +1656,7 @@ class MainWindow(QMainWindow):
         self._present_dashboard_usage(operational.kind if codex is not None else None, now=current,
                                       verified_reset_at=verified_reset_at)
         self._present_providers(codex, operational if codex is not None else None, now=current)
+        self._present_startup()
         self._present_schedule_check(codex, operational if codex is not None else None, now=current)
         allowance = self.monitor_tray_text(now=current)
         reset_line = self.monitor_tray_resets(now=current)
@@ -1710,6 +1717,22 @@ class MainWindow(QMainWindow):
             self.mini_usage_window.show_providers(
                 {key: view for key, view in views.items() if key != "codex"}, now=now, busy=bool(reading))
 
+    def _app_state_changed(self, state: Qt.ApplicationState) -> None:
+        if state == Qt.ApplicationState.ApplicationActive:
+            # Someone may be coming back from Windows' own settings.
+            self.pc_settings.forget()
+            self._present_startup()
+
+    def _present_startup(self) -> None:
+        """Show the switch as it's registered, and say so when Windows disagrees."""
+        startup, _sleep = self.pc_settings.read()
+        if startup is not StartupState.UNKNOWN:
+            with QSignalBlocker(self.startup_toggle):
+                self.startup_toggle.setChecked(startup is not StartupState.OFF)
+        self.startup_note.present(startup)
+        if self.welcome is not None:
+            self.welcome.set_startup(self.startup_toggle.isChecked(), startup)
+
     def _present_schedule_check(self, codex, operational, *, now: float) -> None:
         lines = self.schedule_card.check_line, self.overview.schedules.check_line
         found = []
@@ -1753,6 +1776,7 @@ class MainWindow(QMainWindow):
             "start": lambda: self.start_bootstrap("codex"),
             "setup": self._fix_connection,
             "startup": lambda: self.startup_toggle.setChecked(True),
+            "startup_settings": open_startup_settings,
             "power": open_power_settings,
             "agy": self.agy_controls.sign_in,
             "claude": self.claude_controls.sign_in,
@@ -1860,8 +1884,8 @@ class MainWindow(QMainWindow):
             self.welcome.preferences_changed.connect(self._welcome_preferences)
             self.welcome.schedule_changed.connect(self._welcome_schedule)
             self.welcome.startup.toggled.connect(self.startup_toggle.setChecked)
-            self.startup_toggle.toggled.connect(lambda _on: self._show_welcome_schedule())
             self._show_welcome_schedule()
+            self._present_startup()
         settings = self.controller.settings
         # One time for every day would replace a routine someone already chose.
         self.welcome.offer_schedule(
@@ -1894,7 +1918,7 @@ class MainWindow(QMainWindow):
     def _show_welcome_schedule(self) -> None:
         settings = self.controller.settings
         times = settings.weekly_start_times or ((settings.daily_start_hour, settings.daily_start_minute),)
-        self.welcome.set_schedule(settings.automation_enabled, QTime(*times[0]), bool(self.startup_manager.is_enabled()))
+        self.welcome.set_schedule(settings.automation_enabled, QTime(*times[0]))
 
     def _present_welcome(self, *, installed: bool, busy: bool) -> None:
         connection = self.connection_result[1] if self.connection_result is not None else None
@@ -2569,6 +2593,7 @@ class MainWindow(QMainWindow):
             self.startup_toggle.blockSignals(True)
             self.startup_toggle.setChecked(not enabled)
             self.startup_toggle.blockSignals(False)
+            self._present_startup()  # Setup has the same switch.
             QMessageBox.warning(
                 self,
                 tr("Startup setting not changed"),
@@ -2584,7 +2609,8 @@ class MainWindow(QMainWindow):
             self.startup_toggle.setChecked(previous)
             self.startup_toggle.blockSignals(False)
             self._show_persistence_warning()
-            self.refresh_clock()
+        self.pc_settings.forget()
+        self.refresh_clock()
 
     def _schedule_mode_changed(self) -> None:
         mode = self.schedule_mode.currentData()
@@ -2927,6 +2953,7 @@ class DesktopShell:
         A GNOME session without a status-notifier extension has no tray at all.
         The window is then the only way in, and closing it quits.
         """
+        self.look_for_tray()  # One may have appeared since the last look.
         if self.tray_available:
             return
         self.tray_watch.setInterval(30_000)  # Someone can still turn a tray on.

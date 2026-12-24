@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from enum import Enum
 import os
 from pathlib import Path
 from typing import Protocol
@@ -17,8 +18,21 @@ else:  # The registry module does not exist off Windows.
 
 
 _RUN_KEY = r"Software\Microsoft\Windows\CurrentVersion\Run"
+#: Where Windows Settings and Task Manager keep their own on or off for each Run entry.
+_APPROVED_KEY = r"Software\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved\Run"
 _VALUE_NAME = PRODUCT.display_name
 _AUTOSTART_FILENAME = "usageloop.desktop"
+
+
+class StartupState(Enum):
+    """Whether signing in will really open UsageLoop."""
+
+    ON = "on"
+    OFF = "off"
+    #: Registered here, and turned off in Windows Settings or Task Manager.
+    BLOCKED = "blocked"
+    #: Registered, but what Windows will do with it can't be read or isn't a form we know.
+    UNKNOWN = "unknown"
 
 
 class StartupRegistration(Protocol):
@@ -27,6 +41,7 @@ class StartupRegistration(Protocol):
     def is_enabled(self) -> bool: ...
     def has_registration(self) -> bool: ...
     def has_valid_current_registration(self) -> bool: ...
+    def state(self) -> StartupState: ...
     def set_enabled(self, enabled: bool) -> None: ...
 
 
@@ -51,21 +66,49 @@ class WindowsStartupManager:
     def has_valid_current_registration(self) -> bool:
         return self.is_enabled() and Path(self.executable).is_file()
 
+    def state(self) -> StartupState:
+        try:
+            registered = self._read(_RUN_KEY)
+            if registered is None or registered[0] != self.command:
+                return StartupState.OFF
+            approval = self._read(_APPROVED_KEY)
+        except OSError:
+            return StartupState.UNKNOWN
+        return StartupState.ON if approval is None else self._approval_state(*approval)
+
+    def _approval_state(self, value: object, kind: int) -> StartupState:
+        """What Windows will do with our entry, going by its own flag.
+
+        Microsoft doesn't document this value, and has no supported way to ask
+        for an app that isn't packaged. At real sign-ins on Windows Server 2022
+        and 2025, an odd first byte kept the entry closed and an even one let it
+        open, and Windows Settings showed the same. Settings writes 0 and 1, Task
+        Manager 2 and 3, each as 12 bytes: the flag, three zeros and a time.
+        Anything else, cut short or damaged included, gets no claim. It's the
+        user's answer, so we only ever read it.
+        """
+        if (kind != self.registry.REG_BINARY or not value or len(value) != 12
+                or value[0] > 9 or any(value[1:4])):
+            return StartupState.UNKNOWN
+        return StartupState.BLOCKED if value[0] % 2 else StartupState.ON
+
     def _registered_command(self) -> str | None:
         try:
-            key = self.registry.OpenKey(
-                self.registry.HKEY_CURRENT_USER,
-                _RUN_KEY,
-                0,
-                self.registry.KEY_READ,
-            )
+            found = self._read(_RUN_KEY)
+        except OSError:
+            return None
+        return found[0] if found is not None and isinstance(found[0], str) else None
+
+    def _read(self, path: str) -> tuple[object, int] | None:
+        """Our value under this key with its type, or None if there isn't one."""
+        try:
+            key = self.registry.OpenKey(self.registry.HKEY_CURRENT_USER, path, 0, self.registry.KEY_READ)
             try:
-                value, _kind = self.registry.QueryValueEx(key, _VALUE_NAME)
+                return self.registry.QueryValueEx(key, _VALUE_NAME)
             finally:
                 self.registry.CloseKey(key)
-        except (FileNotFoundError, OSError):
+        except FileNotFoundError:
             return None
-        return value if isinstance(value, str) else None
 
     def set_enabled(self, enabled: bool) -> None:
         key = self.registry.CreateKeyEx(
@@ -131,6 +174,9 @@ class XdgStartupManager:
             return self.path.read_text(encoding="utf-8") == self.content
         except (OSError, UnicodeDecodeError):
             return False
+
+    def state(self) -> StartupState:
+        return StartupState.ON if self.is_enabled() else StartupState.OFF
 
     def has_registration(self) -> bool:
         return self.path.is_file()

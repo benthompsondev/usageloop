@@ -21,6 +21,7 @@ from PySide6.QtWidgets import QApplication, QFrame, QLabel, QPushButton, QSizePo
 from sentinel.app_controller import ApplicationController
 from sentinel.app_state import AppStateStore, ProviderViewState
 from sentinel.desktop import MainWindow
+from sentinel.startup import StartupState
 from sentinel.ui_components import ElidingLabel
 
 
@@ -46,6 +47,9 @@ class StubProvider:
 class StubStartup:
     def is_enabled(self):
         return False
+
+    def state(self):
+        return StartupState.OFF
 
     def set_enabled(self, _enabled):
         return None

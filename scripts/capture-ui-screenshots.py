@@ -23,6 +23,7 @@ from sentinel.i18n import configure_language, tr
 from sentinel.product import PRODUCT
 from sentinel.providers import CompatibilityResult
 from sentinel.monitoring import MonitoringSettings, MonitoringSnapshot, normalize_activity, normalize_monitoring
+from sentinel.startup import StartupState
 from sentinel.updates import ReleaseAsset, ReleaseInfo, UpdateCheckResult
 
 
@@ -113,6 +114,9 @@ def sample_history(history, now: float, *, reset_at: int, weekly_reset_at: int, 
 class PreviewStartup:
     def is_enabled(self) -> bool:
         return True
+
+    def state(self) -> StartupState:
+        return StartupState.ON
 
     def set_enabled(self, _enabled: bool) -> None:
         return None

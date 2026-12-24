@@ -16,6 +16,7 @@ from sentinel.desktop import DesktopShell, MainWindow
 from sentinel.history import SafeHistory
 from sentinel.product import PRODUCT
 from sentinel.single_instance import ActivationChannel, InstanceCoordinator, SingleInstanceGuard
+from sentinel.startup import StartupState
 
 
 class PreviewProvider:
@@ -45,6 +46,9 @@ class PreviewProvider:
 class PreviewStartup:
     def is_enabled(self):
         return False
+
+    def state(self):
+        return StartupState.OFF
 
     def set_enabled(self, _enabled):
         pass

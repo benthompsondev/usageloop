@@ -22,6 +22,7 @@ from .desktop import MainWindow
 from .diagnostics import ConnectionStatus
 from .history import SafeHistory
 from .product import PRODUCT
+from .startup import StartupState
 from .transport import TransportTimeoutError
 from .monitoring import normalize_activity, MonitoringSnapshot, normalize_monitoring
 from .updates import HostArtifact, UpdateCheckResult, parse_release
@@ -111,6 +112,9 @@ class SyntheticProvider:
 class NoStartup:
     def is_enabled(self):
         return False
+
+    def state(self):
+        return StartupState.OFF
 
     def set_enabled(self, _enabled):
         raise RuntimeError("Acceptance must not change startup registration")

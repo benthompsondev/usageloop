@@ -18,13 +18,22 @@ from .app_state import AppSettings, ProviderViewState, next_start
 from .i18n import tr
 from .presentation import OperationalPresentation
 from .schedule import FIVE_HOUR_WINDOW_SECONDS
-from .ui_components import CHECK_ICONS, HeaderTile, StatusPill, _schedule_time, icon_label
+from .startup import StartupState
+from .ui_components import CHECK_ICONS, HeaderTile, StatusPill, _schedule_time, icon_label, set_icon_label
 from .ui_theme import TOKENS
 from .usage_snapshot import _scroll_page, _wrap
 
 PILLS = {"success": "Ready", "warning": "Needs attention", "info": "Waiting"}
 #: How long one look at the PC's own settings is good for.
 PC_SECONDS = 30
+#: UsageLoop is set to open at sign-in, but that's up to Windows, or can't be read.
+STARTUP_NOTES = {
+    StartupState.BLOCKED: (
+        "warning", "UsageLoop is turned off in Windows’ startup settings. Turn it on there so it opens when you sign in."),
+    StartupState.UNKNOWN: (
+        "info", "UsageLoop can’t tell whether Windows will open it when you sign in. Check that it’s turned on in "
+                "Windows’ startup settings."),
+}
 
 
 @dataclass(frozen=True)
@@ -103,11 +112,20 @@ def provider_item(controls, now: float) -> Item | None:
         target, now, lambda reset: going.opportunity(reset, reset).target), **entry)
 
 
-def pc_items(starts_with_pc: bool, sleep_minutes: int | None, platform: str) -> tuple[Item, ...]:
-    items = [Item("success", tr("UsageLoop opens when you sign in to {0}").format(platform)) if starts_with_pc else Item(
-        "warning", tr("UsageLoop won’t open after a restart"),
-        tr("Updates can restart this PC. Nothing starts until UsageLoop is open again."),
-        fix="startup", fix_text=tr("Turn on"))]
+def startup_item(startup: StartupState, platform: str) -> Item:
+    if startup is StartupState.ON:
+        return Item("success", tr("UsageLoop opens when you sign in to {0}").format(platform))
+    if startup is StartupState.OFF:
+        return Item("warning", tr("UsageLoop won’t open after a restart"),
+                    tr("Updates can restart this PC. Nothing starts until UsageLoop is open again."),
+                    fix="startup", fix_text=tr("Turn on"))
+    tone, note = STARTUP_NOTES[startup]
+    title = "UsageLoop won’t open after a restart" if tone == "warning" else "UsageLoop may not open after a restart"
+    return Item(tone, tr(title), tr(note), fix="startup_settings", fix_text=tr("Startup settings"))
+
+
+def pc_items(startup: StartupState, sleep_minutes: int | None, platform: str) -> tuple[Item, ...]:
+    items = [startup_item(startup, platform)]
     if sleep_minutes:
         items.append(Item(
             "info", tr("This PC sleeps after {0} minutes without use").format(sleep_minutes),
@@ -129,6 +147,9 @@ def headline(schedules: tuple[Item, ...], pc: tuple[Item, ...], sleep_minutes: i
     waiting = next((item for item in schedules if item.tone == "info"), None)
     if waiting is not None:
         return "info", waiting.title
+    unsure = next((item for item in pc if item.fix == "startup_settings"), None)
+    if unsure is not None:
+        return unsure.tone, unsure.title
     if sleep_minutes and any(item.starts_at and item.starts_at - now > sleep_minutes * 60 for item in schedules):
         return "info", tr("This PC may be asleep then")
     return "success", tr("Ready for the next start")
@@ -175,10 +196,10 @@ class PcSettings:
     def forget(self) -> None:
         self.read_at = None
 
-    def read(self) -> tuple[bool, int | None]:
+    def read(self) -> tuple[StartupState, int | None]:
         if self.read_at is None or time.monotonic() - self.read_at > PC_SECONDS:
             self.read_at = time.monotonic()
-            self.found = bool(self.startup.is_enabled()), sleep_minutes()
+            self.found = self.startup.state(), sleep_minutes()
         return self.found
 
 
@@ -301,6 +322,36 @@ class ScheduleCheckDialog(QDialog):
             button.clicked.connect(lambda _checked=False, fix=item.fix: self.fix_requested.emit(fix))
             row.addWidget(button, 0, Qt.AlignmentFlag.AlignTop)
         return row
+
+
+class StartupNote(QFrame):
+    """Under the startup switch when Windows has the last word on it."""
+
+    def __init__(self):
+        super().__init__()
+        row = QHBoxLayout(self)
+        row.setContentsMargins(0, 0, 0, 0)
+        row.setSpacing(10)
+        self.icon = icon_label("info", TOKENS.warning, 18)
+        row.addWidget(self.icon, 0, Qt.AlignmentFlag.AlignVCenter)
+        self.words = _wrap("")
+        row.addWidget(self.words, 1)
+        self.button = QPushButton(tr("Startup settings"))
+        self.button.setObjectName("secondaryButton")
+        self.button.clicked.connect(lambda: open_startup_settings())
+        row.addWidget(self.button, 0, Qt.AlignmentFlag.AlignVCenter)
+        self.hide()
+
+    def present(self, startup: StartupState) -> None:
+        if startup in STARTUP_NOTES:
+            tone, note = STARTUP_NOTES[startup]
+            set_icon_label(self.icon, *CHECK_ICONS[tone])
+            self.words.setText(tr(note))
+        self.setVisible(startup in STARTUP_NOTES)
+
+
+def open_startup_settings() -> None:
+    QDesktopServices.openUrl(QUrl("ms-settings:startupapps"))
 
 
 def open_power_settings() -> None:
