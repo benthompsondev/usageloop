@@ -1,0 +1,983 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src 'self'; form-action 'none'; base-uri 'none'">
+  <title>Codex 五小时窗口定时启动命令生成器与漂移模拟器 | UsageLoop</title>
+  <meta name="description" content="模拟固定定时任务（cron、systemd 定时器、Windows 任务计划程序）在 Codex 五小时窗口上失效的五种常见情况，并生成带清理步骤的启动命令。注意：每次运行仍会消耗额度。">
+  <link rel="canonical" href="https://benthompsondev.github.io/usageloop/zh-CN/codex-cron-simulator.html">
+  <link rel="alternate" hreflang="en" href="https://benthompsondev.github.io/usageloop/codex-cron-simulator.html">
+  <link rel="alternate" hreflang="zh-CN" href="https://benthompsondev.github.io/usageloop/zh-CN/codex-cron-simulator.html">
+  <link rel="alternate" hreflang="x-default" href="https://benthompsondev.github.io/usageloop/codex-cron-simulator.html">
+  <meta property="og:type" content="website">
+  <meta property="og:title" content="Codex 五小时窗口定时启动命令生成器与漂移模拟器 | UsageLoop">
+  <meta property="og:description" content="模拟固定 Codex 定时任务漂移或提前触发的五种情况，并生成 Windows 任务计划程序、cron 或 systemd 启动命令与卸载步骤。">
+  <meta property="og:url" content="https://benthompsondev.github.io/usageloop/zh-CN/codex-cron-simulator.html">
+  <meta property="og:image" content="https://benthompsondev.github.io/usageloop/social-preview.png?v=windows-1">
+  <meta property="og:image:alt" content="UsageLoop 可按计划启动首个 Codex 窗口，并在重置后按条件接续。">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="Codex 五小时窗口定时启动命令生成器与漂移模拟器 | UsageLoop">
+  <meta name="twitter:description" content="模拟固定 Codex 定时任务漂移或提前触发的五种情况，并生成 Windows 任务计划程序、cron 或 systemd 启动命令与卸载步骤。">
+  <meta name="twitter:image" content="https://benthompsondev.github.io/usageloop/social-preview.png?v=windows-1">
+  <link rel="icon" href="../favicon.ico" sizes="any">
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@graph": [
+      {
+        "@type": "WebApplication",
+        "name": "Codex 五小时窗口定时启动命令生成器与漂移模拟器",
+        "url": "https://benthompsondev.github.io/usageloop/zh-CN/codex-cron-simulator.html",
+        "applicationCategory": "DeveloperApplication",
+        "operatingSystem": "Any (browser)",
+        "isAccessibleForFree": true,
+        "inLanguage": "zh-CN",
+        "description": "纯本地运行模拟器，对比盲目固定定时任务与按状态检查调度的差异，并提供 Windows 任务计划程序、Linux cron 和 systemd 用户定时器命令模板。"
+      },
+      {
+        "@type": "BreadcrumbList",
+        "itemListElement": [
+          {"@type": "ListItem", "position": 1, "name": "UsageLoop", "item": "https://benthompsondev.github.io/usageloop/"},
+          {"@type": "ListItem", "position": 2, "name": "定时漂移模拟器", "item": "https://benthompsondev.github.io/usageloop/zh-CN/codex-cron-simulator.html"}
+        ]
+      }
+    ]
+  }
+  </script>
+  <meta name="theme-color" content="#08131f">
+  <style>
+    :root {
+      --bg: #08131f;
+      --surface: #0e1e30;
+      --surface-2: #132840;
+      --border: rgba(148, 178, 209, 0.24);
+      --border-strong: rgba(148, 178, 209, 0.42);
+      --text: #f3f7fb;
+      --muted: #a3b5c9;
+      --accent: #2ee6a6;
+      --accent-dim: rgba(46, 230, 166, 0.14);
+      --warn: #f4a261;
+      --warn-dim: rgba(244, 162, 97, 0.14);
+      --danger: #ff7b7b;
+      --danger-dim: rgba(255, 123, 123, 0.14);
+      --blue: #49c3f5;
+      --blue-dim: rgba(73, 195, 245, 0.14);
+      --mono: ui-monospace, "Cascadia Code", "SFMono-Regular", Menlo, Consolas, monospace;
+      --sans: system-ui, -apple-system, "Segoe UI", "PingFang SC", "Microsoft YaHei", Roboto, sans-serif;
+    }
+
+    * { box-sizing: border-box; }
+    html { color-scheme: dark; background: var(--bg); color: var(--text); font-family: var(--sans); line-height: 1.55; }
+    body {
+      margin: 0;
+      background:
+        radial-gradient(900px 520px at 10% -5%, rgba(46, 230, 166, 0.09), transparent 60%),
+        radial-gradient(760px 480px at 92% 0%, rgba(73, 195, 245, 0.08), transparent 60%),
+        var(--bg);
+      min-height: 100vh;
+    }
+
+    .skip-link {
+      position: absolute; left: -9999px; top: 8px;
+      background: var(--accent); color: #05131c; font-weight: 700;
+      padding: 8px 14px; border-radius: 6px; z-index: 100;
+    }
+    .skip-link:focus { left: 12px; }
+
+    header.site-header {
+      max-width: 1040px; margin: 0 auto; padding: 18px clamp(16px, 4vw, 32px);
+      display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px;
+      border-bottom: 1px solid var(--border);
+    }
+    .brand {
+      display: inline-flex; align-items: center; gap: 10px;
+      color: var(--text); text-decoration: none; font-weight: 800; font-size: 1.12rem; letter-spacing: -0.02em;
+    }
+    .brand-badge {
+      display: inline-grid; place-items: center; width: 34px; height: 34px;
+      border-radius: 9px; border: 2px solid var(--accent); background: var(--accent-dim);
+      font-size: 0.72rem; font-weight: 800; color: var(--text);
+    }
+    .brand em { font-style: normal; color: var(--accent); }
+    nav.top-nav { display: flex; flex-wrap: wrap; gap: 14px; font-size: 0.92rem; }
+    nav.top-nav a { color: var(--muted); text-decoration: none; }
+    nav.top-nav a:hover { color: var(--text); text-decoration: underline; text-underline-offset: 4px; }
+
+    main { max-width: 1040px; margin: 0 auto; padding: clamp(20px, 4vw, 40px) clamp(16px, 4vw, 32px) 60px; }
+
+    .eyebrow {
+      font-size: 0.78rem; font-weight: 700; letter-spacing: 0.06em;
+      color: var(--accent); margin: 0 0 8px;
+    }
+    h1 { font-size: clamp(1.75rem, 4vw, 2.55rem); line-height: 1.2; letter-spacing: -0.02em; margin: 0 0 12px; max-width: 100%; text-wrap: balance; }
+    h2 { font-size: clamp(1.22rem, 2.5vw, 1.5rem); letter-spacing: -0.015em; margin: 0 0 8px; }
+    h3 { font-size: 1rem; margin: 0 0 6px; }
+    .lede { color: var(--muted); font-size: 1.03rem; max-width: 66ch; margin: 0 0 12px; }
+    .trans-note { font-size: 0.84rem; color: var(--muted); margin: 0 0 14px; }
+    .trans-note a { color: var(--accent); text-underline-offset: 3px; }
+    .privacy-pill {
+      display: inline-flex; flex-wrap: wrap; align-items: center; gap: 8px;
+      font-size: 0.85rem; color: var(--muted);
+      background: rgba(14, 30, 48, 0.9); border: 1px solid var(--border);
+      border-radius: 999px; padding: 6px 14px; margin-bottom: 24px;
+    }
+    .privacy-pill strong { color: var(--accent); font-weight: 600; }
+
+    section.card {
+      background: var(--surface); border: 1px solid var(--border); border-radius: 16px;
+      padding: clamp(16px, 3vw, 26px); margin-bottom: 24px;
+    }
+
+    .controls-row {
+      display: flex; flex-wrap: wrap; align-items: end; gap: 16px; margin-bottom: 18px;
+    }
+    .field { display: flex; flex-direction: column; gap: 6px; min-width: 140px; }
+    .field label { font-size: 0.86rem; font-weight: 600; color: var(--muted); }
+    .field input[type="time"], .field select {
+      font: inherit; color: var(--text); background: var(--surface-2);
+      border: 1px solid var(--border-strong); border-radius: 8px;
+      padding: 8px 10px; min-height: 40px; color-scheme: dark;
+    }
+    .preset-strip {
+      display: flex; flex-wrap: wrap; gap: 8px; margin: 14px 0 18px;
+    }
+    .preset-btn {
+      font: inherit; font-size: 0.88rem; font-weight: 600; cursor: pointer;
+      color: var(--muted); background: var(--surface-2);
+      border: 1px solid var(--border); border-radius: 999px;
+      padding: 8px 14px; min-height: 38px;
+      transition: background-color 0.15s, color 0.15s, border-color 0.15s;
+    }
+    .preset-btn:hover { color: var(--text); border-color: var(--border-strong); }
+    .preset-btn[aria-pressed="true"] {
+      color: #06141d; background: var(--accent); border-color: var(--accent);
+    }
+
+    .sim-frame {
+      background: #07111c; border: 1px solid var(--border); border-radius: 12px;
+      padding: 16px; margin-top: 8px;
+    }
+    .axis {
+      position: relative; height: 22px; margin: 0 0 10px;
+      border-bottom: 1px solid var(--border); font-size: 0.75rem; color: var(--muted); font-family: var(--mono);
+    }
+    .axis span { position: absolute; bottom: 4px; transform: translateX(-50%); white-space: nowrap; }
+    .axis span.edge-l { transform: translateX(0); }
+    .axis span.edge-r { transform: translateX(-100%); }
+
+    .track-block { margin-bottom: 14px; }
+    .track-block:last-child { margin-bottom: 0; }
+    .track-head {
+      display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: 6px;
+      margin-bottom: 6px; font-size: 0.9rem;
+    }
+    .track-head .label { font-weight: 700; }
+    .track-head .outcome { font-size: 0.82rem; font-weight: 600; padding: 2px 10px; border-radius: 999px; }
+    .outcome.bad { background: var(--danger-dim); color: var(--danger); border: 1px solid rgba(255,123,123,0.4); }
+    .outcome.warn { background: var(--warn-dim); color: var(--warn); border: 1px solid rgba(244,162,97,0.4); }
+    .outcome.good { background: var(--accent-dim); color: var(--accent); border: 1px solid rgba(46,230,166,0.4); }
+
+    .lane {
+      position: relative; height: 42px; border-radius: 8px;
+      background: rgba(255, 255, 255, 0.03); border: 1px solid rgba(148, 178, 209, 0.14);
+      overflow: hidden;
+    }
+    .work-band {
+      position: absolute; top: 0; bottom: 0;
+      background: rgba(73, 195, 245, 0.07);
+      border-inline: 1px dashed rgba(73, 195, 245, 0.25);
+    }
+    .win-bar {
+      position: absolute; top: 7px; bottom: 7px; border-radius: 6px;
+      display: flex; align-items: center; padding: 0 8px;
+      font-size: 0.72rem; font-weight: 700; white-space: nowrap; overflow: hidden;
+    }
+    .win-label { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    @media (prefers-reduced-motion: no-preference) {
+      .win-bar, .marker { transition: left 0.28s ease-out, width 0.28s ease-out, opacity 0.2s ease-out; }
+    }
+    .win-bar.active-slate { background: rgba(148, 178, 209, 0.2); border: 1px solid rgba(148, 178, 209, 0.58); color: #dce8f5; }
+    .win-bar.active-bad { background: rgba(244, 162, 97, 0.24); border: 1px solid rgba(244, 162, 97, 0.75); color: #ffd9b8; }
+    .win-bar.active-good { background: rgba(46, 230, 166, 0.2); border: 1px solid rgba(46, 230, 166, 0.78); color: #b9fae2; }
+    .win-bar.active-blue { background: rgba(73, 195, 245, 0.2); border: 1px solid rgba(73, 195, 245, 0.78); color: #ccefff; }
+    .win-bar.blocked {
+      background: repeating-linear-gradient(-45deg, rgba(255,123,123,0.14), rgba(255,123,123,0.14) 6px, rgba(255,123,123,0.04) 6px, rgba(255,123,123,0.04) 12px);
+      border: 1px dashed rgba(255, 123, 123, 0.7); color: #ffc5c5;
+    }
+    .marker {
+      position: absolute; top: 2px; bottom: 2px; width: 3px; border-radius: 2px; z-index: 4;
+    }
+    .marker.bad { background: var(--danger); box-shadow: 0 0 8px rgba(255,123,123,0.7); }
+    .marker.good { background: var(--accent); box-shadow: 0 0 8px rgba(46,230,166,0.7); }
+    .marker.warn { background: var(--warn); box-shadow: 0 0 8px rgba(244,162,97,0.7); }
+
+    .diagnosis {
+      margin-top: 16px; padding: 14px 16px; border-radius: 10px;
+      background: var(--surface-2); border-left: 4px solid var(--accent);
+    }
+    .diagnosis h3 { color: var(--text); font-size: 1.02rem; }
+    .diagnosis p { margin: 4px 0 0; color: #d5e2ef; font-size: 0.94rem; max-width: 72ch; }
+    .diagnosis .meta-note { margin-top: 8px; font-size: 0.84rem; color: var(--muted); }
+
+    .share-row {
+      display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-top: 14px;
+    }
+    .legend {
+      display: flex; flex-wrap: wrap; gap: 14px; margin-top: 10px;
+      font-size: 0.8rem; color: var(--muted);
+    }
+    .legend span { display: inline-flex; align-items: center; gap: 6px; }
+    .swatch { width: 12px; height: 12px; border-radius: 3px; display: inline-block; }
+
+    .tablist {
+      display: flex; overflow-x: auto; gap: 4px;
+      border-bottom: 1px solid var(--border);
+      scroll-snap-type: inline proximity;
+      margin-bottom: 14px;
+    }
+    .tablist button[role="tab"], .tablist button[focusgroupstart], .tablist > button {
+      flex: none; scroll-snap-align: start;
+      position: relative; font: inherit; font-size: 0.92rem; font-weight: 600;
+      color: var(--muted); background: transparent; border: none;
+      padding: 10px 13px; cursor: pointer; min-height: 44px;
+      transition: color 0.15s;
+    }
+    .tablist > button:hover { color: var(--text); }
+    .tablist > button[aria-selected="true"] { color: var(--accent); }
+    .tablist > button[aria-selected="true"]::after {
+      content: ""; position: absolute; inset: auto 0 0;
+      border-block-end: 3px solid var(--accent);
+    }
+
+    .panel-body { padding-top: 4px; }
+    .code-wrap { background: #060f19; border: 1px solid var(--border); border-radius: 10px; overflow: hidden; }
+    .code-bar {
+      display: flex; align-items: center; justify-content: space-between; gap: 10px;
+      padding: 8px 12px; background: rgba(19, 40, 64, 0.7); border-bottom: 1px solid var(--border);
+      font-family: var(--mono); font-size: 0.78rem; color: var(--muted);
+    }
+    .code-wrap pre {
+      margin: 0; padding: 14px 16px; overflow-x: auto; scrollbar-width: thin;
+      font-family: var(--mono); font-size: 0.85rem; line-height: 1.5; color: #e2edf7;
+    }
+    .copy {
+      position: relative; display: inline-flex; align-items: center; gap: 6px;
+    }
+    .copy-button {
+      display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+      min-inline-size: 32px; min-block-size: 32px; padding: 6px 12px;
+      font: inherit; font-size: 0.82rem; font-weight: 600; cursor: pointer;
+      color: var(--text); background: var(--surface-2);
+      border: 1px solid var(--border-strong); border-radius: 7px;
+      transition: background-color 0.15s, border-color 0.15s, color 0.15s;
+    }
+    .copy-button:hover { background: #1c3654; }
+    .copy-button[data-copied] { border-color: var(--accent); color: var(--accent); background: var(--accent-dim); }
+    .copy-button[data-failed] { border-color: var(--danger); color: var(--danger); background: var(--danger-dim); }
+    .copy .tip {
+      position: absolute; width: 0; height: 0; padding: 0; border: 0; overflow: hidden;
+      font-size: 0.78rem; font-weight: 700; color: var(--accent);
+      background: #06141d; border-radius: 6px; white-space: nowrap; pointer-events: none;
+    }
+    .copy-button[data-copied] + .tip,
+    .copy-button[data-failed] + .tip {
+      position: static; width: auto; height: auto; padding: 3px 8px;
+      border: 1px solid var(--accent); overflow: visible;
+    }
+    .copy-button[data-failed] + .tip { color: var(--danger); border-color: var(--danger); }
+
+    .caveats { margin: 12px 0 0; padding-left: 18px; color: var(--muted); font-size: 0.9rem; }
+    .caveats li { margin-bottom: 5px; }
+    .caveats code { font-family: var(--mono); font-size: 0.84em; color: #dbe9f6; background: rgba(255,255,255,0.06); padding: 1px 5px; border-radius: 4px; }
+    .warn-banner {
+      background: var(--warn-dim); border: 1px solid rgba(244, 162, 97, 0.5);
+      border-left: 4px solid var(--warn); border-radius: 10px;
+      padding: 12px 15px; margin: 0 0 16px; font-size: 0.92rem; color: #ffe5cc;
+    }
+    .warn-banner strong { color: #ffd1a3; }
+    .cleanup-box {
+      margin-top: 12px; padding: 10px 14px; border-radius: 8px;
+      background: rgba(255, 255, 255, 0.03); border: 1px solid var(--border);
+      font-size: 0.88rem; color: var(--muted);
+    }
+    .cleanup-box summary { cursor: pointer; font-weight: 600; color: var(--text); min-height: 28px; display: list-item; }
+    .cleanup-box pre {
+      margin: 10px 0 4px; padding: 10px 12px; overflow-x: auto;
+      background: #060f19; border: 1px solid var(--border); border-radius: 7px;
+      font-family: var(--mono); font-size: 0.82rem; color: #e2edf7;
+    }
+
+    .split-grid {
+      display: grid; grid-template-columns: repeat(auto-fit, minmax(min(270px, 100%), 1fr)); gap: 16px;
+    }
+    .mini-box {
+      background: #091726; border: 1px solid var(--border); border-radius: 12px; padding: 16px;
+    }
+    .mini-box h3 { color: var(--accent); }
+    .mini-box p, .mini-box li { font-size: 0.92rem; color: #d3e1ef; }
+    .mini-box ul { margin: 8px 0 0; padding-left: 18px; }
+    .mini-box a:not(.btn-primary):not(.btn-secondary) { color: var(--accent); text-underline-offset: 3px; }
+
+    .cta-row {
+      display: flex; flex-wrap: wrap; gap: 12px; align-items: center; margin-top: 14px;
+    }
+    .btn-primary {
+      display: inline-flex; align-items: center; gap: 8px; text-decoration: none;
+      background: var(--accent); color: #05131c; font-weight: 700; font-size: 0.94rem;
+      padding: 10px 18px; border-radius: 9px;
+    }
+    .btn-primary:hover { filter: brightness(1.06); }
+    .btn-secondary {
+      display: inline-flex; align-items: center; gap: 6px; text-decoration: none;
+      border: 1px solid var(--border-strong); color: var(--text); font-weight: 600; font-size: 0.9rem;
+      padding: 9px 16px; border-radius: 9px; background: var(--surface-2);
+    }
+    .btn-secondary:hover { background: #1c3654; }
+
+    :focus-visible { outline: 3px solid #ffd57a; outline-offset: 3px; }
+
+    footer {
+      max-width: 1040px; margin: 0 auto; padding: 20px clamp(16px, 4vw, 32px) 40px;
+      border-top: 1px solid var(--border); font-size: 0.86rem; color: var(--muted);
+      display: flex; flex-wrap: wrap; justify-content: space-between; gap: 10px;
+    }
+    footer a { color: var(--accent); text-underline-offset: 3px; }
+
+    @media (max-width: 600px) {
+      .controls-row { display: grid; grid-template-columns: 1fr; gap: 10px; }
+      .tablist { flex-wrap: wrap; overflow-x: visible; }
+      .tablist > button { padding: 10px 11px; font-size: 0.88rem; }
+      .code-wrap pre, .cleanup-box pre { padding: 12px; font-size: 0.78rem; white-space: pre-wrap; overflow-wrap: anywhere; }
+      .axis span.mid-hide { display: none; }
+      .axis span { font-size: 0.68rem; }
+      .win-label { display: none; }
+    }
+  </style>
+</head>
+<body>
+  <a class="skip-link" href="#main">跳到正文</a>
+
+  <header class="site-header">
+    <a class="brand" href="../" aria-label="UsageLoop 首页">
+      <span class="brand-badge" aria-hidden="true">5hr</span>
+      <span>Usage<em>Loop</em></span>
+    </a>
+    <nav class="top-nav" aria-label="页面导航">
+      <a href="codex-reset-calculator.html">重置计算器</a>
+      <a href="codex-five-hour-window.html">5 小时窗口说明</a>
+      <a href="chatgpt-codex-shared-usage.html">共用额度</a>
+      <a href="../codex-cron-simulator.html" lang="en" hreflang="en">English</a>
+      <a href="https://github.com/benthompsondev/usageloop">GitHub</a>
+    </nav>
+  </header>
+
+  <main id="main">
+    <p class="eyebrow">独立小工具与失效场景模拟</p>
+    <h1>Codex 五小时窗口定时启动命令生成器与漂移模拟器</h1>
+    <p class="lede">测试固定定时任务在 Codex 五小时窗口上漂移或提前触发的五种常见情况。如果你只需要在常开电脑上每天早上发一次启动请求，也可以直接生成 Windows 任务计划程序、cron 或 systemd 命令。注意：每条定时命令仍会发出真实的 Codex 请求，并消耗现有订阅额度。</p>
+    <p class="trans-note"><strong>翻译说明：</strong>本文简体中文由 AI 辅助翻译，尚未经中文母语使用者审校。<a href="../codex-cron-simulator.html" lang="en" hreflang="en">英文原文</a>可供对照。</p>
+    <div class="privacy-pill">
+      <strong>纯本地运行，零网络请求</strong>
+      <span>不读取账号、不写入存储、无统计脚本。分享链接仅包含场景编号。</span>
+    </div>
+
+    <!-- SECTION 1: INTERACTIVE FAILURE SIMULATOR -->
+    <section class="card" aria-labelledby="sim-title">
+      <h2 id="sim-title">1. 对比盲目固定定时任务与按状态检查的调度</h2>
+      <p class="lede" style="font-size:0.95rem; margin-bottom:14px;">选择一个常见的失效场景，并调整计划的早晨启动时间。以下示意假设 Codex 窗口时长为 300 分钟，重置后至少等待 1 分钟再检查。</p>
+
+      <div class="controls-row">
+        <div class="field">
+          <label for="start-time">计划的工作日启动时间</label>
+          <input id="start-time" type="time" value="06:00" min="04:00" max="11:00">
+        </div>
+        <div class="field">
+          <label for="work-start">上班时间</label>
+          <input id="work-start" type="time" value="09:00" min="05:00" max="14:00">
+        </div>
+        <div class="field">
+          <label for="work-end">下班时间</label>
+          <input id="work-end" type="time" value="17:00" min="11:00" max="23:00">
+        </div>
+      </div>
+
+      <div class="preset-strip" role="group" aria-label="失效场景">
+        <button type="button" class="preset-btn" data-scenario="late-wake" aria-pressed="true">晚醒 18 分钟</button>
+        <button type="button" class="preset-btn" data-scenario="already-open" aria-pressed="false">窗口已开启</button>
+        <button type="button" class="preset-btn" data-scenario="weekly-empty" aria-pressed="false">每周额度已归零</button>
+        <button type="button" class="preset-btn" data-scenario="lost-reply" aria-pressed="false">响应丢失或超时</button>
+        <button type="button" class="preset-btn" data-scenario="clock-skew" aria-pressed="false">本机时钟快 15 秒</button>
+      </div>
+
+      <div class="sim-frame">
+        <div class="axis" id="axis" aria-hidden="true"></div>
+
+        <div class="track-block">
+          <div class="track-head">
+            <span class="label">盲目固定定时任务（cron / 任务计划程序）</span>
+            <span class="outcome bad" id="fixed-badge">提前 17 分钟触发</span>
+          </div>
+          <div class="lane" id="fixed-lane" aria-hidden="true"></div>
+        </div>
+
+        <div class="track-block">
+          <div class="track-head">
+            <span class="label">按状态检查的调度（如 UsageLoop）</span>
+            <span class="outcome good" id="smart-badge">11:19 检查</span>
+          </div>
+          <div class="lane" id="smart-lane" aria-hidden="true"></div>
+        </div>
+
+        <div class="legend" aria-hidden="true">
+          <span><i class="swatch" style="background:rgba(73,195,245,0.07); border:1px dashed rgba(73,195,245,0.45);"></i>工作时段</span>
+          <span><i class="swatch" style="background:rgba(46,230,166,0.22); border:1px solid #2ee6a6;"></i>运行中的 5 小时窗口</span>
+          <span><i class="swatch" style="background:rgba(73,195,245,0.22); border:1px solid #49c3f5;"></i>下次或排队中的检查</span>
+          <span><i class="swatch" style="background:#ff7b7b;"></i>提前、多余或重复发送</span>
+          <span><i class="swatch" style="background:#f4a261;"></i>未确认或延后</span>
+        </div>
+
+        <div class="diagnosis" aria-live="polite" aria-atomic="true">
+          <h3 id="diag-title"></h3>
+          <p id="diag-body"></p>
+          <p class="meta-note" id="diag-meta"></p>
+        </div>
+
+        <div class="share-row">
+          <span class="copy">
+            <button type="button" class="copy-button" command="--copy" commandfor="reply-snippet" aria-label="复制可分享的纯文本说明">复制说明文本</button>
+            <span class="tip" role="status"></span>
+          </span>
+          <span class="copy">
+            <button type="button" class="copy-button" command="--copy" commandfor="preset-url" aria-label="复制场景链接">复制场景链接</button>
+            <span class="tip" role="status"></span>
+          </span>
+          <span style="font-size:0.8rem; color:var(--muted);">分享链接仅携带场景编号，不包含你自定义的时间。</span>
+        </div>
+        <span id="reply-snippet" hidden></span>
+        <span id="preset-url" hidden></span>
+      </div>
+    </section>
+
+    <!-- SECTION 2: DIY PRE-START COMMAND GENERATOR -->
+    <section class="card" aria-labelledby="gen-title">
+      <h2 id="gen-title">2. 生成带文件系统只读沙箱的定时启动命令</h2>
+      <p class="lede" style="font-size:0.95rem; margin-bottom:12px;">时间随上方<strong>计划的工作日启动时间</strong>（<span id="cmd-time-label" style="color:var(--accent); font-weight:700;">06:00</span>）实时更新。本页面不会自动执行任何命令；参数已按 <code>codex-cli 0.169.0</code> 核对。</p>
+      <div class="warn-banner" role="note">
+        <strong>额度提醒：文件系统只读并不等于不消耗额度。</strong>传入 <code>--sandbox read-only</code> 只限制模型生成的 shell 命令以只读方式访问文件（受信任的 MCP 工具仍可能在沙箱外运行）。每次定时运行依然会向 OpenAI 发送真实请求并<strong>消耗你的订阅额度</strong>（如果当前没有开启的窗口，还会启动一个新的 5 小时窗口）。它不会增加额度，也无法绕过限制。
+      </div>
+
+      <div class="tabs">
+        <div class="tablist" role="tablist" focusgroup="tablist nomemory" aria-label="操作系统定时工具">
+          <button type="button" id="tab-win" role="tab" aria-selected="true" aria-controls="panel-win" focusgroupstart>Windows</button>
+          <button type="button" id="tab-cron" role="tab" aria-selected="false" aria-controls="panel-cron">Linux cron</button>
+          <button type="button" id="tab-systemd" role="tab" aria-selected="false" aria-controls="panel-systemd">systemd 定时器</button>
+        </div>
+
+        <div id="panel-win" role="tabpanel" aria-labelledby="tab-win" tabindex="0">
+          <div class="panel-body">
+            <div class="code-wrap">
+              <div class="code-bar">
+                <span>PowerShell（Windows 任务计划程序）</span>
+                <span class="copy">
+                  <button type="button" class="copy-button" command="--copy" commandfor="code-win" aria-label="复制 Windows 任务计划程序 PowerShell 命令">复制</button>
+                  <span class="tip" role="status"></span>
+                </span>
+              </div>
+              <pre><code id="code-win"></code></pre>
+            </div>
+            <ul class="caveats">
+              <li>将 <code>&lt;FULL_PATH_TO_CODEX&gt;</code> 替换为在 PowerShell 中运行 <code>where.exe codex</code> 得到的路径。如果 npm 安装的是 <code>codex.cmd</code> 包装脚本，任务计划程序可能需要改为 <code>-Execute "cmd.exe"</code> 并加上外层双引号，以便路径中的空格正常解析：<code>-Argument '/c ""C:\path\to\codex.cmd" exec --skip-git-repo-check --ephemeral --sandbox read-only "Reply OK only.""'</code></li>
+              <li><code>-Principal</code> 会让任务在你当前登录的 Windows 用户下运行（与 Codex 保持同一配置环境）。<code>-WorkingDirectory "$env:USERPROFILE"</code> 可避免继承 <code>C:\Windows\System32</code>。</li>
+              <li><code>-Force</code> 会直接覆盖已有的 <code>CodexPreStart</code> 任务，避免报错或留下重复项。注册前可先用 <code>Get-ScheduledTask -TaskName "CodexPreStart"</code> 检查。</li>
+              <li>电脑在计划时间必须处于唤醒状态（此任务不会唤醒睡眠中的笔记本）。建议用 <code>codex exec --help</code> 核对你本机版本的参数。</li>
+            </ul>
+            <details class="cleanup-box">
+              <summary>禁用或删除此 Windows 计划任务</summary>
+              <pre><code># 暂不删除，仅停用
+Disable-ScheduledTask -TaskName "CodexPreStart"
+
+# 彻底删除
+Unregister-ScheduledTask -TaskName "CodexPreStart" -Confirm:$false</code></pre>
+            </details>
+          </div>
+        </div>
+
+        <div id="panel-cron" role="tabpanel" aria-labelledby="tab-cron" hidden="until-found">
+          <div class="panel-body">
+            <div class="code-wrap">
+              <div class="code-bar">
+                <span>crontab</span>
+                <span class="copy">
+                  <button type="button" class="copy-button" command="--copy" commandfor="code-cron" aria-label="复制 Linux cron 配置行">复制</button>
+                  <span class="tip" role="status"></span>
+                </span>
+              </div>
+              <pre><code id="code-cron"></code></pre>
+            </div>
+            <ul class="caveats">
+              <li>将 <code>/FULL/PATH/TO/codex</code> 替换为 <code>command -v codex</code> 的输出路径。cron 的 <code>PATH</code> 很精简；如果 <code>codex</code> 依赖 <code>node</code>，请在 crontab 顶部显式加上 <code>PATH=...</code>，或直接指向可执行文件。</li>
+              <li>先运行 <code>crontab -l</code> 确认没有重复条目，再以已登录 Codex CLI 的同一用户运行 <code>crontab -e</code> 编辑（不要使用 <code>sudo</code>）。</li>
+              <li><code>1-5</code> 表示按系统 cron 时区的周一至周五运行（可用 <code>timedatectl</code> 查看时区）。<code>cd "$HOME"</code> 确保工作目录固定。</li>
+              <li>机器睡眠期间错过的任务不会被 cron 补跑，也不会检查是否已有窗口在运行或每周额度是否已耗尽。</li>
+            </ul>
+            <details class="cleanup-box">
+              <summary>禁用或删除此 cron 任务</summary>
+              <pre><code># 查看现有任务
+crontab -l
+
+# 运行 crontab -e，在该行前面加 # 可暂停，删除该行即可移除</code></pre>
+            </details>
+          </div>
+        </div>
+
+        <div id="panel-systemd" role="tabpanel" aria-labelledby="tab-systemd" hidden="until-found">
+          <div class="panel-body">
+            <div class="code-wrap">
+              <div class="code-bar">
+                <span>~/.config/systemd/user/</span>
+                <span class="copy">
+                  <button type="button" class="copy-button" command="--copy" commandfor="code-systemd" aria-label="复制 systemd 用户服务与定时器配置">复制</button>
+                  <span class="tip" role="status"></span>
+                </span>
+              </div>
+              <pre><code id="code-systemd"></code></pre>
+            </div>
+            <ul class="caveats">
+              <li>将这两个单元文件保存到 <code>~/.config/systemd/user/</code>，然后运行 <code>systemctl --user daemon-reload &amp;&amp; systemctl --user enable --now codex-prestart.timer</code>。</li>
+              <li><code>WorkingDirectory=%h</code> 将工作目录设为主目录。如果 Codex 安装在 nvm 或其他自定义目录中，请按实际情况调整 <code>Environment="PATH=..."</code>。</li>
+              <li><code>Persistent=false</code> 会在你中午唤醒电脑时跳过已错过的任务（只有希望睡眠唤醒或开机后立刻补跑时，才改为 <code>true</code>）。</li>
+              <li>如果在无桌面的服务器上退出登录，用户定时器会停止，除非执行 <code>loginctl enable-linger "$USER"</code>。可用 <code>systemctl --user list-timers codex-prestart.timer</code> 查看下次触发时间。</li>
+            </ul>
+            <details class="cleanup-box">
+              <summary>禁用或删除这些 systemd 单元</summary>
+              <pre><code># 停止并禁用定时器
+systemctl --user disable --now codex-prestart.timer
+
+# 删除单元文件并重新加载
+rm -f ~/.config/systemd/user/codex-prestart.service ~/.config/systemd/user/codex-prestart.timer
+systemctl --user daemon-reload</code></pre>
+            </details>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- SECTION 3: TROUBLESHOOTING & WHEN TO USE USAGELOOP -->
+    <section class="split-grid" aria-label="下一步与相关参考">
+      <div class="mini-box">
+        <h3>仍然受限或对重置时间有疑问？</h3>
+        <ul>
+          <li><strong>5 小时重置后仍无法使用？</strong>请在“设置 → 用量”或 <code>/status</code> 中检查每周额度。5 小时重置不会补回已归零的每周额度。</li>
+          <li><strong>ChatGPT 共用额度说明：</strong>在适用套餐中，推理聊天、语音和图片生成会与 Codex 共用同一份额度。Instant 文字聊天不消耗额度。</li>
+          <li><strong>储备重置次数（banked resets）说明：</strong>如果每周额度本来就是满的，使用储备重置次数可能只恢复 5 小时窗口，而不会改变每周重置日期。</li>
+        </ul>
+        <p style="margin:12px 0 0;">
+          <a href="codex-reset-calculator.html">重置计算器</a> ·
+          <a href="chatgpt-codex-shared-usage.html">共用额度说明</a> ·
+          <a href="../banked-resets.html">储备重置说明（英文）</a> ·
+          <a href="https://help.openai.com/en/articles/20001498-how-resets-work-in-codex">OpenAI 重置文档（英文）</a>
+        </p>
+      </div>
+
+      <div class="mini-box">
+        <h3>什么时候用脚本就够了，什么时候需要 UsageLoop？</h3>
+        <p>如果你在一台常开电脑上只需要一个固定的早晨定时请求，上面的命令已经够用，不必再装额外软件。</p>
+        <p>如果你想在工作日自动接续检查，发送前确认没有运行中的窗口且仍有每周额度，在启动记录中区分<strong>已检测到</strong>与<strong>未确认</strong>，跟踪储备重置到期时间，或在托盘里同时查看 Codex、Claude Code（仅监控）和 Antigravity（Gemini 定时启动仅限 Windows）：</p>
+        <div class="cta-row">
+          <a class="btn-primary" href="https://github.com/benthompsondev/usageloop">在 GitHub 查看 UsageLoop</a>
+          <a class="btn-secondary" href="codex-five-hour-window.html">了解工作原理</a>
+        </div>
+        <p style="margin:10px 0 0; font-size:0.8rem; color:var(--muted);">MIT 开源协议 · 支持 Windows x64（安装程序未签名，随附 SHA-256 校验）与 Linux x86_64（glibc 2.38+）。不能增加额度或绕过限制。</p>
+      </div>
+    </section>
+  </main>
+
+  <footer>
+    <span>仅作示意模拟。Codex 额度限制和重置规则由 OpenAI 决定。</span>
+    <span><a href="../">UsageLoop 首页</a> · <a href="https://help.openai.com/en/articles/20001625-understanding-chatgpt-and-codex-shared-usage-limits">OpenAI 共享额度说明（英文）</a></span>
+  </footer>
+
+  <script>
+    (function () {
+      const SCENARIOS = {
+        "late-wake": {
+          label: "晚醒 18 分钟",
+          fixedBadge: "提前 17 分钟触发",
+          fixedClass: "bad",
+          smartBadge: "等待至 11:19",
+          smartClass: "good",
+          title: "电脑晚醒 18 分钟：固定续接定时器会在当前窗口内提前触发",
+          body: (s) => `计划在 ${fmt(s)} 启动，实际直到 ${fmt(s + 18)} 才运行，于是真正的 5 小时重置时间顺延到了 ${fmt(s + 318)}。设在 ${fmt(s + 301)} 的盲目固定定时器会提前 17 分钟触发，而此时旧窗口仍在运行。按状态检查的调度会读取服务方返回的重置时间，改为在 ${fmt(s + 319)} 排队检查。`,
+          meta: (s) => `模拟时间说明：${fmt(s + 319)} 表示符合条件的检查时间，并不保证届时会立即发出。实际时间取决于唤醒状态与服务方返回的额度。`
+        },
+        "already-open": {
+          label: "窗口已开启",
+          fixedBadge: "多余发送",
+          fixedClass: "bad",
+          smartBadge: "跳过已开启窗口",
+          smartClass: "good",
+          title: "早晨定时器运行前，其他会话已经开启了窗口",
+          body: (s) => `假设你在 ${fmt(s - 20)}（提前 20 分钟）在 ChatGPT 网页版或 Codex CLI 发了一条推理消息，5 小时倒计时已经开始，要到 ${fmt(s + 280)} 才会重置。盲目 cron 仍会在 ${fmt(s)} 发出请求，白白浪费一次调用（它无法提前已开启窗口的重置时间）。按状态检查的调度会识别当前倒计时并跳过。`,
+          meta: "在共用额度的套餐中，ChatGPT 网页版或手机端的推理聊天、语音和图片生成都会消耗与 Codex 相同的额度池。"
+        },
+        "weekly-empty": {
+          label: "每周额度已归零",
+          fixedBadge: "撞上额度限制",
+          fixedClass: "bad",
+          smartBadge: "安全暂停",
+          smartClass: "good",
+          title: "每周额度只剩 0%：5 小时重置无法补回",
+          body: (s) => `即使上一个 5 小时窗口到期，只要每周额度为 0%，新的计入额度的请求仍会被拦截，直到每周重置日。盲目 cron 会在 ${fmt(s)} 和 ${fmt(s + 301)} 继续触发并报错。按状态检查的调度会同时读取两项进度条，在每周额度恢复前暂停自动启动。`,
+          meta: "排查限制时，请始终在“设置 -> 用量”或 Codex CLI /status 中同时查看 5 小时与每周额度。"
+        },
+        "lost-reply": {
+          label: "响应丢失或超时",
+          fixedBadge: "盲目重试风险",
+          fixedClass: "bad",
+          smartBadge: "安全挂起",
+          smartClass: "warn",
+          title: "请求已发出但响应丢失：盲目重试可能造成双重消耗",
+          body: (s) => `在 ${fmt(s)}，Codex 请求已离开本机，但网络短暂中断导致确认响应丢失。简单的重试循环会立刻再发第二次请求。UsageLoop 会将其记录为“未确认”，并等待 5 小时外加 10 分钟缓冲（直到 ${fmt(s + 310)} 之后）再重新检查。`,
+          meta: "请求超时后，切勿为了拿到“已确认”标签而手动补发第二次请求。"
+        },
+        "clock-skew": {
+          label: "本机时钟快 15 秒",
+          fixedBadge: "无归属记录",
+          fixedClass: "warn",
+          smartBadge: "记录为已检测到",
+          smartClass: "good",
+          title: "本机时钟比 OpenAI 快 15 秒：活跃窗口记录为“已检测到”，不视为失败",
+          body: (s) => `当本机时钟略快于 OpenAI 服务器时钟时，严格的归属判断无法证明是你在 ${fmt(s)} 的请求还是其他会话开启了当前窗口。UsageLoop 不会盲目重试或误报失败，而是将其记录为“已检测到”并记下重置时间（${fmt(s + 300)}），窗口运行期间不再发送其他请求，然后继续执行后续计划。`,
+          meta: "“已检测到”不证明是 UsageLoop 的请求开启了窗口，它只表示检查时发现已有窗口在运行。"
+        }
+      };
+
+      const BASE_ORIGIN = "https://benthompsondev.github.io/usageloop/zh-CN/codex-cron-simulator.html";
+      const AXIS_START = 4 * 60;
+      const AXIS_END = 22 * 60;
+      const AXIS_SPAN = AXIS_END - AXIS_START;
+
+      let activeScenario = "late-wake";
+
+      function parseMin(val, fallback) {
+        if (!val || !val.includes(":")) return fallback;
+        const [h, m] = val.split(":").map(Number);
+        if (!Number.isFinite(h) || !Number.isFinite(m)) return fallback;
+        return h * 60 + m;
+      }
+
+      function fmt(totalMin) {
+        const norm = ((Math.round(totalMin) % 1440) + 1440) % 1440;
+        const h24 = Math.floor(norm / 60);
+        const m = norm % 60;
+        return `${String(h24).padStart(2, "0")}:${String(m).padStart(2, "0")}`;
+      }
+
+      function pct(min) {
+        return Math.max(0, Math.min(100, ((min - AXIS_START) / AXIS_SPAN) * 100));
+      }
+
+      function addEl(parent, cls, styles, text) {
+        const el = document.createElement("div");
+        el.className = cls;
+        Object.assign(el.style, styles);
+        if (text) {
+          const sp = document.createElement("span");
+          sp.className = "win-label";
+          sp.textContent = text;
+          el.append(sp);
+        }
+        parent.append(el);
+        return el;
+      }
+
+      function buildAxis() {
+        const axis = document.getElementById("axis");
+        axis.textContent = "";
+        const ticks = [
+          [4 * 60, "04:00", "edge-l"],
+          [7 * 60, "07:00", "mid-hide"],
+          [10 * 60, "10:00", ""],
+          [13 * 60, "13:00", "mid-hide"],
+          [16 * 60, "16:00", ""],
+          [19 * 60, "19:00", "mid-hide"],
+          [22 * 60, "22:00", "edge-r"],
+        ];
+        for (const [m, label, extra] of ticks) {
+          const sp = document.createElement("span");
+          sp.style.left = `${pct(m)}%`;
+          if (extra) sp.className = extra;
+          sp.textContent = label;
+          axis.append(sp);
+        }
+      }
+
+      function renderTimeline() {
+        const s = parseMin(document.getElementById("start-time").value, 360);
+        const ws = parseMin(document.getElementById("work-start").value, 540);
+        let we = parseMin(document.getElementById("work-end").value, 1020);
+        if (we <= ws) we = Math.min(AXIS_END, ws + 240);
+
+        const fixedLane = document.getElementById("fixed-lane");
+        const smartLane = document.getElementById("smart-lane");
+        fixedLane.textContent = "";
+        smartLane.textContent = "";
+
+        const workStyle = { left: `${pct(ws)}%`, width: `${Math.max(0, pct(we) - pct(ws))}%` };
+        addEl(fixedLane, "work-band", workStyle);
+        addEl(smartLane, "work-band", workStyle);
+
+        const info = SCENARIOS[activeScenario];
+
+        if (activeScenario === "late-wake") {
+          const actual = s + 18;
+          addEl(fixedLane, "win-bar active-slate", { left: `${pct(actual)}%`, width: `${pct(actual + 300) - pct(actual)}%` }, `${fmt(actual)}-${fmt(actual + 300)}`);
+          addEl(fixedLane, "marker bad", { left: `${pct(s + 301)}%` });
+          addEl(smartLane, "win-bar active-good", { left: `${pct(actual)}%`, width: `${pct(actual + 300) - pct(actual)}%` }, `${fmt(actual)}-${fmt(actual + 300)}`);
+          addEl(smartLane, "win-bar active-blue", { left: `${pct(actual + 301)}%`, width: `${pct(actual + 601) - pct(actual + 301)}%` }, `检查 ${fmt(actual + 301)}`);
+          addEl(smartLane, "marker good", { left: `${pct(actual + 301)}%` });
+        } else if (activeScenario === "already-open") {
+          const opened = s - 20;
+          addEl(fixedLane, "win-bar active-slate", { left: `${pct(opened)}%`, width: `${pct(opened + 300) - pct(opened)}%` }, `已于 ${fmt(opened)} 开启`);
+          addEl(fixedLane, "marker bad", { left: `${pct(s)}%` });
+          addEl(smartLane, "win-bar active-good", { left: `${pct(opened)}%`, width: `${pct(opened + 300) - pct(opened)}%` }, `跳过（${fmt(opened)}-${fmt(opened + 300)}）`);
+          addEl(smartLane, "win-bar active-blue", { left: `${pct(opened + 301)}%`, width: `${pct(opened + 601) - pct(opened + 301)}%` }, `下次 ${fmt(opened + 301)}`);
+          addEl(smartLane, "marker good", { left: `${pct(opened + 301)}%` });
+        } else if (activeScenario === "weekly-empty") {
+          addEl(fixedLane, "win-bar blocked", { left: `${pct(s)}%`, width: `${pct(we + 60) - pct(s)}%` }, "每周额度 0%（已限制）");
+          addEl(fixedLane, "marker bad", { left: `${pct(s)}%` });
+          addEl(fixedLane, "marker bad", { left: `${pct(s + 301)}%` });
+          addEl(smartLane, "win-bar blocked", { left: `${pct(s)}%`, width: `${pct(we + 60) - pct(s)}%` }, "暂停至每周重置（发送 0 次）");
+        } else if (activeScenario === "lost-reply") {
+          addEl(fixedLane, "win-bar active-bad", { left: `${pct(s)}%`, width: `${pct(s + 300) - pct(s)}%` }, "连续发送 2 次");
+          addEl(fixedLane, "marker bad", { left: `${pct(s)}%` });
+          addEl(fixedLane, "marker bad", { left: `${pct(s + 14)}%` });
+          addEl(smartLane, "win-bar active-bad", { left: `${pct(s)}%`, width: `${pct(s + 310) - pct(s)}%` }, "未确认（挂起 5 小时 10 分）");
+          addEl(smartLane, "marker warn", { left: `${pct(s)}%` });
+          addEl(smartLane, "marker good", { left: `${pct(s + 310)}%` });
+        } else if (activeScenario === "clock-skew") {
+          addEl(fixedLane, "win-bar active-slate", { left: `${pct(s)}%`, width: `${pct(s + 300) - pct(s)}%` }, "无归属判断");
+          addEl(fixedLane, "marker warn", { left: `${pct(s)}%` });
+          addEl(smartLane, "win-bar active-good", { left: `${pct(s)}%`, width: `${pct(s + 300) - pct(s)}%` }, `已检测到（${fmt(s + 300)} 重置）`);
+          addEl(smartLane, "win-bar active-blue", { left: `${pct(s + 301)}%`, width: `${pct(s + 601) - pct(s + 301)}%` }, `下次 ${fmt(s + 301)}`);
+          addEl(smartLane, "marker good", { left: `${pct(s + 301)}%` });
+        }
+
+        const fixedBadge = document.getElementById("fixed-badge");
+        fixedBadge.textContent = info.fixedBadge;
+        fixedBadge.className = `outcome ${info.fixedClass}`;
+
+        const smartBadge = document.getElementById("smart-badge");
+        smartBadge.textContent = activeScenario === "late-wake" ? `${fmt(s + 319)} 检查` : info.smartBadge;
+        smartBadge.className = `outcome ${info.smartClass}`;
+
+        document.getElementById("diag-title").textContent = info.title;
+        const bodyText = info.body(s);
+        document.getElementById("diag-body").textContent = bodyText;
+        document.getElementById("diag-meta").textContent = typeof info.meta === "function" ? info.meta(s) : info.meta;
+
+        const shareUrl = `${BASE_ORIGIN}#${activeScenario}`;
+        document.getElementById("preset-url").textContent = shareUrl;
+        document.getElementById("reply-snippet").textContent = `${info.title}\n\n${bodyText}\n\n模拟器与文件系统只读命令生成（每次运行仍消耗额度）：${shareUrl}`;
+
+        document.querySelectorAll(".preset-btn").forEach(btn => {
+          btn.setAttribute("aria-pressed", String(btn.dataset.scenario === activeScenario));
+        });
+      }
+
+      function renderCommands() {
+        const s = parseMin(document.getElementById("start-time").value, 360);
+        const h = Math.floor(s / 60) % 24;
+        const m = s % 60;
+        const hh = String(h).padStart(2, "0");
+        const mm = String(m).padStart(2, "0");
+        document.getElementById("cmd-time-label").textContent = `${hh}:${mm}`;
+
+        const cmdCore = 'exec --skip-git-repo-check --ephemeral --sandbox read-only "Reply OK only."';
+
+        document.getElementById("code-win").textContent =
+`$action = New-ScheduledTaskAction \`
+  -Execute "<FULL_PATH_TO_CODEX>" \`
+  -Argument '${cmdCore}' \`
+  -WorkingDirectory "$env:USERPROFILE"
+$trigger = New-ScheduledTaskTrigger -Weekly \`
+  -DaysOfWeek Monday,Tuesday,Wednesday,Thursday,Friday -At "${hh}:${mm}"
+$principal = New-ScheduledTaskPrincipal \`
+  -UserId "$env:USERDOMAIN\\$env:USERNAME" -LogonType Interactive
+Register-ScheduledTask -TaskName "CodexPreStart" \`
+  -Action $action -Trigger $trigger -Principal $principal -Force`;
+
+        document.getElementById("code-cron").textContent =
+`# Run crontab -e and add one line (Mon-Fri at ${hh}:${mm} local cron time)
+# Sends one real Codex turn (consumes allowance; --sandbox read-only only blocks file edits)
+${m} ${h} * * 1-5 cd "$HOME" && /FULL/PATH/TO/codex ${cmdCore}`;
+
+        document.getElementById("code-systemd").textContent =
+`# ~/.config/systemd/user/codex-prestart.service
+[Unit]
+Description=Filesystem-sandboxed Codex 5-hour window pre-start (uses allowance)
+
+[Service]
+Type=oneshot
+WorkingDirectory=%h
+Environment="PATH=%h/.local/bin:/usr/local/bin:/usr/bin:/bin"
+ExecStart=/FULL/PATH/TO/codex ${cmdCore}
+
+# ~/.config/systemd/user/codex-prestart.timer
+[Unit]
+Description=Start Codex 5-hour window before work
+
+[Timer]
+OnCalendar=Mon..Fri *-*-* ${hh}:${mm}:00
+Persistent=false
+
+[Install]
+WantedBy=timers.target`;
+      }
+
+      function updateAll() {
+        renderTimeline();
+        renderCommands();
+      }
+
+      function setScenario(id, pushHash) {
+        if (!SCENARIOS[id]) return;
+        activeScenario = id;
+        if (pushHash && location.hash !== `#${id}`) {
+          history.replaceState(null, "", `#${id}`);
+        }
+        renderTimeline();
+      }
+
+      const tabs = [...document.querySelectorAll('.tablist > button')];
+      const panels = tabs.map(t => document.getElementById(t.getAttribute("id").replace("tab-", "panel-")));
+
+      function selectTab(targetTab, focusIt) {
+        tabs.forEach((tab, idx) => {
+          const active = tab === targetTab;
+          tab.setAttribute("aria-selected", String(active));
+          tab.toggleAttribute("focusgroupstart", active);
+          if (!("focusGroup" in HTMLElement.prototype)) {
+            tab.tabIndex = active ? 0 : -1;
+          }
+          const panel = panels[idx];
+          if (active) {
+            panel.hidden = false;
+            panel.tabIndex = 0;
+          } else {
+            panel.hidden = "until-found";
+            panel.removeAttribute("tabindex");
+          }
+        });
+        if (focusIt) {
+          targetTab.focus();
+          targetTab.scrollIntoView({ block: "nearest", inline: "nearest" });
+        }
+      }
+
+      tabs.forEach((tab, idx) => {
+        if (!("focusGroup" in HTMLElement.prototype)) {
+          tab.tabIndex = idx === 0 ? 0 : -1;
+        }
+        tab.addEventListener("click", () => selectTab(tab, false));
+        tab.addEventListener("keydown", (e) => {
+          if (e.key !== "ArrowRight" && e.key !== "ArrowLeft" && e.key !== "Home" && e.key !== "End") return;
+          e.preventDefault();
+          const nextIdx = e.key === "Home" ? 0
+            : e.key === "End" ? tabs.length - 1
+            : (idx + (e.key === "ArrowRight" ? 1 : tabs.length - 1)) % tabs.length;
+          selectTab(tabs[nextIdx], true);
+        });
+        panels[idx].addEventListener("beforematch", () => selectTab(tab, false));
+      });
+
+      const timers = new WeakMap();
+      let lastMessage = "";
+
+      function legacyCopy(text) {
+        const previousFocus = document.activeElement;
+        const field = Object.assign(document.createElement("textarea"), { value: text });
+        field.setAttribute("readonly", "");
+        field.style.cssText = "position:fixed;inset-block-start:0;opacity:0";
+        document.body.append(field);
+        field.select();
+        try {
+          return document.execCommand("copy");
+        } finally {
+          field.remove();
+          previousFocus?.focus({ preventScroll: true });
+        }
+      }
+
+      function report(button, ok) {
+        const tip = button.nextElementSibling;
+        clearTimeout(timers.get(button));
+        button.removeAttribute("data-copied");
+        button.removeAttribute("data-failed");
+        let message = ok ? "已复制" : "复制失败";
+        if (message === lastMessage) message += "\u00A0";
+        lastMessage = message;
+        tip.textContent = "";
+        void button.offsetWidth;
+        button.setAttribute(ok ? "data-copied" : "data-failed", "");
+        requestAnimationFrame(() => { tip.textContent = message; });
+        timers.set(button, setTimeout(() => {
+          button.removeAttribute("data-copied");
+          button.removeAttribute("data-failed");
+          tip.textContent = "";
+        }, 2000));
+      }
+
+      async function copyTarget(button, target) {
+        const text = (target.textContent || "").trim();
+        if (!text) return;
+        try {
+          if (navigator.clipboard && window.isSecureContext) {
+            await navigator.clipboard.writeText(text);
+          } else if (!legacyCopy(text)) {
+            throw new Error("Copy failed");
+          }
+          report(button, true);
+        } catch {
+          if (legacyCopy(text)) {
+            report(button, true);
+          } else {
+            report(button, false);
+          }
+        }
+      }
+
+      if ("CommandEvent" in window) {
+        document.addEventListener("command", (event) => {
+          if (event.command === "--copy") copyTarget(event.source, event.target);
+        }, true);
+      } else {
+        document.addEventListener("click", (event) => {
+          if (event.defaultPrevented) return;
+          const button = event.target.closest('button[command="--copy"]');
+          if (!button) return;
+          const target = document.getElementById(button.getAttribute("commandfor"));
+          if (target) copyTarget(button, target);
+        });
+      }
+
+      document.querySelectorAll(".preset-btn").forEach(btn => {
+        btn.addEventListener("click", () => setScenario(btn.dataset.scenario, true));
+      });
+      ["start-time", "work-start", "work-end"].forEach(id => {
+        document.getElementById(id).addEventListener("input", updateAll);
+      });
+      window.addEventListener("hashchange", () => {
+        const key = location.hash.slice(1);
+        if (SCENARIOS[key]) setScenario(key, false);
+      });
+
+      buildAxis();
+      const initial = location.hash.slice(1);
+      if (SCENARIOS[initial]) activeScenario = initial;
+      updateAll();
+    })();
+  </script>
+</body>
+</html>
