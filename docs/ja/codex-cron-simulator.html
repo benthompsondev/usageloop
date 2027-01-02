@@ -405,7 +405,7 @@
       <div class="preset-strip" role="group" aria-label="失敗シナリオ">
         <button type="button" class="preset-btn" data-scenario="late-wake" aria-pressed="true">18分遅れで起動</button>
         <button type="button" class="preset-btn" data-scenario="already-open" aria-pressed="false">すでに枠が稼働中</button>
-        <button type="button" class="preset-btn" data-scenario="weekly-empty" aria-pressed="false">週間上限が 0%</button>
+        <button type="button" class="preset-btn" data-scenario="weekly-empty" aria-pressed="false">週間枠の残り 0%</button>
         <button type="button" class="preset-btn" data-scenario="lost-reply" aria-pressed="false">応答タイムアウト</button>
         <button type="button" class="preset-btn" data-scenario="clock-skew" aria-pressed="false">PC 時計が15秒進み</button>
       </div>
@@ -566,9 +566,9 @@ systemctl --user daemon-reload</code></pre>
       <div class="mini-box">
         <h3>リセット後にまだ制限されるときの確認</h3>
         <ul>
-          <li><strong>5時間枠のリセット後もブロックされる:</strong> 設定 → 使用量 または <code>/status</code> で<strong>週間上限</strong>を確認してください。5時間枠のリセットで 0% の週間上限は回復しません。</li>
+          <li><strong>5時間枠のリセット後もブロックされる:</strong> 設定 → 使用量 または <code>/status</code> で<strong>週間枠の残り</strong>を確認してください。5時間枠がリセットされても、使い切った週間枠は回復しません。</li>
           <li><strong>ChatGPT との共有利用枠:</strong> 対象プランでは高度な推論、音声、画像生成も同じ枠を使います（Instant の通常テキストチャットは対象外）。</li>
-          <li><strong>貯めたリセット（banked resets）:</strong> 週間上限がすでに満タンのとき、貯めたリセットで5時間枠を回復しても、週間リセット日時は変わらないことがあります。</li>
+          <li><strong>貯めたリセット（banked resets）:</strong> 週間枠の残りがすでに 100% のとき、貯めたリセットで5時間枠を回復しても、週間リセット日時は変わらないことがあります。</li>
         </ul>
         <p style="margin:12px 0 0;">
           <a href="../codex-reset-calculator.html">リセット計算機（英語）</a> ·
@@ -619,14 +619,14 @@ systemctl --user daemon-reload</code></pre>
           meta: "共有利用枠のプランでは、ChatGPT の高度な推論・音声・画像生成も Codex と同じ枠を消費します。"
         },
         "weekly-empty": {
-          label: "週間上限が 0%",
+          label: "週間枠の残り 0%",
           fixedBadge: "制限中も発火",
           fixedClass: "bad",
           smartBadge: "安全に一時停止",
           smartClass: "good",
-          title: "週間上限が 0%: 5時間枠がリセットされても回復しません",
-          body: (s) => `前の5時間枠が終わっていても、週間上限が 0% なら週間リセット日時まで実行できません。固定 cron は ${fmt(s)} や ${fmt(s + 301)} にも送信を続け、エラーになります。状態確認付きは両方の枠を見て、週間上限が戻るまで自動開始を停止します。`,
-          meta: "設定 → 使用量 または Codex CLI の /status で、5時間枠と週間上限を別々に確認してください。"
+          title: "週間枠の残りが 0%: 5時間枠がリセットされても回復しません",
+          body: (s) => `前の5時間枠が終わっていても、週間枠の残りが 0% なら週間リセット日時まで実行できません。固定 cron は ${fmt(s)} や ${fmt(s + 301)} にも送信を続け、エラーになります。状態確認付きは両方の枠を見て、週間枠が回復するまで自動開始を停止します。`,
+          meta: "設定 → 使用量 または Codex CLI の /status で、5時間枠と週間枠の残りを別々に確認してください。"
         },
         "lost-reply": {
           label: "応答タイムアウト",
@@ -742,7 +742,7 @@ systemctl --user daemon-reload</code></pre>
           addEl(smartLane, "win-bar active-blue", { left: `${pct(opened + 301)}%`, width: `${pct(opened + 601) - pct(opened + 301)}%` }, `次回 ${fmt(opened + 301)}`);
           addEl(smartLane, "marker good", { left: `${pct(opened + 301)}%` });
         } else if (activeScenario === "weekly-empty") {
-          addEl(fixedLane, "win-bar blocked", { left: `${pct(s)}%`, width: `${pct(we + 60) - pct(s)}%` }, "週間上限 0%（停止）");
+          addEl(fixedLane, "win-bar blocked", { left: `${pct(s)}%`, width: `${pct(we + 60) - pct(s)}%` }, "週間枠の残り 0%（停止）");
           addEl(fixedLane, "marker bad", { left: `${pct(s)}%` });
           addEl(fixedLane, "marker bad", { left: `${pct(s + 301)}%` });
           addEl(smartLane, "win-bar blocked", { left: `${pct(s)}%`, width: `${pct(we + 60) - pct(s)}%` }, "週間リセットまで待機（送信0回）");
