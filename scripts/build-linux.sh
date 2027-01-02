@@ -79,7 +79,7 @@ while IFS= read -r -d '' file; do
     patchelf --remove-rpath "$file"
   fi
 done < <(find dist/UsageLoop -type f \( -name '*.so*' -o -path 'dist/UsageLoop/UsageLoop' \) -print0 | sort -z)
-"$python_bin" scripts/check_linux_bundle.py dist/UsageLoop
+"$python_bin" scripts/check_linux_bundle.py dist/UsageLoop --host
 
 bundle_root="dist/linux/$bundle_name"
 mkdir -p "$bundle_root"
