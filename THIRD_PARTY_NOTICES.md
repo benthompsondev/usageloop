@@ -36,14 +36,14 @@ details this summary leaves out. Ubuntu publishes the source of every package at
 | Graphite2 | LGPL 2.1 or later, MPL 1.1, or GPL 2.0 or later |
 | GCC runtime (libstdc++, libgcc_s) | GPL 3.0 with the GCC Runtime Library Exception |
 | D-Bus | AFL 2.1, or GPL 2.0 or later |
-| X11 and XCB libraries, xkbcommon, libepoxy, libffi, Expat, HarfBuzz, Pixman, Brotli, libgbm (Mesa), Kerberos and com_err | MIT and similar |
+| X11 and XCB libraries, xkbcommon, libepoxy, libffi, HarfBuzz, Pixman, Brotli, libgbm (Mesa), Kerberos and com_err | MIT and similar |
 | libbsd, libmd, libcap, libuuid, PCRE2, lz4, zstd, bzip2 | BSD and similar |
-| zlib, libpng | zlib and libpng licenses |
 | libjpeg-turbo | IJG, BSD and zlib licenses. This software is based in part on the work of the Independent JPEG Group. |
 | liblzma (xz), libselinux | Public domain |
 
-From 1.8.2 the Linux download leaves out fontconfig and FreeType and uses the
-host's own copies, which every Linux desktop has.
+The Linux download leaves out fontconfig, FreeType, Expat, zlib and libpng and uses
+the host's own copies, which Linux desktops have. Versions 1.8.2 and 1.8.3
+left out only the first two.
 
 ## CCLimitPing
 

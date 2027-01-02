@@ -120,8 +120,26 @@ which is expected.
 ### What the Linux build checks
 
 `build-linux.sh` runs `scripts/check_linux_bundle.py` on the bundle and stops if
-any library carries a search path outside the bundle, or if fontconfig or FreeType
-got bundled. It also prints facts it doesn't judge:
+any library carries a search path outside the bundle, or if a library the host has to
+provide got bundled: fontconfig, FreeType, and the Expat, zlib and libpng those two load.
+With `--host` it also loads the build machine's fontconfig and FreeType the way the app
+would. If either picks up a bundled library that isn't on the script's reviewed list, the
+build stops.
+
+That last check is there because of 1.8.2 and 1.8.3. They used the host's fontconfig but
+still shipped Ubuntu's Expat, which worked until Arch's fontconfig 2.19 needed a newer one.
+Then neither version opened on Arch. If a library comes up as not reviewed, work out
+whether the host always has it before you choose between leaving it out and listing it.
+
+CI then opens the package on current Arch, Fedora and openSUSE Tumbleweed with
+`scripts/check-linux-host.sh`. The same script runs on any PC with Docker:
+
+```bash
+docker run --rm -v "$PWD:/repo:ro" -v "$PWD/dist:/package:ro" archlinux:latest \
+  bash /repo/scripts/check-linux-host.sh /package
+```
+
+`check_linux_bundle.py` also prints facts it doesn't judge:
 
 - **glibc floor.** 2.38, set by the Ubuntu 24.04 libraries PyInstaller copies in
   (GTK, GLib, libstdc++, OpenSSL and others) and by the build's Python. Building

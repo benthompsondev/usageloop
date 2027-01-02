@@ -1,0 +1,33 @@
+# The Linux download borrows the host's font libraries, and distributions update
+# those on their own schedule. This opens the newest published download on three
+# of them every Monday. docs/MAINTENANCE.md says what a failure means.
+name: Check Linux distributions
+
+on:
+  schedule:
+    - cron: "47 14 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  published-linux:
+    if: github.repository == 'benthompsondev/usageloop'
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        image: ["archlinux:latest", "fedora:latest", "opensuse/tumbleweed:latest"]
+    steps:
+      - uses: actions/checkout@v7
+      - name: Get the newest release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release download -p 'UsageLoop-*-linux-x86_64.tar.gz*' -D package
+          (cd package && sha256sum --check ./*.sha256)
+      - name: Open it on ${{ matrix.image }}
+        run: |
+          docker run --rm -v "$PWD:/repo:ro" -v "$PWD/package:/package:ro" ${{ matrix.image }} \
+            bash /repo/scripts/check-linux-host.sh /package
