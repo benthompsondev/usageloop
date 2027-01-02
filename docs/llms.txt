@@ -4,7 +4,7 @@
 
 Repository: https://github.com/benthompsondev/usageloop
 Website: https://benthompsondev.github.io/usageloop/
-Latest release: https://github.com/benthompsondev/usageloop/releases/latest (v1.8.3)
+Latest release: https://github.com/benthompsondev/usageloop/releases/latest
 License: MIT
 
 ## Hard Boundaries
@@ -26,7 +26,7 @@ License: MIT
 - [Homepage & Downloads](https://benthompsondev.github.io/usageloop/): Overview, feature table, Windows and Linux installers.
 - [Codex 5-Hour Reset Calculator](https://benthompsondev.github.io/usageloop/codex-reset-calculator.html): Compare early starts vs workday starts across DST and overnight shifts (zero install, local only).
 - [Codex 5-Hour Pre-Start Generator & Drift Simulator](https://benthompsondev.github.io/usageloop/codex-cron-simulator.html): Simulate five ways fixed cron/Task Scheduler timers fail, plus copyable PowerShell, cron, and systemd commands with cleanup steps and quota warnings.
-- [Check ChatGPT & Codex Usage + Error Decoder](https://benthompsondev.github.io/usageloop/check-chatgpt-usage.html): Surface lookup table plus optional local 3-click diagnostic helper with shareable `#limit-*` links.
+- [Check ChatGPT & Codex Usage + Error Decoder](https://benthompsondev.github.io/usageloop/check-chatgpt-usage.html): Surface lookup table plus optional local diagnostic helper with shareable `#limit-*` links.
 - [When Does the Codex 5-Hour Window Start?](https://benthompsondev.github.io/usageloop/codex-five-hour-window.html): Unanchored vs anchored clocks, Confirmed vs Seen vs Not confirmed start history, and plan matrix.
 - [Shared ChatGPT & Codex Usage](https://benthompsondev.github.io/usageloop/chatgpt-codex-shared-usage.html): What shares the pool on Plus, Pro, and Business vs ordinary Instant text chats.
 - [Banked Codex Resets](https://benthompsondev.github.io/usageloop/banked-resets.html): Individual expiry tracking and when the weekly reset clock stays unchanged.

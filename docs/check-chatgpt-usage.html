@@ -80,6 +80,7 @@
     }
     .triage-reset:hover { background: #1c3654; }
     .triage-card h3 { margin: 0 0 6px; font-size: 1.12rem; color: #f3f7fb; }
+    .triage-card h3:focus { outline: none; }
     .triage-sub { margin: 0 0 12px; font-size: 0.92rem; color: #a8bbd0; }
     .triage-choices { display: grid; gap: 8px; }
     .triage-btn {
@@ -294,13 +295,13 @@
 
       <section id="limit-triage" class="triage-card" aria-labelledby="triage-title">
         <div class="triage-head">
-          <p class="triage-eyebrow" id="triage-crumb">Optional 3-click helper &middot; Local only</p>
+          <p class="triage-eyebrow" id="triage-crumb">Optional helper &middot; Local only</p>
           <button type="button" class="triage-reset" id="triage-reset" hidden>Start over</button>
         </div>
         <h2 id="triage-title" style="margin:0 0 6px; font-size:1.25rem;">Why is my Codex / ChatGPT limit still blocked?</h2>
         <p class="triage-sub">Match the symptom in two clicks to check the rule, see whether it comes from OpenAI docs or observed behavior, and copy a plain-text explanation or link. Runs locally in your browser with no account access, no network calls, and no personal data.</p>
         <noscript><p class="triage-note">JavaScript is turned off. Use the complete <strong>Common limit messages decoded</strong> table directly below for the same guidance without JavaScript.</p></noscript>
-        <div id="triage-stage" aria-live="polite" hidden></div>
+        <div id="triage-stage" hidden></div>
         <div id="triage-jumps" class="triage-jumps" hidden aria-label="Jump directly to a limit symptom"></div>
       </section>
 
@@ -386,7 +387,7 @@
 
       const STEPS = {
         start: {
-          crumb: "Optional 3-click helper · Step 1 of 3",
+          crumb: "Optional helper · Step 1 of 3",
           q: "What looks wrong right now?",
           sub: "Pick the symptom closest to what you see in ChatGPT, Codex, or your scheduler log.",
           options: [
@@ -471,7 +472,8 @@
           verdict: "On eligible Plus, Pro, and Business plans, ChatGPT and Codex draw from one token-based allowance.",
           checks: [
             "Instant text chat (including web search, Python execution, and uploaded-file questions) does not consume that shared quota, subject to file storage limits and abuse safeguards.",
-            "Check ChatGPT Settings -> General for Higher Intelligence, which can switch Instant chats up to quota-using reasoning."
+            "Check ChatGPT Settings -> General for Higher Intelligence, which can switch Instant chats up to quota-using reasoning.",
+            "If a notice names one model or feature, go by the reset time in that notice."
           ],
           note: "OpenAI does not expose per-message or per-app percentage breakdowns.",
           doc: DOC_SHARED,
@@ -504,13 +506,13 @@
           note: "Actual anchoring rules depend on OpenAI and your account type.",
           doc: DOC_RESETS,
           docLabel: "OpenAI Codex reset guide",
-          reply: "When no 5-hour window is running yet, read-only status checks can show a rolling estimate roughly 5 hours out that keeps moving forward. On tested 5-hour-window accounts, the countdown locks in only after a qualifying request starts the window. Source: " + DOC_RESETS
+          reply: "When no 5-hour window is running yet, read-only status checks can show a rolling estimate roughly 5 hours out that keeps moving forward. On tested 5-hour-window accounts, the countdown locks in only after a qualifying request starts the window. OpenAI also says the time shown before a period starts may be an estimate: " + DOC_RESETS
         },
         "fixed-active-window": {
           short: "Active window",
-          basis: "Provider documentation & observed behavior",
+          basis: "Observed behavior (tested 5-hour accounts)",
           title: "Another request cannot pull an active 5-hour reset earlier",
-          verdict: "Once a window is anchored and running, extra prompts only consume more allowance inside that same window.",
+          verdict: "Once a window is anchored and running, extra prompts only consume more allowance inside that same window. A banked or OpenAI-granted reset is different: it can restart the period.",
           checks: [
             "Wait until the reported reset time passes (plus a brief buffer) before starting the next cycle.",
             "Use the displayed reset time inside the reset calculator to plan subsequent windows."
@@ -518,7 +520,7 @@
           note: "A PC clock a few seconds ahead can make a reset look passed before the server agrees.",
           doc: DOC_RESETS,
           docLabel: "OpenAI Codex reset guide",
-          reply: "Once a 5-hour window is already running, sending another prompt cannot move its reset earlier; it just spends allowance inside the current window. Wait until the reported reset passes (plus a short buffer). Source: " + DOC_RESETS
+          reply: "Once a 5-hour window is already running, sending another prompt cannot move its reset earlier; it just spends allowance inside the current window. Wait until the reported reset passes (plus a short buffer). This is observed behavior on tested accounts. OpenAI explains banked and automatic resets here: " + DOC_RESETS
         },
         "cron-drift": {
           short: "Timer drift",
@@ -626,6 +628,12 @@
         });
       }
 
+      // The chosen button is replaced, so move focus to the new heading. Screen readers
+      // read it, and Tab continues from there instead of the top of the page.
+      function focusHeading() {
+        stage.querySelector("h3")?.focus({ preventScroll: true });
+      }
+
       function renderStep(id, clearHash) {
         const s = STEPS[id] || STEPS.start;
         if (clearHash && location.hash.startsWith("#" + HASH_PREFIX)) {
@@ -637,6 +645,7 @@
         stage.textContent = "";
         const h3 = document.createElement("h3");
         h3.textContent = s.q;
+        h3.tabIndex = -1;
         const p = document.createElement("p");
         p.className = "triage-sub";
         p.textContent = s.sub;
@@ -651,7 +660,11 @@
           const sp = document.createElement("span");
           sp.textContent = opt.sub;
           b.append(st, sp);
-          b.addEventListener("click", () => opt.next ? renderStep(opt.next, false) : renderResult(opt.result, true));
+          b.addEventListener("click", () => {
+            if (opt.next) renderStep(opt.next, false);
+            else renderResult(opt.result, true);
+            focusHeading();
+          });
           wrap.append(b);
         }
         stage.append(h3, p, wrap);
@@ -673,6 +686,7 @@
 
         const h3 = document.createElement("h3");
         h3.textContent = r.title;
+        h3.tabIndex = -1;
         const tag = document.createElement("p");
         tag.className = "triage-source-tag";
         const tagLabel = document.createElement("strong");
@@ -752,15 +766,23 @@
         b.dataset.resultId = id;
         b.setAttribute("aria-pressed", "false");
         b.textContent = r.short;
-        b.addEventListener("click", () => renderResult(id, true));
+        b.addEventListener("click", () => {
+          renderResult(id, true);
+          section.scrollIntoView({ block: "nearest" });
+          focusHeading();
+        });
         jumps.append(b);
       }
 
-      resetBtn.addEventListener("click", () => renderStep("start", true));
+      resetBtn.addEventListener("click", () => {
+        renderStep("start", true);
+        focusHeading();
+      });
       window.addEventListener("hashchange", () => {
         const match = idFromHash(location.hash);
         if (match) {
           renderResult(match, false);
+          section.scrollIntoView({ block: "start" });
         } else if (!location.hash || location.hash === "#limit-triage") {
           renderStep("start", false);
         } else if (location.hash.startsWith("#" + HASH_PREFIX)) {
