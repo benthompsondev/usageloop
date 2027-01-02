@@ -33,6 +33,24 @@ def platform_label() -> str:
     return "Desktop"
 
 
+def restore_library_path() -> None:
+    """Keep the packaged Linux app's own libraries away from other programs.
+
+    PyInstaller's launcher puts the bundle first in LD_LIBRARY_PATH, and every
+    program UsageLoop starts would inherit that: Codex, node, the browser behind
+    a link. They'd load Ubuntu's libraries instead of the host's, and node and
+    Firefox don't start that way on current Arch. The loader read the variable
+    when this process started, so UsageLoop still finds its own libraries.
+    """
+    if not (is_linux() and getattr(sys, "frozen", False)):
+        return
+    original = os.environ.pop("LD_LIBRARY_PATH_ORIG", None)
+    if original is None:
+        os.environ.pop("LD_LIBRARY_PATH", None)
+    else:
+        os.environ["LD_LIBRARY_PATH"] = original
+
+
 def xdg_home(variable: str, fallback: Path) -> Path:
     """Honor an XDG variable only when it is absolute, as the spec requires.
 
