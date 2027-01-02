@@ -79,7 +79,7 @@
       white-space: nowrap;
     }
     .triage-reset:hover { background: #1c3654; }
-    .triage-card h3 { margin: 0 0 6px; font-size: 1.12rem; color: #f3f7fb; }
+    .triage-card h3 { scroll-margin-top: 16px; margin: 0 0 6px; font-size: 1.12rem; color: #f3f7fb; }
     .triage-card h3:focus { outline: none; }
     .triage-sub { margin: 0 0 12px; font-size: 0.92rem; color: #a8bbd0; }
     .triage-choices { display: grid; gap: 8px; }
@@ -631,7 +631,9 @@
       // The chosen button is replaced, so move focus to the new heading. Screen readers
       // read it, and Tab continues from there instead of the top of the page.
       function focusHeading() {
-        stage.querySelector("h3")?.focus({ preventScroll: true });
+        const heading = stage.querySelector("h3");
+        heading.focus({ preventScroll: true });
+        heading.scrollIntoView({ block: "nearest" });
       }
 
       function renderStep(id, clearHash) {
@@ -768,7 +770,6 @@
         b.textContent = r.short;
         b.addEventListener("click", () => {
           renderResult(id, true);
-          section.scrollIntoView({ block: "nearest" });
           focusHeading();
         });
         jumps.append(b);
