@@ -53,10 +53,16 @@ once things are back to normal.
 | Google stops renewing windows, or changes how it does | The wrong words on the Gemini card for a while | Still checks the clock before every start | `agy_clock.py` |
 | Claude Code changes its usage report | No Claude numbers | Shows the last ones as old. UsageLoop never starts Claude windows | `claude_cli.py` |
 | Windows or a virus scanner distrusts the unsigned installer | SmartScreen or antivirus warnings | Nothing it can do | Compare the checksum, then report a false positive to the vendor |
+| A Linux distribution updates its font libraries | UsageLoop doesn't open there. Running it from a terminal shows an `ImportError`. Happened on Arch in December 2026 with 1.8.2 and 1.8.3 | Nothing it can do | `HOST_ONLY` in `check_linux_bundle.py` |
 | GitHub renames or removes a release file | The updater says there’s no download | Keeps the installed version | Keep the [file names](RELEASING.md) exactly as they are |
 
-Not every change shows up in the weekly check. It runs signed out, so it can't see a change
-in real usage numbers, and it can't show that a start still opens a window.
+[linux.yml](../.github/workflows/linux.yml) opens the newest published Linux download on
+current Arch, Fedora and openSUSE every Monday. If it fails and main passes, the fix is
+already in main and needs a release. If both fail, start with the error in the job log and
+[what the Linux build checks](RELEASING.md#what-the-linux-build-checks).
+
+Not every change shows up in the weekly checks. They run signed out, so they can't see a change
+in real usage numbers, and they can't show that a start still opens a window.
 
 ## When the weekly check fails
 

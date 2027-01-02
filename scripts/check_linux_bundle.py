@@ -2,10 +2,15 @@
 
     python scripts/check_linux_bundle.py dist/linux/UsageLoop-1.8.2-linux-x86_64
     python scripts/check_linux_bundle.py UsageLoop-1.8.2-linux-x86_64.tar.gz --json report.json
+    python scripts/check_linux_bundle.py dist/UsageLoop --host
 
 It fails on two things the build controls: a library search path that points
 outside the bundle (the build machine's Python lives at such a path), and a
-bundled fontconfig, which must match the host's own configuration files.
+bundled copy of a library the host has to provide (HOST_ONLY).
+
+--host also loads this machine's fontconfig and FreeType the way the app does,
+with the bundle's folder searched first. It fails if one of them would pick up a
+bundled library nobody has reviewed for that (REVIEWED), or is missing a symbol.
 Everything else it reports without judging: PIE, RELRO, BIND_NOW and the
 newest glibc symbol version each file needs. A missing hardening flag is not a
 vulnerability on its own, and most of these files come from upstream wheels.
@@ -15,8 +20,11 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 from pathlib import Path, PurePosixPath
+import re
 import struct
+import subprocess
 import sys
 import tarfile
 
@@ -25,8 +33,20 @@ DT_NEEDED, DT_STRTAB, DT_STRSZ, DT_RPATH, DT_FLAGS, DT_RUNPATH = 1, 5, 10, 15, 3
 DT_FLAGS_1, DT_VERNEED, DT_VERNEEDNUM = 0x6FFFFFFB, 0x6FFFFFFE, 0x6FFFFFFF
 DF_BIND_NOW, DF_1_NOW, DF_1_PIE = 0x8, 0x1, 0x08000000
 ET_EXEC, ET_DYN = 2, 3
-#: Bundled copies of these break against the host's configuration files.
-HOST_ONLY = ("libfontconfig.so", "libfreetype.so")
+#: The host provides these. fontconfig has to match the host's configuration
+#: files, and FreeType goes with it. The rest are what those two load. The app
+#: searches its own folder first, so a bundled copy would be handed to the host's
+#: fontconfig, which can need a newer one: 1.8.2 and 1.8.3 shipped Expat 2.6 and
+#: couldn't open once Arch's fontconfig needed Expat 2.9. A host with fontconfig
+#: and FreeType has them, and the app's own launcher already needs the host's zlib.
+HOST_ONLY = ("libfontconfig.so", "libfreetype.so", "libexpat.so", "libz.so", "libpng16.so")
+#: The host's FreeType can also load these from the bundle. They stay, because
+#: part of the app needs them and a host may not have them: bzip2 has another
+#: file name on Fedora and openSUSE, Brotli is optional in FreeType and Qt's
+#: network library needs it, and HarfBuzz, GLib and what they load have to match
+#: the bundled GTK. Add a library here only after checking both of those.
+REVIEWED = ("libbz2.so", "libbrotlidec.so", "libbrotlicommon.so", "libharfbuzz.so",
+            "libgraphite2.so", "libglib-2.0.so", "libpcre2-8.so")
 
 
 def _version_key(name: str) -> tuple[int, ...]:
@@ -142,12 +162,44 @@ def audit(source: Path) -> dict:
     }
 
 
+def judge_host_library(library: str, ldd: str, internal: str) -> list[str]:
+    """Problems in `ldd -r` output for a host library, with the bundle searched first."""
+    problems = []
+    for name, path in re.findall(r"^\s*(\S+) => (\S+) \(", ldd, re.MULTILINE):
+        if path.startswith(internal.rstrip("/") + "/") and not name.startswith(REVIEWED):
+            problems.append(f"the host's {library} would use the bundled {name}")
+    problems += [f"the host's {library}: {line.strip()}" for line in ldd.splitlines()
+                 if re.search(r"undefined symbol|not found", line)]
+    return problems
+
+
+def host_failures(internal: Path) -> list[str]:
+    """Load this machine's font libraries with the bundle's folder first."""
+    cache = subprocess.run(["ldconfig", "-p"], capture_output=True, text=True, check=True,
+                           env={**os.environ, "PATH": os.environ.get("PATH", "") + ":/sbin:/usr/sbin"}).stdout
+    problems = []
+    for library in ("libfontconfig.so.1", "libfreetype.so.6"):
+        found = re.search(rf"^\s*{re.escape(library)} \(.*x86-64.*\) => (\S+)$", cache, re.MULTILINE)
+        if found is None:
+            problems.append(f"this machine has no {library}")
+            continue
+        ldd = subprocess.run(["ldd", "-r", found[1]], capture_output=True, text=True,
+                             env={**os.environ, "LC_ALL": "C", "LD_LIBRARY_PATH": str(internal)})
+        problems += judge_host_library(library, ldd.stdout + ldd.stderr, str(internal))
+    return problems
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description="Audit the ELF files in a Linux bundle.")
     parser.add_argument("source", type=Path)
     parser.add_argument("--json", type=Path)
+    parser.add_argument("--host", action="store_true",
+                        help="also check this machine's font libraries against the bundle folder")
     args = parser.parse_args()
     report = audit(args.source)
+    if args.host:
+        internal = next(args.source.resolve().rglob("_internal"), None)
+        report["failures"] += host_failures(internal) if internal else ["no _internal folder to check"]
     if args.json:
         args.json.write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
     summary = {key: value for key, value in report.items() if key != "outside_search_paths"}
