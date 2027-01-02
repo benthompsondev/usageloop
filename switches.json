@@ -1,0 +1,4 @@
+{
+  "claude_starts": false,
+  "note": "Claude window starts are not released. A copy of UsageLoop reads this right before it would send a start, and sends nothing unless claude_starts is true."
+}

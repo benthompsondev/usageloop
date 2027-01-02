@@ -29,6 +29,7 @@ print(json.dumps({{
     "lock": preview.product.PRODUCT.single_instance_name,
     "settings": i18n.QSettings("UsageLoop", "UsageLoop").applicationName(),
     "codex": window.method_calls, "gemini": [str(c) for c in controls.method_calls], "allowed": allowed,
+    "claude": preview.ClaudeControls.offered,
 }}))
 """
 
@@ -49,6 +50,15 @@ class PreviewBuildTests(unittest.TestCase):
         self.assertEqual([], facts["codex"])
         self.assertEqual(["call.render()", "call.render()"], facts["gemini"])
         self.assertFalse(facts["allowed"])
+        self.assertTrue(facts["claude"])
+
+    def test_release_build_keeps_claude_starts_switched_off(self):
+        from sentinel.claude_controls import ClaudeControls
+        self.assertFalse(ClaudeControls.offered)
+        for script in ("build-windows.ps1", "build-linux.sh"):
+            path = ROOT / "scripts" / script
+            if path.exists():
+                self.assertNotIn("--preview", path.read_text(encoding="utf-8"))
 
     def test_release_build_uses_the_normal_entry_point(self):
         release = (ROOT / "scripts" / "build-windows.ps1").read_text(encoding="utf-8")

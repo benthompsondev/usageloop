@@ -1,0 +1,19 @@
+{
+  "about": "Timings from real Claude windows. Seconds are counted from the previous window's reset. Dates and hours are shifted, and account details and usage amounts are left out.",
+  "claude_code": "2.1.348",
+  "model": "claude-haiku-5-5",
+  "reads": [
+    {"at": 21, "reset": null},
+    {"at": 122, "reset": null},
+    {"at": 303, "reset": null},
+    {"at": 310, "reset": null},
+    {"at": 371, "reset": 18000},
+    {"at": 973, "reset": 18000}
+  ],
+  "message": {"at": 305, "reply_reset": 18000, "turns": 1, "paid": false},
+  "windows": [
+    {"first_message": "15:40:21 to 15:42:02", "reset": "20:40"},
+    {"first_message": "20:45:05", "reset": "01:40"},
+    {"first_message": "04:03:22", "reset": "09:00"}
+  ]
+}
