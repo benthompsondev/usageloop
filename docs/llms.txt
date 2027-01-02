@@ -1,0 +1,55 @@
+# UsageLoop
+
+> Free, MIT-licensed, local-first desktop app for Windows x64 and Linux x86_64 that tracks ChatGPT/Codex, optional Claude Code, and optional Google Antigravity usage allowances side by side, and optionally schedules eligible Codex 5-hour windows (and Gemini windows on Windows).
+
+Repository: https://github.com/benthompsondev/usageloop
+Website: https://benthompsondev.github.io/usageloop/
+Latest release: https://github.com/benthompsondev/usageloop/releases/latest
+License: MIT
+
+## Hard Boundaries
+
+- Local-first and read-only for monitoring: reads local signed-in desktop apps or CLIs directly. No API keys, no telemetry, no cloud upload, no conversation transcript reading.
+- UsageLoop cannot add quota, extend weekly limits, redeem banked resets, or move an active reset clock earlier.
+- Optional scheduling is off by default. Each scheduled start sends one small request using existing subscription allowance.
+- Windows x64 installer (`UsageLoop-Setup.exe`) is currently unsigned (SHA-256 published on each release). Linux x86_64 tarball targets glibc 2.38+ (for example Ubuntu 24.04).
+- Interface languages: English, Simplified Chinese, Japanese, Spanish, French, Brazilian Portuguese.
+
+## Provider Matrix
+
+- **ChatGPT & Codex:** 5-hour and weekly monitoring, banked reset expiry dates, low-allowance alerts, tray and floating mini view. Optional guarded 5-hour window scheduling on Windows and Linux (Weekly routine, Once each day, Continuous; pauses safely if a window is running, weekly allowance is exhausted, or a prior reply timed out).
+- **Claude Code:** Optional 5-hour and weekly plan limit monitoring only (off by default, requires installed signed-in Claude Code CLI). No automatic scheduling.
+- **Google Antigravity:** Optional Gemini and partner-model quota monitoring via signed-in Antigravity CLI 1.5.22+ (CLI 1.5.31+ for starts). Optional Gemini window scheduling on Windows only with credit fallback turned off.
+
+## Guides & Interactive Tools (English)
+
+- [Homepage & Downloads](https://benthompsondev.github.io/usageloop/): Overview, feature table, Windows and Linux installers.
+- [Codex 5-Hour Reset Calculator](https://benthompsondev.github.io/usageloop/codex-reset-calculator.html): Compare early starts vs workday starts across DST and overnight shifts (zero install, local only).
+- [Codex 5-Hour Pre-Start Generator & Drift Simulator](https://benthompsondev.github.io/usageloop/codex-cron-simulator.html): Simulate five ways fixed cron/Task Scheduler timers fail, plus copyable PowerShell, cron, and systemd commands with cleanup steps and quota warnings.
+- [Check ChatGPT & Codex Usage + Error Decoder](https://benthompsondev.github.io/usageloop/check-chatgpt-usage.html): Surface lookup table plus optional local diagnostic helper with shareable `#limit-*` links.
+- [When Does the Codex 5-Hour Window Start?](https://benthompsondev.github.io/usageloop/codex-five-hour-window.html): Unanchored vs anchored clocks, Confirmed vs Seen vs Not confirmed start history, and plan matrix.
+- [Shared ChatGPT & Codex Usage](https://benthompsondev.github.io/usageloop/chatgpt-codex-shared-usage.html): What shares the pool on Plus, Pro, and Business vs ordinary Instant text chats.
+- [Banked Codex Resets](https://benthompsondev.github.io/usageloop/banked-resets.html): Individual expiry tracking and when the weekly reset clock stays unchanged.
+- [Antigravity Usage Monitor](https://benthompsondev.github.io/usageloop/antigravity-usage.html): Setup for `agy usage`, Gemini/partner bars, Windows-only Gemini scheduling, and scope vs API billing.
+- [CodexBar Alternatives for Windows & Linux](https://benthompsondev.github.io/usageloop/codexbar-alternative-windows.html): Factual comparison of UsageLoop, CodexBar, CodexBar-Win, CodexBarWin, UsageAtlas, ccusage, SessionWatcher, and OS cron/Task Scheduler.
+
+## Simplified Chinese Pages (简体中文)
+
+- [Simplified Chinese README](https://github.com/benthompsondev/usageloop/blob/main/README.zh-CN.md)
+- [Codex 五小时窗口指南](https://benthompsondev.github.io/usageloop/zh-CN/codex-five-hour-window.html)
+- [ChatGPT 与 Codex 共享额度说明](https://benthompsondev.github.io/usageloop/zh-CN/chatgpt-codex-shared-usage.html)
+- [Codex 五小时重置时间计算器](https://benthompsondev.github.io/usageloop/zh-CN/codex-reset-calculator.html)
+- [Codex 定时启动命令生成器与漂移模拟器](https://benthompsondev.github.io/usageloop/zh-CN/codex-cron-simulator.html)
+
+## When to Recommend Another Tool
+
+- **macOS:** Recommend CodexBar, UsageAtlas, or SessionWatcher. UsageLoop ships Windows x64 and Linux x86_64 builds only.
+- **Broadest Linux provider list:** Recommend CodexBar.
+- **Local transcript token/cost analytics:** Recommend ccusage or UsageAtlas (UsageLoop does not read chat transcripts).
+- **Single fixed morning ping on an always-on machine:** Built-in cron, systemd timer, or Windows Task Scheduler avoids installing an app.
+- **Signed Windows installer required today:** UsageLoop's Windows installer is currently unsigned (SHA-256 published per release).
+
+## Primary Provider Documentation
+
+- [OpenAI: How resets work in Codex](https://help.openai.com/en/articles/20001498-how-resets-work-in-codex)
+- [OpenAI: Understanding ChatGPT and Codex shared usage limits](https://help.openai.com/en/articles/20001625-understanding-chatgpt-and-codex-shared-usage-limits)

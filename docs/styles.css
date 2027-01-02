@@ -66,16 +66,24 @@ body.lightbox-open {
   position: fixed;
   top: 0.75rem;
   left: 0.75rem;
-  z-index: 10;
-  transform: translateY(-180%);
+  z-index: 100;
   padding: 0.65rem 0.9rem;
   background: var(--accent);
   color: var(--accent-ink);
   font-weight: 700;
+  border-radius: 6px;
 }
 
-.skip-link:focus {
-  transform: translateY(0);
+.skip-link:not(:focus, :focus-visible) {
+  position: absolute;
+  clip-path: inset(50%);
+  overflow: hidden;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  border: 0;
+  white-space: nowrap;
 }
 
 .site-header {

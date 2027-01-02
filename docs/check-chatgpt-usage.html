@@ -3,19 +3,19 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Where to check ChatGPT &amp; Codex usage and decode limit errors | UsageLoop</title>
+  <title>Check ChatGPT &amp; Codex usage &amp; decode limit errors | UsageLoop</title>
   <meta name="description" content="Find your ChatGPT and Codex remaining allowance on web, desktop, mobile or CLI, and decode common usage-limit messages including 5-hour vs weekly blocks.">
   <link rel="canonical" href="https://benthompsondev.github.io/usageloop/check-chatgpt-usage.html">
   <link rel="alternate" hreflang="en" href="https://benthompsondev.github.io/usageloop/check-chatgpt-usage.html">
   <link rel="alternate" hreflang="x-default" href="https://benthompsondev.github.io/usageloop/check-chatgpt-usage.html">
   <meta property="og:type" content="article">
-  <meta property="og:title" content="Where to check ChatGPT &amp; Codex usage and decode limit errors | UsageLoop">
+  <meta property="og:title" content="Check ChatGPT &amp; Codex usage &amp; decode limit errors | UsageLoop">
   <meta property="og:description" content="Find your ChatGPT and Codex remaining allowance on web, desktop, mobile or CLI, and decode common usage-limit messages including 5-hour vs weekly blocks.">
   <meta property="og:url" content="https://benthompsondev.github.io/usageloop/check-chatgpt-usage.html">
   <meta property="og:image" content="https://benthompsondev.github.io/usageloop/social-preview.png?v=windows-1">
   <meta property="og:image:alt" content="Schedule the first Codex window and automatically start the next after reset.">
   <meta name="twitter:card" content="summary_large_image">
-  <meta name="twitter:title" content="Where to check ChatGPT &amp; Codex usage and decode limit errors | UsageLoop">
+  <meta name="twitter:title" content="Check ChatGPT &amp; Codex usage &amp; decode limit errors | UsageLoop">
   <meta name="twitter:description" content="Find your ChatGPT and Codex remaining allowance on web, desktop, mobile or CLI, and decode common usage-limit messages.">
   <meta name="twitter:image" content="https://benthompsondev.github.io/usageloop/social-preview.png?v=windows-1">
   <meta name="twitter:image:alt" content="Schedule the first Codex window and automatically start the next after reset.">
@@ -23,7 +23,7 @@
   {
     "@context": "https://schema.org",
     "@type": "WebPage",
-    "name": "Where to check ChatGPT and Codex usage and decode limit errors | UsageLoop",
+    "name": "Check ChatGPT and Codex usage and decode limit errors | UsageLoop",
     "description": "Find your ChatGPT and Codex remaining allowance on web, desktop, mobile or CLI, and decode common usage-limit messages including 5-hour vs weekly blocks.",
     "url": "https://benthompsondev.github.io/usageloop/check-chatgpt-usage.html",
     "inLanguage": "en",
@@ -38,8 +38,183 @@
   </script>
   <meta name="theme-color" content="#08131f">
   <link rel="icon" href="favicon.ico" sizes="any">
-  <link rel="stylesheet" href="styles.css?v=windows-1">
+  <link rel="stylesheet" href="styles.css?v=2027-01-02">
   <link rel="stylesheet" href="explainer.css?v=2026-12-20">
+  <style>
+    .triage-card {
+      margin: 22px 0 26px;
+      padding: 18px 20px;
+      border-radius: 14px;
+      background: #0e1e30;
+      border: 1px solid rgba(148, 178, 209, 0.28);
+      scroll-margin-top: 16px;
+    }
+    .triage-head {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      gap: 10px;
+      margin-bottom: 10px;
+    }
+    .triage-eyebrow {
+      font-size: 0.78rem;
+      font-weight: 700;
+      letter-spacing: 0.05em;
+      text-transform: uppercase;
+      color: #2ee6a6;
+      margin: 0;
+    }
+    .triage-reset {
+      font: inherit;
+      font-size: 0.84rem;
+      font-weight: 600;
+      min-block-size: 32px;
+      padding: 6px 12px;
+      border-radius: 8px;
+      border: 1px solid rgba(148, 178, 209, 0.42);
+      background: #132840;
+      color: #f3f7fb;
+      cursor: pointer;
+      white-space: nowrap;
+    }
+    .triage-reset:hover { background: #1c3654; }
+    .triage-card h3 { margin: 0 0 6px; font-size: 1.12rem; color: #f3f7fb; }
+    .triage-card h3:focus { outline: none; }
+    .triage-sub { margin: 0 0 12px; font-size: 0.92rem; color: #a8bbd0; }
+    .triage-choices { display: grid; gap: 8px; }
+    .triage-btn {
+      width: 100%;
+      text-align: left;
+      font: inherit;
+      min-block-size: 44px;
+      padding: 11px 14px;
+      border-radius: 10px;
+      border: 1px solid rgba(148, 178, 209, 0.24);
+      background: #132840;
+      color: #f3f7fb;
+      cursor: pointer;
+    }
+    .triage-btn:hover { border-color: #2ee6a6; background: #183250; }
+    .triage-btn strong { display: block; font-size: 0.95rem; margin-bottom: 2px; }
+    .triage-btn span { display: block; font-size: 0.84rem; color: #a8bbd0; }
+    .triage-verdict { margin: 0 0 10px; font-size: 0.96rem; color: #e6eff8; }
+    .triage-source-tag {
+      margin: 0 0 10px;
+      font-size: 0.8rem;
+      color: #a8bbd0;
+    }
+    .triage-source-tag strong { color: #e6eff8; }
+    .triage-list { margin: 0 0 12px; padding-left: 18px; font-size: 0.92rem; color: #d5e2ef; }
+    .triage-list li { margin-bottom: 5px; }
+    .triage-note {
+      margin: 0 0 12px;
+      padding: 9px 12px;
+      border-left: 3px solid #49c3f5;
+      background: rgba(73, 195, 245, 0.08);
+      font-size: 0.86rem;
+      color: #c2d4e7;
+      border-radius: 5px;
+    }
+    .triage-reply {
+      margin: 0 0 10px;
+      padding: 10px 12px;
+      border-radius: 8px;
+      background: #07111c;
+      border: 1px solid rgba(148, 178, 209, 0.22);
+      font-family: ui-monospace, "Cascadia Code", Menlo, Consolas, monospace;
+      font-size: 0.82rem;
+      color: #e2edf7;
+      white-space: pre-wrap;
+      overflow-wrap: anywhere;
+    }
+    .triage-actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+    .triage-copy-wrap { display: inline-flex; align-items: center; gap: 6px; position: relative; }
+    .triage-copy {
+      font: inherit;
+      font-size: 0.85rem;
+      font-weight: 700;
+      min-inline-size: 32px;
+      min-block-size: 34px;
+      padding: 7px 14px;
+      border-radius: 8px;
+      border: none;
+      background: #2ee6a6;
+      color: #05131c;
+      cursor: pointer;
+    }
+    .triage-copy:hover { filter: brightness(1.06); }
+    .triage-copy-link {
+      font: inherit;
+      font-size: 0.84rem;
+      font-weight: 600;
+      min-inline-size: 32px;
+      min-block-size: 34px;
+      padding: 6px 12px;
+      border-radius: 8px;
+      border: 1px solid rgba(148, 178, 209, 0.42);
+      background: #132840;
+      color: #f3f7fb;
+      cursor: pointer;
+    }
+    .triage-copy-link:hover { background: #1c3654; }
+    .triage-copy[data-copied],
+    .triage-copy-link[data-copied] { outline: 2px solid #2ee6a6; outline-offset: 1px; }
+    .triage-copy[data-failed],
+    .triage-copy-link[data-failed] { outline: 2px solid #ff7b7b; outline-offset: 1px; }
+    .triage-status {
+      font-size: 0.82rem;
+      font-weight: 600;
+      color: #2ee6a6;
+      opacity: 0;
+      transition: opacity 0.15s ease;
+    }
+    .triage-copy[data-copied] + .triage-status,
+    .triage-copy-link[data-copied] + .triage-status { opacity: 1; }
+    .triage-copy[data-failed] + .triage-status,
+    .triage-copy-link[data-failed] + .triage-status { opacity: 1; color: #ff7b7b; }
+    @media (prefers-reduced-motion: reduce) {
+      .triage-status { transition: none; }
+    }
+    .triage-share-note {
+      margin: 8px 0 0;
+      font-size: 0.8rem;
+      color: #a8bbd0;
+    }
+    .triage-repo-note {
+      margin: 8px 0 0;
+      font-size: 0.82rem;
+      color: #a8bbd0;
+    }
+    .triage-repo-note a { color: #2ee6a6; }
+    .triage-jumps {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      margin-top: 12px;
+      padding-top: 10px;
+      border-top: 1px solid rgba(148, 178, 209, 0.18);
+    }
+    .triage-jump {
+      font: inherit;
+      font-size: 0.8rem;
+      min-block-size: 28px;
+      padding: 4px 10px;
+      border-radius: 999px;
+      background: transparent;
+      border: 1px solid rgba(148, 178, 209, 0.3);
+      color: #a8bbd0;
+      cursor: pointer;
+    }
+    .triage-jump:hover { color: #f3f7fb; border-color: rgba(148, 178, 209, 0.6); }
+    .triage-jump[aria-pressed="true"] {
+      color: #05131c;
+      background: #2ee6a6;
+      border-color: #2ee6a6;
+      font-weight: 700;
+    }
+    .triage-card :focus-visible { outline: 3px solid #ffd57a; outline-offset: 2px; }
+  </style>
 </head>
 <body>
   <a class="skip-link" href="#main">Skip to main content</a>
@@ -65,10 +240,10 @@
       <p class="eyebrow">Surface lookup &amp; error decoder</p>
       <h1 id="page-title">Where to check ChatGPT &amp; Codex usage (and decode limit errors)</h1>
       <p class="lede">Exact steps to read your remaining 5-hour and weekly allowance across ChatGPT web, desktop, mobile and Codex CLI, plus what common limit messages actually mean.</p>
-      <p class="small">OpenAI UI labels checked <time datetime="2026-12-16">December 16, 2026</time>; page layout updated <time datetime="2026-12-20">December 20, 2026</time>. OpenAI controls exact UI labels and limits and can change them without notice.</p>
+      <p class="small">OpenAI UI labels checked <time datetime="2026-12-16">December 16, 2026</time>; page layout updated <time datetime="2027-01-02">January 2, 2027</time>. OpenAI controls exact UI labels and limits and can change them without notice.</p>
 
       <div class="quick-answer">
-        <p><strong>Quick answer:</strong> In ChatGPT web or desktop, open <strong>Settings → Usage</strong>. In Codex CLI, run <code>/status</code>. You will see both your 5-hour and weekly allowances (on Plus and Business Standard) or weekly only (on Pro and Business Premium). A 20% figure is remaining allowance, not remaining clock time.</p>
+        <p><strong>Quick answer:</strong> On the web, open <a href="https://chatgpt.com/settings/usage">chatgpt.com/settings/usage</a> (<strong>Settings → Usage</strong> in desktop or mobile). In Codex CLI, run <code>/status</code>. You will see both your 5-hour and weekly allowances (on Plus and Business Standard) or weekly only (on Pro and Business Premium). A 20% figure is remaining allowance, not remaining clock time.</p>
       </div>
 
       <h2>Where to check by surface</h2>
@@ -86,7 +261,7 @@
           <tbody>
             <tr>
               <td>ChatGPT web</td>
-              <td><strong>Settings → Usage</strong></td>
+              <td><a href="https://chatgpt.com/settings/usage">chatgpt.com/settings/usage</a> (<strong>Settings → Usage</strong>)</td>
               <td>Remaining allowance % and next reset time</td>
               <td>No local endpoint; cannot feed UsageLoop directly</td>
             </tr>
@@ -117,6 +292,18 @@
           </tbody>
         </table>
       </div>
+
+      <section id="limit-triage" class="triage-card" aria-labelledby="triage-title">
+        <div class="triage-head">
+          <p class="triage-eyebrow" id="triage-crumb">Optional helper &middot; Local only</p>
+          <button type="button" class="triage-reset" id="triage-reset" hidden>Start over</button>
+        </div>
+        <h2 id="triage-title" style="margin:0 0 6px; font-size:1.25rem;">Why is my Codex / ChatGPT limit still blocked?</h2>
+        <p class="triage-sub">Match the symptom in two clicks to check the rule, see whether it comes from OpenAI docs or observed behavior, and copy a plain-text explanation or link. Runs locally in your browser with no account access, no network calls, and no personal data.</p>
+        <noscript><p class="triage-note">JavaScript is turned off. Use the complete <strong>Common limit messages decoded</strong> table directly below for the same guidance without JavaScript.</p></noscript>
+        <div id="triage-stage" hidden></div>
+        <div id="triage-jumps" class="triage-jumps" hidden aria-label="Jump directly to a limit symptom"></div>
+      </section>
 
       <h2>Common limit messages decoded</h2>
       <p class="table-scroll-note">Swipe or scroll sideways to see all columns.</p>
@@ -181,6 +368,7 @@
         <li><a href="codex-five-hour-window.html">When does the Codex 5-hour window start?</a> (anchored vs unanchored clocks and scheduling)</li>
         <li><a href="banked-resets.html">Banked Codex resets and expiry dates</a> (4-way comparison against normal and scheduled resets)</li>
         <li><a href="codex-reset-calculator.html#active">Codex 5-hour reset calculator</a> (zero-install schedule comparison)</li>
+        <li><a href="codex-cron-simulator.html">Codex cron drift simulator &amp; command generator</a> (fixed timer pitfalls and cleanup commands)</li>
         <li><a href="codexbar-alternative-windows.html">UsageLoop vs CodexBar, CodexBar-Win, CodexBarWin, UsageAtlas and cron</a></li>
       </ul>
 
@@ -189,5 +377,427 @@
     </article>
   </main>
   <footer><p><a href="./">UsageLoop</a> is an independent open-source project. It isn’t affiliated with OpenAI or Google.</p><a href="https://github.com/benthompsondev/usageloop">Source on GitHub</a></footer>
+  <script>
+    (function () {
+      const DOC_RESETS = "https://help.openai.com/en/articles/20001498-how-resets-work-in-codex";
+      const DOC_SHARED = "https://help.openai.com/en/articles/20001625-understanding-chatgpt-and-codex-shared-usage-limits";
+      const REPO_URL = "https://github.com/benthompsondev/usageloop";
+      const CANONICAL_BASE = "https://benthompsondev.github.io/usageloop/check-chatgpt-usage.html";
+      const HASH_PREFIX = "limit-";
+
+      const STEPS = {
+        start: {
+          crumb: "Optional helper · Step 1 of 3",
+          q: "What looks wrong right now?",
+          sub: "Pick the symptom closest to what you see in ChatGPT, Codex, or your scheduler log.",
+          options: [
+            { title: "5-hour reset passed (or banked reset used), still blocked", sub: "Shows a reset happened, yet new Codex tasks still stop.", next: "blocked" },
+            { title: "Codex limit dropped even though I barely used Codex", sub: "Allowance fell faster than expected between coding sessions.", next: "drain" },
+            { title: "Reset time keeps sliding forward (~5h out)", sub: "Refreshing status pushes the estimated reset out in time.", next: "sliding" },
+            { title: "Scheduled timer fired early, skipped, or timed out", sub: "Using cron, Task Scheduler, or a desktop scheduler.", next: "sched" }
+          ]
+        },
+        blocked: {
+          crumb: "Step 2 of 3 · Check which limit",
+          q: "What does the weekly bar show in Settings -> Usage or /status?",
+          sub: "Plus and Business Standard enforce both 5-hour and weekly limits.",
+          options: [
+            { title: "Weekly allowance is 0% (exhausted)", sub: "Only the 5-hour window rolled over.", result: "weekly-cap" },
+            { title: "Used a banked reset, weekly date did not move", sub: "5-hour bar returned, or weekly was already full.", result: "banked-weekly-unchanged" },
+            { title: "Weekly has room, only Instant text chat works", sub: "Reasoning, Voice, images, and Codex are still blocked.", result: "shared-pool" }
+          ]
+        },
+        drain: {
+          crumb: "Step 2 of 3 · Check shared activity",
+          q: "Did you use ChatGPT reasoning, Voice, or image generation?",
+          sub: "Eligible Plus, Pro, and Business plans share one pool across ChatGPT and Codex.",
+          options: [
+            { title: "Yes (reasoning, Voice, images, or Higher Intelligence)", sub: "Includes another device or web tab on the same account.", result: "shared-pool" },
+            { title: "No, only short Instant text chats or Codex CLI", sub: "Trying to judge why one task moved the bar.", result: "variable-cost" }
+          ]
+        },
+        sliding: {
+          crumb: "Step 2 of 3 · Check anchoring",
+          q: "Have you sent any qualifying request since the last reset?",
+          sub: "On tested 5-hour-window accounts, read-only checks do not start the countdown.",
+          options: [
+            { title: "No qualifying request yet", sub: "Each refresh shows an estimate roughly 5 hours out.", result: "unanchored-clock" },
+            { title: "Yes, the reset stopped moving", sub: "Wondering if another timer can pull it earlier.", result: "fixed-active-window" }
+          ]
+        },
+        sched: {
+          crumb: "Step 2 of 3 · Check scheduler log",
+          q: "What happened when the automated request ran?",
+          sub: "Compare actual run time against the reported reset time.",
+          options: [
+            { title: "Fired while the previous 5-hour window was still open", sub: "PC woke late or another session started early.", result: "cron-drift" },
+            { title: "Reply timed out, or PC clock is slightly ahead", sub: "Unsure whether to send a retry.", result: "lost-reply-skew" }
+          ]
+        }
+      };
+
+      const RESULTS = {
+        "weekly-cap": {
+          short: "Weekly 0%",
+          basis: "Provider documentation",
+          title: "A 5-hour reset never refills an exhausted weekly limit",
+          verdict: "On plans with both 5-hour and weekly allowances (such as Plus and Business Standard), both bars need remaining balance before Codex or higher-reasoning tasks run.",
+          checks: [
+            "Open Settings -> Usage (or /status in Codex CLI) and check both bars separately.",
+            "Avoid repeated test prompts; Instant text chat stays outside the shared pool (subject to safeguards)."
+          ],
+          note: "Pro and Business Premium show weekly limits only. OpenAI controls plan rules and can change them.",
+          doc: DOC_SHARED,
+          docLabel: "OpenAI shared usage guide",
+          reply: "A 5-hour reset does not refill an exhausted weekly allowance. On plans with both meters (such as Plus or Business Standard), both must be above 0%. Check both bars separately in Settings -> Usage or Codex CLI /status. Source: " + DOC_SHARED
+        },
+        "banked-weekly-unchanged": {
+          short: "Banked reset",
+          basis: "Provider documentation",
+          title: "A banked reset can restore 5-hour allowance without moving the weekly date",
+          verdict: "If your weekly allowance is already full, redeeming a banked reset can restore only the 5-hour window while leaving the existing weekly reset clock unchanged.",
+          checks: [
+            "Verify updated timestamps in Settings -> Usage & billing (desktop), Usage settings (web), or Codex CLI /usage -> Redeem reset (not available on mobile).",
+            "Eligibility: at least one covered allowance typically must be under 80% remaining (or under 100% within the final 48 hours before expiry)."
+          ],
+          note: "Scheduled pre-start requests never redeem banked resets.",
+          doc: DOC_RESETS,
+          docLabel: "OpenAI Codex reset guide",
+          reply: "That can be expected behavior. If your weekly allowance is already full, a banked reset can restore the 5-hour window while leaving the existing weekly reset clock unchanged. Verify eligibility (typically under 80% remaining, or under 100% in the final 48 hours before expiry) and updated timestamps in Settings -> Usage & billing or /usage. Source: " + DOC_RESETS
+        },
+        "shared-pool": {
+          short: "Shared pool",
+          basis: "Provider documentation",
+          title: "ChatGPT reasoning, Voice, and images share the same pool as Codex",
+          verdict: "On eligible Plus, Pro, and Business plans, ChatGPT and Codex draw from one token-based allowance.",
+          checks: [
+            "Instant text chat (including web search, Python execution, and uploaded-file questions) does not consume that shared quota, subject to file storage limits and abuse safeguards.",
+            "Check ChatGPT Settings -> General for Higher Intelligence, which can switch Instant chats up to quota-using reasoning.",
+            "If a notice names one model or feature, go by the reset time in that notice."
+          ],
+          note: "OpenAI does not expose per-message or per-app percentage breakdowns.",
+          doc: DOC_SHARED,
+          docLabel: "OpenAI shared usage guide",
+          reply: "On eligible Plus, Pro, and Business plans, ChatGPT and Codex share one usage pool. Higher reasoning, Voice, images, and Codex all draw from it, while Instant text chats (including web search, Python execution, and uploaded files) do not. Also check Settings -> General for Higher Intelligence auto-switching. Source: " + DOC_SHARED
+        },
+        "variable-cost": {
+          short: "Token variance",
+          basis: "Provider documentation",
+          title: "Percentages track token usage, not fixed message counts",
+          verdict: "Larger repos, longer contexts, more tool calls, and higher reasoning models consume more allowance than short prompts.",
+          checks: [
+            "Take a before-and-after reading around one task and allow a moment for delayed updates.",
+            "Short prompts can move the bar by less than 1%."
+          ],
+          note: "No external tool can convert remaining percent into an exact number of messages.",
+          doc: DOC_SHARED,
+          docLabel: "OpenAI shared usage guide",
+          reply: "Usage is token-based rather than a fixed number of messages, so context size, reasoning level, and tool calls change how fast percent drops. Totals can also lag briefly. A before-and-after reading in Settings -> Usage (or /status) is the most reliable check. Source: " + DOC_SHARED
+        },
+        "unanchored-clock": {
+          short: "Unanchored clock",
+          basis: "Observed behavior (tested 5-hour accounts)",
+          title: "The 5-hour countdown waits for a qualifying request",
+          verdict: "On tested 5-hour-window accounts, read-only checks keep showing an estimate roughly 5 hours ahead until a qualifying request anchors the window.",
+          checks: [
+            "Watch whether repeated refreshes push the reset time forward (unanchored) or hold the same future time (anchored).",
+            "Starting a window early still uses a small slice of existing allowance."
+          ],
+          note: "Actual anchoring rules depend on OpenAI and your account type.",
+          doc: DOC_RESETS,
+          docLabel: "OpenAI Codex reset guide",
+          reply: "When no 5-hour window is running yet, read-only status checks can show a rolling estimate roughly 5 hours out that keeps moving forward. On tested 5-hour-window accounts, the countdown locks in only after a qualifying request starts the window. OpenAI also says the time shown before a period starts may be an estimate: " + DOC_RESETS
+        },
+        "fixed-active-window": {
+          short: "Active window",
+          basis: "Observed behavior (tested 5-hour accounts)",
+          title: "Another request cannot pull an active 5-hour reset earlier",
+          verdict: "Once a window is anchored and running, extra prompts only consume more allowance inside that same window. A banked or OpenAI-granted reset is different: it can restart the period.",
+          checks: [
+            "Wait until the reported reset time passes (plus a brief buffer) before starting the next cycle.",
+            "Use the displayed reset time inside the reset calculator to plan subsequent windows."
+          ],
+          note: "A PC clock a few seconds ahead can make a reset look passed before the server agrees.",
+          doc: DOC_RESETS,
+          docLabel: "OpenAI Codex reset guide",
+          reply: "Once a 5-hour window is already running, sending another prompt cannot move its reset earlier; it just spends allowance inside the current window. Wait until the reported reset passes (plus a short buffer). This is observed behavior on tested accounts. OpenAI explains banked and automatic resets here: " + DOC_RESETS
+        },
+        "cron-drift": {
+          short: "Timer drift",
+          basis: "Illustrative example & observed behavior",
+          title: "Fixed rollover timers drift whenever the morning run fires late",
+          verdict: "Example: if a planned 6:00 AM run actually fires at 6:18 AM, the reset moves to 11:18 AM, so a fixed 11:01 AM rollover job fires 17 minutes early into an active window.",
+          checks: [
+            "Check actual execution timestamps rather than the configured trigger time.",
+            "Even --sandbox read-only only limits shell file edits; the prompt still consumes subscription allowance."
+          ],
+          note: "No scheduler can wake a powered-off PC or bypass a 0% weekly limit.",
+          doc: DOC_RESETS,
+          docLabel: "OpenAI Codex reset guide",
+          reply: "Fixed rollover timers drift whenever the first run wakes late (example: 6:18 AM resets at 11:18 AM, so a fixed 11:01 AM task fires 17 minutes early into an active window). Also remember --sandbox read-only still sends a real request and consumes allowance."
+        },
+        "lost-reply-skew": {
+          short: "Timeout / skew",
+          basis: "Observed behavior & UsageLoop safeguard",
+          title: "Do not retry blindly after a timeout or small clock skew",
+          verdict: "A dropped reply can hide a request that already opened the window, and a PC clock a few seconds ahead of OpenAI's server breaks strict start attribution.",
+          checks: [
+            "Check whether the reset clock anchored before sending anything again.",
+            "Avoid looping retries just to get a clean log or Confirmed label."
+          ],
+          note: "Another session running near the same second looks identical to clock skew.",
+          doc: DOC_RESETS,
+          docLabel: "OpenAI Codex reset guide",
+          reply: "After a timeout, avoid blindly retrying just to get a clean log: the prompt may already have opened the window. If your PC clock runs slightly ahead of OpenAI's server, seeing an active window also does not prove which request opened it. Check Settings -> Usage or /status first."
+        }
+      };
+
+      const ALLOWED_IDS = new Set(Object.keys(RESULTS));
+      const section = document.getElementById("limit-triage");
+      const stage = document.getElementById("triage-stage");
+      const crumb = document.getElementById("triage-crumb");
+      const resetBtn = document.getElementById("triage-reset");
+      const jumps = document.getElementById("triage-jumps");
+      if (!stage) return;
+      stage.hidden = false;
+      jumps.hidden = false;
+
+      const timers = new WeakMap();
+      let lastMessage = "";
+
+      function legacyCopy(text) {
+        const previousFocus = document.activeElement;
+        const field = Object.assign(document.createElement("textarea"), { value: text });
+        field.setAttribute("readonly", "");
+        field.style.cssText = "position:fixed;inset-block-start:0;opacity:0";
+        document.body.append(field);
+        field.select();
+        try {
+          return document.execCommand("copy");
+        } finally {
+          field.remove();
+          previousFocus?.focus({ preventScroll: true });
+        }
+      }
+
+      function report(button, statusEl, ok, okLabel) {
+        clearTimeout(timers.get(button));
+        button.removeAttribute("data-copied");
+        button.removeAttribute("data-failed");
+        let message = ok ? okLabel : "Copy failed";
+        if (message === lastMessage) message += "\u00A0";
+        lastMessage = message;
+        statusEl.textContent = "";
+        void button.offsetWidth;
+        button.setAttribute(ok ? "data-copied" : "data-failed", "");
+        requestAnimationFrame(() => { statusEl.textContent = message; });
+        timers.set(button, setTimeout(() => {
+          button.removeAttribute("data-copied");
+          button.removeAttribute("data-failed");
+          statusEl.textContent = "";
+        }, 2200));
+      }
+
+      async function copyText(button, statusEl, text, okLabel) {
+        if (!text) return;
+        try {
+          if (navigator.clipboard && window.isSecureContext) {
+            await navigator.clipboard.writeText(text);
+          } else if (!legacyCopy(text)) {
+            throw new Error("Copy failed");
+          }
+          report(button, statusEl, true, okLabel);
+        } catch {
+          report(button, statusEl, legacyCopy(text), okLabel);
+        }
+      }
+
+      function shareUrlFor(id) {
+        return CANONICAL_BASE + "#" + HASH_PREFIX + id;
+      }
+
+      function idFromHash(hash) {
+        if (!hash || !hash.startsWith("#" + HASH_PREFIX)) return null;
+        const id = hash.slice(HASH_PREFIX.length + 1);
+        return ALLOWED_IDS.has(id) ? id : null;
+      }
+
+      function updateJumpStates(activeId) {
+        jumps.querySelectorAll(".triage-jump").forEach((btn) => {
+          btn.setAttribute("aria-pressed", String(btn.dataset.resultId === activeId));
+        });
+      }
+
+      // The chosen button is replaced, so move focus to the new heading. Screen readers
+      // read it, and Tab continues from there instead of the top of the page.
+      function focusHeading() {
+        stage.querySelector("h3")?.focus({ preventScroll: true });
+      }
+
+      function renderStep(id, clearHash) {
+        const s = STEPS[id] || STEPS.start;
+        if (clearHash && location.hash.startsWith("#" + HASH_PREFIX)) {
+          history.replaceState(null, "", location.pathname + location.search);
+        }
+        updateJumpStates(null);
+        crumb.textContent = s.crumb;
+        resetBtn.hidden = id === "start";
+        stage.textContent = "";
+        const h3 = document.createElement("h3");
+        h3.textContent = s.q;
+        h3.tabIndex = -1;
+        const p = document.createElement("p");
+        p.className = "triage-sub";
+        p.textContent = s.sub;
+        const wrap = document.createElement("div");
+        wrap.className = "triage-choices";
+        for (const opt of s.options) {
+          const b = document.createElement("button");
+          b.type = "button";
+          b.className = "triage-btn";
+          const st = document.createElement("strong");
+          st.textContent = opt.title;
+          const sp = document.createElement("span");
+          sp.textContent = opt.sub;
+          b.append(st, sp);
+          b.addEventListener("click", () => {
+            if (opt.next) renderStep(opt.next, false);
+            else renderResult(opt.result, true);
+            focusHeading();
+          });
+          wrap.append(b);
+        }
+        stage.append(h3, p, wrap);
+      }
+
+      function renderResult(id, updateHash) {
+        const r = RESULTS[id];
+        if (!r) return renderStep("start", false);
+        if (updateHash) {
+          const targetHash = "#" + HASH_PREFIX + id;
+          if (location.hash !== targetHash) {
+            history.replaceState(null, "", targetHash);
+          }
+        }
+        updateJumpStates(id);
+        crumb.textContent = "Step 3 of 3 · Answer & shareable link";
+        resetBtn.hidden = false;
+        stage.textContent = "";
+
+        const h3 = document.createElement("h3");
+        h3.textContent = r.title;
+        h3.tabIndex = -1;
+        const tag = document.createElement("p");
+        tag.className = "triage-source-tag";
+        const tagLabel = document.createElement("strong");
+        tagLabel.textContent = "Basis: ";
+        tag.append(tagLabel, document.createTextNode(r.basis));
+
+        const v = document.createElement("p");
+        v.className = "triage-verdict";
+        v.textContent = r.verdict;
+        const ul = document.createElement("ul");
+        ul.className = "triage-list";
+        for (const c of r.checks) {
+          const li = document.createElement("li");
+          li.textContent = c;
+          ul.append(li);
+        }
+        const note = document.createElement("p");
+        note.className = "triage-note";
+        note.textContent = r.note + " ";
+        const docLink = document.createElement("a");
+        docLink.href = r.doc;
+        docLink.textContent = r.docLabel;
+        note.append(docLink);
+
+        const pre = document.createElement("pre");
+        pre.className = "triage-reply";
+        pre.textContent = r.reply;
+
+        const actions = document.createElement("div");
+        actions.className = "triage-actions";
+
+        const replyWrap = document.createElement("span");
+        replyWrap.className = "triage-copy-wrap";
+        const cbtn = document.createElement("button");
+        cbtn.type = "button";
+        cbtn.className = "triage-copy";
+        cbtn.textContent = "Copy plain-text reply";
+        const stReply = document.createElement("span");
+        stReply.className = "triage-status";
+        stReply.setAttribute("role", "status");
+        cbtn.addEventListener("click", () => copyText(cbtn, stReply, r.reply, "Copied reply"));
+        replyWrap.append(cbtn, stReply);
+
+        const linkWrap = document.createElement("span");
+        linkWrap.className = "triage-copy-wrap";
+        const lbtn = document.createElement("button");
+        lbtn.type = "button";
+        lbtn.className = "triage-copy-link";
+        lbtn.textContent = "Copy link to this answer";
+        const stLink = document.createElement("span");
+        stLink.className = "triage-status";
+        stLink.setAttribute("role", "status");
+        lbtn.addEventListener("click", () => copyText(lbtn, stLink, shareUrlFor(id), "Copied link"));
+        linkWrap.append(lbtn, stLink);
+
+        actions.append(replyWrap, linkWrap);
+
+        const shareNote = document.createElement("p");
+        shareNote.className = "triage-share-note";
+        shareNote.textContent = "Links share the general rule ID only, never account data.";
+
+        const repoNote = document.createElement("p");
+        repoNote.className = "triage-repo-note";
+        repoNote.append(document.createTextNode("Want both bars in your Windows or Linux tray? "));
+        const repoLink = document.createElement("a");
+        repoLink.href = REPO_URL;
+        repoLink.textContent = "UsageLoop on GitHub";
+        repoNote.append(repoLink);
+
+        stage.append(h3, tag, v, ul, note, pre, actions, shareNote, repoNote);
+      }
+
+      for (const [id, r] of Object.entries(RESULTS)) {
+        const b = document.createElement("button");
+        b.type = "button";
+        b.className = "triage-jump";
+        b.dataset.resultId = id;
+        b.setAttribute("aria-pressed", "false");
+        b.textContent = r.short;
+        b.addEventListener("click", () => {
+          renderResult(id, true);
+          section.scrollIntoView({ block: "nearest" });
+          focusHeading();
+        });
+        jumps.append(b);
+      }
+
+      resetBtn.addEventListener("click", () => {
+        renderStep("start", true);
+        focusHeading();
+      });
+      window.addEventListener("hashchange", () => {
+        const match = idFromHash(location.hash);
+        if (match) {
+          renderResult(match, false);
+          section.scrollIntoView({ block: "start" });
+        } else if (!location.hash || location.hash === "#limit-triage") {
+          renderStep("start", false);
+        } else if (location.hash.startsWith("#" + HASH_PREFIX)) {
+          renderStep("start", false);
+        }
+      });
+
+      const initialId = idFromHash(location.hash);
+      if (initialId) {
+        renderResult(initialId, false);
+        section.scrollIntoView({ block: "start" });
+      } else {
+        renderStep("start", false);
+      }
+    })();
+  </script>
 </body>
 </html>
